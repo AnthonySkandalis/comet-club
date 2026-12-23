@@ -72,3 +72,19 @@ create table if not exists nudges (
   day date not null,
   primary key (from_id, to_id, day)
 );
+-- Free play. codes holds each hole once someone has finished it, so everyone is judged on the same one.
+create table if not exists codes (
+  code text primary key,
+  level jsonb not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists code_runs (
+  code text not null,
+  player_id int not null references players(id) on delete cascade,
+  score int not null,
+  ticks int not null,
+  shots jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (code, player_id)
+);
+create index if not exists code_runs_board on code_runs(code, score, ticks);

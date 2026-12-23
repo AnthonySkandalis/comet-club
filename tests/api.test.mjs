@@ -6,6 +6,8 @@ import pg from 'pg';
 import { createApp } from '../worker/src/app.js';
 import { b64u, unb64u } from '../worker/src/push.js';
 import { courseFor, playHole, addDays } from '../web/js/engine.js';
+import { recipeFor } from '../web/js/generate.js';
+import { EGGS } from '../web/js/eggs.js';
 import { bank, ace, flop } from './helpers.mjs';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -212,6 +214,58 @@ test('built holes: prove it, publish it, lose the record', opts, async () => {
   assert.deepEqual([list.holes[0].best_name, list.holes[0].mine, list.holes[0].runs], ['Bo', fast.score, 2]);
   assert.equal((await call('DELETE', `holes/${id}`, null, b.token)).status, 404);
   assert.equal((await call('DELETE', `holes/${id}`, null, a.token)).status, 200);
+});
+
+test('free play codes have leaderboards that cannot be fooled', opts, async () => {
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const z = await join('Zed');
+  const pa = await phone();
+  await call('POST', 'push', { subscription: pa.subscription }, a.token);
+  const code = 'EASY-BOARD';
+  const { level, draw } = recipeFor(code);
+  const runs = [3, 4, 5, 6, 7, 8].map((s) => ace(level, s)).sort((x, y) => x.score - y.score || x.ticks - y.ticks);
+  const [fast, slow] = [runs[0], runs.at(-1)];
+  assert.notDeepEqual(fast, slow);
+  assert.equal((await call('POST', `codes/${code}`, { shots: slow.shots, draw: draw + 1, star: level.star }, a.token)).status, 400, 'wrong layout');
+  assert.equal((await call('POST', `codes/${code}`, { shots: slow.shots, star: level.star }, a.token)).status, 400, 'no layout');
+  assert.equal((await call('POST', `codes/${code}`, { shots: flop(level), draw, star: level.star }, a.token)).status, 400, 'never holed');
+  assert.equal((await call('POST', 'codes/easy-board', { shots: slow.shots, draw, star: level.star }, a.token)).status, 404, 'only full codes');
+  const first = await call('POST', `codes/${code}`, { shots: slow.shots, draw, star: level.star }, a.token);
+  assert.deepEqual([first.score, first.place, first.of], [slow.score, 1, 1]);
+  const peek = await call('GET', `codes/${code}`, null, b.token);
+  assert.deepEqual([peek.open, peek.runs.length, peek.runs[0].shots], [false, 1, undefined]);
+  // A later player cannot swap in a friendlier hole: the kept one is used.
+  sent = [];
+  const second = await call('POST', `codes/${code}`, { shots: fast.shots, draw: 5, star: [1, 1] }, b.token);
+  assert.deepEqual([second.score, second.place, second.of], [fast.score, 1, 2]);
+  assert.deepEqual((await pa.inbox()).map((m) => [m.title, m.url]), [['Bo took your record', `https://game.test/#code/${code}`]]);
+  assert.equal((await call('POST', `codes/${code}`, { shots: slow.shots }, b.token)).improved, false);
+  await call('POST', `codes/${code}`, { shots: fast.shots }, z.token);
+  assert.deepEqual((await call('GET', `codes/${code}`, null, a.token)).runs.map((r) => [r.name, r.place]), [['Bo', 1], ['Ann', 2]]);
+  const all = await call('GET', `codes/${code}?scope=all`, null, a.token);
+  assert.deepEqual(all.runs.map((r) => [r.name, r.place]), [['Bo', 1], ['Zed', 1], ['Ann', 3]]);
+  assert.deepEqual(all.runs[0].shots, fast.shots);
+
+  const egg = await call('POST', 'codes/SECRET-GOLF', { shots: ace(EGGS.GOLF).shots }, a.token);
+  assert.equal(egg.place, 1);
+  const greek = encodeURIComponent('EASY-ΓΕΙΑ'); const g = recipeFor('EASY-ΓΕΙΑ');
+  assert.equal((await call('POST', `codes/${greek}`, { shots: ace(g.level).shots, draw: g.draw, star: g.level.star }, a.token)).place, 1);
+  assert.equal((await call('GET', `codes/${greek}`, null, a.token)).runs.length, 1);
+});
+
+test('daily leaderboards cover the round and every hole', opts, async () => {
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const z = await join('Zed');
+  await call('POST', `day/${DAY}`, { shots: good }, a.token);
+  await call('POST', `day/${DAY}`, { shots: awful }, z.token);
+  for (const scope of ['club', 'all']) assert.deepEqual(await call('GET', `board/${DAY}?scope=${scope}`, null, b.token), { status: 200, open: false, players: [] }, 'secret until you finish');
+  // A round saved before holes had times.
+  await sql`update rounds set holes = (select jsonb_agg(x - 't') from jsonb_array_elements(holes) x) where player_id = ${a.me.id}`;
+  const club = await call('GET', `board/${DAY}`, null, a.token);
+  assert.deepEqual(club.players.map((p) => p.name), ['Ann']);
+  assert.deepEqual(club.players[0].holes.map((x) => x.t), good.map((s, i) => playHole(course[i], s).ticks));
+  assert.ok((await sql`select holes from rounds where player_id = ${a.me.id}`)[0].holes.every((x) => x.t > 0), 'kept for next time');
+  const all = await call('GET', `board/${DAY}?scope=all`, null, a.token);
+  assert.ok(all.players.some((p) => p.id === z.me.id) && all.players.every((p) => p.shots === undefined));
+  assert.equal((await call('GET', 'board/2026-12-02', null, b.token)).open, true, 'old days are open to all');
 });
 
 test('bad requests get tidy answers', opts, async () => {

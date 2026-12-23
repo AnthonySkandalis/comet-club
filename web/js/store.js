@@ -33,6 +33,25 @@ export function dayKey(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Free play scores wait here too. Only your best for each code is worth sending. */
+export function queueCode(code, run) {
+  const q = store.get('codeQueue', {});
+  const old = q[code];
+  if (old && (old.score < run.score || (old.score === run.score && old.ticks <= run.ticks))) return;
+  store.set('codeQueue', { ...q, [code]: run });
+}
+export async function flushCodes() {
+  if (!signedIn()) return {};
+  const done = {};
+  for (const [code, run] of Object.entries(store.get('codeQueue', {}))) {
+    const { shots, draw, star } = run;
+    try { done[code] = await api('POST', `codes/${encodeURIComponent(code)}`, { shots, draw, star }); } catch (e) { if (e.offline || e.status === 401 || e.status >= 500) return done; }
+    const q = store.get('codeQueue', {});
+    if (q[code]?.ticks === run.ticks && q[code]?.score === run.score) { delete q[code]; store.set('codeQueue', q); }
+  }
+  return done;
+}
+
 /** Finished rounds wait here until the server has them, so a tunnel never costs you a score. */
 export async function flushRounds() {
   if (!signedIn()) return;

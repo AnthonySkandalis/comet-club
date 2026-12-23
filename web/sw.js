@@ -3,7 +3,7 @@ const BUILD = 'dev';
 const CACHE = `comet-${BUILD}`;
 const FILES = ['./', 'css/style.css', 'levels.json', 'app.webmanifest', 'link.webmanifest', 'fonts/dela.woff2', 'fonts/familjen.woff2',
   'icons/icon-180.png', 'icons/icon-192.png',
-  ...['main', 'engine', 'art', 'play', 'builder', 'store', 'sound', 'config', 'ui', 'generate', 'generate-worker'].map((f) => `js/${f}.js`)];
+  ...['main', 'engine', 'art', 'play', 'builder', 'store', 'sound', 'config', 'ui', 'generate', 'generate-worker', 'eggs'].map((f) => `js/${f}.js`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

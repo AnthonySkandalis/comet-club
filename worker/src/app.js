@@ -1,5 +1,7 @@
 // The Comet Club API. `sql` is Neon's tagged template; nothing here is Cloudflare-specific.
 import { playHole, cleanLevel, courseFor, isDateKey, addDays, dayNumber } from '../../web/js/engine.js';
+import { parseCode, rebuild } from '../../web/js/generate.js';
+import { EGGS } from '../../web/js/eggs.js';
 import { b64u, newVapidKeys, makeSender } from './push.js';
 
 const CLUB_MAX = 60;
@@ -96,6 +98,11 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
     const [club] = await sql`insert into clubs (code, name) values (${code(6)}, ${name}) returning id, name, code`;
     return club;
   }
+  const fullCode = (raw) => {
+    const c = parseCode(raw);
+    if (!c || c.code !== raw) throw new Oops(404, "That code doesn't work");
+    return raw;
+  };
   const checkDay = (day) => {
     const today = utcToday();
     if (!isDateKey(day) || day < addDays(today, -3) || day > addDays(today, 1)) throw new Oops(400, "That day isn't open");
@@ -181,7 +188,7 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
       if (results.includes(null)) throw new Oops(400, "Those shots don't add up");
       const score = results.reduce((n, r) => n + r.score, 0);
       const ticks = results.reduce((n, r) => n + r.ticks, 0);
-      const holes = results.map((r) => ({ s: r.score, star: r.star, in: r.holed }));
+      const holes = results.map((r) => ({ s: r.score, t: r.ticks, star: r.star, in: r.holed }));
       // First run counts; sending the same day again changes nothing.
       const [fresh] = await sql`
         insert into rounds (player_id, day, score, ticks, holes, shots)
@@ -189,6 +196,78 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
         on conflict do nothing returning score`;
       if (fresh) later(announceRound(me, day, score, ticks));
       return { saved: Boolean(fresh), score, ticks };
+    },
+
+    // Leaderboards for one day: the client sorts these by total or by hole.
+    'GET /api/board/:id': async ({ me, param, query, later }) => {
+      if (!isDateKey(param)) throw new Oops(400, 'Bad date');
+      const all = query.get('scope') === 'all';
+      const rows = await sql`select p.id, p.name, p.color, r.score, r.ticks, r.holes from rounds r join players p on p.id = r.player_id
+        where r.day = ${param}::date and (${all}::boolean or p.club_id = ${me.club_id}) order by r.score, r.ticks limit 500`;
+      if (param >= addDays(utcToday(), -1) && !rows.some((r) => r.id === me.id)) {
+        const [mine] = await sql`select 1 as x from rounds where player_id = ${me.id} and day = ${param}::date`;
+        if (!mine) return { open: false, players: [] };
+      }
+      // Rounds from before leaderboards have no time per hole. Work it out once and keep it.
+      const old = rows.filter((r) => r.holes.some((x) => x.t === undefined)).slice(0, 20);
+      if (old.length) {
+        const course = courseFor(bank, param);
+        const shots = await sql`select player_id, shots from rounds where day = ${param}::date and player_id = any(${old.map((r) => r.id)}::int[])`;
+        for (const { player_id, shots: s } of shots) {
+          const row = old.find((r) => r.id === player_id);
+          row.holes = row.holes.map((x, i) => ({ ...x, t: playHole(course[i], s[i])?.ticks ?? 0 }));
+          later(sql`update rounds set holes = ${JSON.stringify(row.holes)}::jsonb where player_id = ${player_id} and day = ${param}::date`);
+        }
+      }
+      return { open: true, players: rows };
+    },
+
+    'GET /api/codes/:id': async ({ me, param, query }) => {
+      const code = fullCode(param);
+      const all = query.get('scope') === 'all';
+      const runs = await sql`
+        with ranked as (
+          select p.id, p.name, p.color, r.score, r.ticks, r.shots, rank() over (order by r.score, r.ticks)::int as place, r.created_at
+          from code_runs r join players p on p.id = r.player_id
+          where r.code = ${code} and (${all}::boolean or p.club_id = ${me.club_id})
+        ) select * from ranked where place <= 50 or id = ${me.id} order by place, created_at`;
+      const open = runs.some((r) => r.id === me.id);
+      // Replays for the front of the field, once you have a run of your own to put next to them.
+      return { open, runs: runs.map(({ created_at, shots, ...r }) => (open && (r.place <= 12 || r.id === me.id) ? { ...r, shots } : r)) };
+    },
+    'POST /api/codes/:id': async ({ me, param, body, later }) => {
+      const code = fullCode(param);
+      const { egg } = parseCode(code);
+      let level = egg ? EGGS[egg] : (await sql`select level from codes where code = ${code}`)[0]?.level;
+      const known = Boolean(level);
+      if (!level) {
+        const layout = Number.isInteger(body.draw) && body.draw >= 0 && body.draw < 2 ** 32 ? rebuild(code, body.draw) : null;
+        if (!layout) throw new Oops(400, "That hole doesn't match its code");
+        try { level = cleanLevel({ ...layout, star: body.star }); } catch (e) { throw new Oops(400, e.message); }
+      }
+      let run = playHole(level, body.shots);
+      if (!run?.holed) throw new Oops(400, "Those shots don't add up");
+      if (!known) {
+        await sql`insert into codes (code, level) values (${code}, ${JSON.stringify(level)}::jsonb) on conflict do nothing`;
+        // Someone else may have got there in the same instant: use whichever was kept.
+        run = playHole((await sql`select level from codes where code = ${code}`)[0].level, body.shots);
+        if (!run?.holed) throw new Oops(400, "Those shots don't add up");
+      }
+      const [prev] = await sql`select r.score, r.ticks, r.player_id from code_runs r join players p on p.id = r.player_id
+        where r.code = ${code} and p.club_id = ${me.club_id} order by r.score, r.ticks, r.created_at limit 1`;
+      const [mine] = await sql`
+        insert into code_runs (code, player_id, score, ticks, shots)
+        values (${code}, ${me.id}, ${run.score}, ${run.ticks}, ${JSON.stringify(body.shots)}::jsonb)
+        on conflict (code, player_id) do update set score = excluded.score, ticks = excluded.ticks, shots = excluded.shots, created_at = now()
+          where (excluded.score, excluded.ticks) < (code_runs.score, code_runs.ticks)
+        returning score`;
+      if (mine && prev && prev.player_id !== me.id && (run.score < prev.score || (run.score === prev.score && run.ticks < prev.ticks))) {
+        later(tellLoser(me, prev, run, { name: code, tag: `code-${code}`, url: link(`#code/${encodeURIComponent(code)}`) }));
+      }
+      const [spot] = await sql`select place, of from (
+          select r.player_id, rank() over (order by r.score, r.ticks)::int as place, count(*) over ()::int as of
+          from code_runs r join players p on p.id = r.player_id where r.code = ${code} and p.club_id = ${me.club_id}) x where player_id = ${me.id}`;
+      return { score: run.score, improved: Boolean(mine), ...spot };
     },
 
     'GET /api/table': async ({ me, query }) => {
@@ -287,12 +366,7 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
         returning score`;
       const record = Boolean(mine && prev && (run.score < prev.score || (run.score === prev.score && run.ticks < prev.ticks)));
       if (record && prev.player_id !== me.id) {
-        later((async () => {
-          const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
-            where p.id = ${prev.player_id} and p.notify_club`;
-          const how = run.score < prev.score ? `${run.score} to your ${prev.score}` : 'same score, faster flight';
-          await deliver(subs.map((s) => ({ ...s, message: { title: `${me.name} took your record`, body: `“${hole.name}”: ${how}.`, tag: `hole-${holeId}`, url: link(`#hole/${holeId}`) } })));
-        })());
+        later(tellLoser(me, prev, run, { name: `“${hole.name}”`, tag: `hole-${holeId}`, url: link(`#hole/${holeId}`) }));
       }
       return { score: run.score, improved: Boolean(mine), record };
     },
@@ -317,6 +391,12 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
   };
   const PUBLIC = new Set(['GET /api/health', 'GET /api/clubs/:id', 'POST /api/join', 'POST /api/link/claim']);
 
+  async function tellLoser(me, prev, run, { name, tag, url }) {
+    const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
+      where p.id = ${prev.player_id} and p.notify_club`;
+    const how = run.score < prev.score ? `${run.score} to your ${prev.score}` : 'same score, faster flight';
+    await deliver(subs.map((s) => ({ ...s, message: { title: `${me.name} took your record`, body: `${name}: ${how}.`, tag, url } })));
+  }
   async function tellClub(me, messageFor) {
     const subs = await sql`select s.endpoint, s.p256dh, s.auth, p.id as player_id from push_subs s join players p on p.id = s.player_id
       where p.club_id = ${me.club_id} and p.id <> ${me.id} and p.notify_club`;

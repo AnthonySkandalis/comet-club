@@ -1,6 +1,6 @@
 // The playing screen, and the race replay. Both step the same Sim the server uses.
 import { Sim, W, H, BALL, AIM_MAX, TICKS_PER_SECOND } from './engine.js';
-import { drawPaper, drawBodies, drawTrail, drawComet } from './art.js';
+import { THEMES, applyTheme, drawPaper, drawBodies, drawTrail, drawComet } from './art.js';
 import { play as sfx, sound, buzz } from './sound.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -198,7 +198,7 @@ export class Play extends Stage {
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = speed * (0.4 + Math.random());
-      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, r: 1.5 + Math.random() * 3, color, sq: Math.random() < 0.5 });
+      this.puffs.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, r: 1.5 + Math.random() * 3, color, sq: Math.random() < 0.5, heart: this.level.fx === 'hearts' });
     }
   }
 
@@ -226,7 +226,7 @@ export class Play extends Stage {
       this.track(pts, e);
       if (s.star && !hadStar) { sfx.star(); this.puff(...this.level.star, 14, '#FFE03D', 70); this.opts.onState?.(s); }
       if (!e || e === 'star') continue;
-      if (e === 'bounce') { sfx.bounce(); buzz(10); this.hits.set(this.closest(), 0.01); this.shake = 2; }
+      if (e === 'bounce') { if (this.level.fx === 'disco') this.disco(); sfx.bounce(); buzz(10); this.hits.set(this.closest(), 0.01); this.shake = 2; }
       if (e === 'warp') { sfx.warp(); this.puff(s.x, s.y, 10, this.theme.b, 60); }
       if (e === 'land') {
         sfx.land(Math.min(1, v / 300)); buzz(18); this.shake = Math.min(4, v / 90);
@@ -246,6 +246,24 @@ export class Play extends Stage {
       }
       this.opts.onState?.(s);
       if (s.done) this.finish();
+    }
+  }
+
+  /** Every bounce changes the lights. */
+  disco() {
+    this.setLevel(this.level, THEMES[(THEMES.indexOf(this.theme) + 1 + Math.floor(Math.random() * (THEMES.length - 1))) % THEMES.length]);
+    applyTheme(this.theme);
+  }
+
+  snow() {
+    const { g, view: v } = this;
+    const [w, h] = [v.w / v.s, v.h / v.s];
+    g.fillStyle = '#FFFFFF';
+    for (let i = 0; i < 46; i++) {
+      const speed = 14 + (i % 5) * 7;
+      const x = ((i * 97.3 + Math.sin(this.time * 0.8 + i) * 9) % w) - v.x / v.s;
+      const y = ((i * 61.7 + this.time * speed) % h) - v.y / v.s;
+      g.beginPath(); g.arc(x, y, 1.3 + (i % 4) * 0.6, 0, 7); g.fill();
     }
   }
 
@@ -278,6 +296,7 @@ export class Play extends Stage {
     }
     drawBodies(g, this.level, s, t, this.k, { time: this.time, label: this.opts.label, starTaken: s.star, hits: this.hits });
 
+    if (this.level.fx === 'snow') this.snow();
     if (this.aim) {
       const a = this.aim;
       const p = Math.hypot(a[0], a[1]) / AIM_MAX;
@@ -312,12 +331,12 @@ export class Play extends Stage {
       const idle = !s.flying && !this.aim && this.shots.length === 0 && !calm.matches;
       const bob = idle ? Math.abs(Math.sin(this.time * 4)) * 2.5 : 0;
       drawComet(g, s.x + s.lie.nx * bob * !s.flying, s.y + s.lie.ny * bob * !s.flying, this.color, t.ink, {
-        look: this.look, mood: s.flying ? 'fly' : this.mood, blink: this.time % 3.4 > 3.25,
+        look: this.look, mood: s.flying ? 'fly' : this.mood, blink: this.time % 3.4 > 3.25, dog: this.level.fx === 'dog',
       });
     }
     for (const p of this.puffs) {
       g.globalAlpha = Math.min(1, p.life * 1.6); g.fillStyle = p.color;
-      if (p.sq) g.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); else { g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }
+      if (p.heart) { g.font = `${p.r * 5}px sans-serif`; g.textAlign = 'center'; g.fillText('\u2665\uFE0E', p.x, p.y); } else if (p.sq) g.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); else { g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }
     }
     g.globalAlpha = 1;
   }

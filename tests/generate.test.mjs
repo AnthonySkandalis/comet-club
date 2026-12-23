@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { cleanLevel } from '../web/js/engine.js';
-import { holeFor, parseCode, randomCode, DIFFICULTIES } from '../web/js/generate.js';
+import { holeFor, recipeFor, rebuild, parseCode, randomCode, DIFFICULTIES } from '../web/js/generate.js';
+import { EGGS, eggFor } from '../web/js/eggs.js';
+import { THEMES } from '../web/js/art.js';
 import { ace } from './helpers.mjs';
 
 const digest = (x) => createHash('sha256').update(typeof x === 'string' ? x : JSON.stringify(x)).digest('hex').slice(0, 16);
@@ -17,7 +19,7 @@ test('the generator avoids maths that differs between browsers', () => {
 
 test('codes people have shared still give the same holes', () => {
   // If this fails, the change breaks every code already sent to a friend. Undo it.
-  const got = Object.fromEntries(['EASY-COMET', 'MEDIUM-7KQ2MX', 'HARD-ANTHONY', 'HARD-ΚΑΛΗΜΕΡΑ'].map((c) => [c, digest(holeFor(c))]));
+  const got = Object.fromEntries(['EASY-COMET', 'MEDIUM-7KQ2MX', 'HARD-ANTHONY', 'HARD-ΚΑΛΗΜΕΡΑ', ...Object.keys(EGGS).map((e) => `SECRET-${e}`)].map((c) => [c, digest(holeFor(c))]));
   assert.deepEqual(got, JSON.parse(readFileSync(new URL('./golden-codes.json', import.meta.url), 'utf8')));
 });
 
@@ -48,4 +50,28 @@ test('generated holes are valid, different and can be holed', () => {
     }
   });
   assert.equal(seen.size, 36);
+});
+
+test('the server can rebuild a layout from its draw, and spots a made-up one', () => {
+  for (const code of ['EASY-A', 'MEDIUM-B', 'HARD-C', 'HARD-D']) {
+    const { level: { star, par, name, ...level }, draw } = recipeFor(code);
+    const { star: _none, ...again } = rebuild(code, draw);
+    assert.deepEqual(again, level);
+    assert.equal(rebuild(code, (draw + 1) >>> 0), null);
+    assert.equal(rebuild(code + 'X', draw), null);
+  }
+});
+
+test('secret words work however they are typed, and every secret can be holed', () => {
+  for (const t of ['xmas', 'HARD-XMAS', 'secret xmas', 'Merry Christmas!', 'Χριστούγεννα']) assert.equal(parseCode(t).code, 'SECRET-XMAS', t);
+  assert.equal(parseCode("don't panic").code, 'SECRET-42');
+  assert.equal(parseCode('SECRET-BANANA', 0).code, 'EASY-BANANA');
+  assert.equal(parseCode('constructor').egg, undefined);
+  for (const [key, egg] of Object.entries(EGGS)) {
+    const { name, par, theme, fx, ...level } = egg;
+    assert.equal(eggFor(key), key);
+    assert.deepEqual(cleanLevel(level), level);
+    assert.ok(name && par && THEMES.some((t) => t.id === theme), key);
+    ace(egg);
+  }
 });

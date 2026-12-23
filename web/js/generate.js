@@ -3,19 +3,23 @@
 // Math.sin/cos/hypot/random. Changing anything here changes every code people have shared:
 // tests/generate.test.mjs will fail if that happens.
 import { Sim, W, H, AIM_MAX, CUP_R } from './engine.js';
+import { EGGS, eggFor } from './eggs.js';
 
 export const DIFFICULTIES = ['EASY', 'MEDIUM', 'HARD'];
 export const SEED_MAX = 16;
 
 /**
  * "hard-Anthony!" -> { tier: 2, seed: 'ANTHONY', code: 'HARD-ANTHONY' }.
- * Without a difficulty in front, `tier` is used. Returns null if nothing usable was typed.
+ * Without a difficulty in front, `tier` is used. A few words are secrets, whatever is in front:
+ * those come back as SECRET-WORD with `egg` set. Returns null if nothing usable was typed.
  */
 export function parseCode(text, tier = 1) {
   let s = String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().trim();
-  const m = /^(EASY|MEDIUM|HARD)[\s_-]+(?=.*[\p{L}\p{N}])/u.exec(s);
-  if (m) { tier = DIFFICULTIES.indexOf(m[1]); s = s.slice(m[0].length); }
+  const m = /^(EASY|MEDIUM|HARD|SECRET)[\s_-]+(?=.*[\p{L}\p{N}])/u.exec(s);
+  if (m) { if (m[1] !== 'SECRET') tier = DIFFICULTIES.indexOf(m[1]); s = s.slice(m[0].length); }
   const seed = [...s.replace(/[^\p{L}\p{N}]/gu, '')].slice(0, SEED_MAX).join('');
+  const egg = eggFor(seed);
+  if (egg) return { tier, seed: egg, code: `SECRET-${egg}`, egg };
   return seed ? { tier, seed, code: `${DIFFICULTIES[tier]}-${seed}` } : null;
 }
 
@@ -32,15 +36,18 @@ export function hashCode(text) {
   return (h ^ (h >>> 13)) >>> 0;
 }
 
+const STEP = 0x6d2b79f5;
 export function rng(seed) {
   let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
+  const next = () => {
+    a = (a + STEP) >>> 0;
     let t = a;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  next.state = () => a;
+  return next;
 }
 
 const dist = (x, y) => Math.sqrt(x * x + y * y);
@@ -244,22 +251,45 @@ function rate(level, rand) {
 
 const PARS = [[2, 2], [2, 3], [3, 4]];
 
-/** Keeps drawing holes until one is fair and interesting: can be aced, but not by accident. */
-export function makeHole(rand, tier) {
+/**
+ * Keeps drawing holes until one is fair and interesting: can be aced, but not by accident.
+ * `draw` is where the dice stood when the winning layout was drawn (see rebuild).
+ */
+export function drawHole(rand, tier) {
   for (;;) {
+    const draw = rand.state();
     const level = build(rand, tier);
     if (level.bodies.length < (tier ? 4 : 3)) continue;
     const r = rate(level, rand);
     if (!r) continue;
     const par = Math.max(2, Math.round(r.expected));
     if (par < PARS[tier][0] || par > PARS[tier][1]) continue;
-    return { ...level, star: r.star, par };
+    return { level: { ...level, star: r.star, par }, draw };
   }
 }
+export const makeHole = (rand, tier) => drawHole(rand, tier).level;
 
-/** The hole for a full code such as HARD-ANTHONY. */
-export function holeFor(code) {
-  const { tier, code: full } = parseCode(code);
-  const h = hashCode(full);
-  return { ...makeHole(rng(h), tier), name: NAMES[h % NAMES.length] };
+/** The hole for a full code such as HARD-ANTHONY: { level, draw }. */
+export function recipeFor(text) {
+  const { tier, code, egg } = parseCode(text);
+  if (egg) return { level: EGGS[egg], draw: 0 };
+  const h = hashCode(code);
+  const { level, draw } = drawHole(rng(h), tier);
+  return { level: { ...level, name: NAMES[h % NAMES.length] }, draw };
+}
+export const holeFor = (code) => recipeFor(code).level;
+
+const DRAWS_MAX = 67108864;
+/**
+ * Working a hole out takes far longer than a free Cloudflare Worker may think, and nearly all of
+ * that is rejecting dull layouts. Given where the search ended, the layout itself is instant.
+ * Returns null if this code's dice could not plausibly have reached that point. The star comes
+ * from the slow part, so the server has to take the first player's word for it.
+ */
+export function rebuild(text, draw) {
+  const { tier, code } = parseCode(text);
+  let inverse = 1;
+  for (let i = 0; i < 5; i++) inverse = Math.imul(inverse, 2 - Math.imul(STEP, inverse));
+  const steps = Math.imul(draw - hashCode(code), inverse) >>> 0;
+  return steps < DRAWS_MAX ? build(rng(draw), tier) : null;
 }

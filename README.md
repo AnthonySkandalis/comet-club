@@ -3,7 +3,8 @@
 Daily gravity golf with your friends. Everyone gets the same three holes and one run at them. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
 
 - **One course a day**, with a new colourway for each weekday and 400 days of holes in the bank.
-- **Free play**: endless generated holes in three difficulties. Each has a code such as `HARD-ANTHONY`; the same code gives everyone the same hole.
+- **Free play**: endless generated holes in three difficulties. Each has a code such as `HARD-ANTHONY`; the same code gives everyone the same hole. A few words are secrets.
+- **Leaderboards** for every code, every daily round and every daily hole, for your club or everyone.
 - **Clubs**: send a link, compare scores, and see the weekly table. Scores stay hidden until you have played.
 - **The race**: when you finish, watch everyone's run at the same time.
 - **Hole builder**: make a hole, sink it to prove it can be done, then dare the club.

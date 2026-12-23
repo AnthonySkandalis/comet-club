@@ -221,12 +221,16 @@ export function drawStar(g, x, y, r, fill, ink, rot = 0) {
 }
 
 /** A comet with a face. look = angle it is looking at, mood: 'ok' | 'fly' | 'happy' | 'dizzy' */
-export function drawComet(g, x, y, color, ink, { look = -Math.PI / 2, mood = 'ok', r = BALL + 1.8, blink = false, alpha = 1 } = {}) {
+export function drawComet(g, x, y, color, ink, { look = -Math.PI / 2, mood = 'ok', r = BALL + 1.8, blink = false, alpha = 1, dog = false } = {}) {
   g.save();
   g.globalAlpha = alpha;
   g.translate(x, y);
+  g.lineWidth = Math.max(1.2, r * 0.22);
+  if (dog) {
+    for (const s of [-1, 1]) { g.save(); g.scale(s, 1); g.rotate(mood === 'fly' ? -0.7 : 0); g.beginPath(); g.ellipse(r * 0.98, r * 0.1, r * 0.36, r * 0.8, -0.25, 0, TAU); g.fillStyle = '#7A5C48'; g.fill(); g.strokeStyle = ink; g.stroke(); g.restore(); }
+  }
   circle(g, 0, 0, r); g.fillStyle = color; g.fill();
-  g.strokeStyle = ink; g.lineWidth = Math.max(1.2, r * 0.22); g.stroke();
+  g.strokeStyle = ink; g.stroke();
   const dark = '#15122B';
   const lx = Math.cos(look) * r * 0.24;
   const ly = Math.sin(look) * r * 0.24;
@@ -243,6 +247,7 @@ export function drawComet(g, x, y, color, ink, { look = -Math.PI / 2, mood = 'ok
   }
   if (mood === 'fly') { circle(g, lx, ly + r * 0.38, r * 0.13); g.fill(); }
   if (mood === 'happy') { g.beginPath(); g.arc(lx, ly + r * 0.18, r * 0.28, 0.15, Math.PI - 0.15); g.stroke(); }
+  if (dog) { g.beginPath(); g.ellipse(lx, ly + r * 0.24, r * 0.2, r * 0.14, 0, 0, TAU); g.fillStyle = dark; g.fill(); }
   g.restore();
 }
 
