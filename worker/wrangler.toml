@@ -4,7 +4,9 @@ compatibility_date = "2026-11-01"
 workers_dev = true
 
 [triggers]
-crons = ["*/10 * * * *"]
+# Hourly on purpose: every run wakes Neon for at least 5 minutes, and free compute is 100 CU-hours a month.
+# Every 10 minutes would use about 90 of them; hourly uses about 15.
+crons = ["0 * * * *"]
 
 [vars]
 SITE_URL = "http://localhost:8080/"

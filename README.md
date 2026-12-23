@@ -20,7 +20,7 @@ Daily gravity golf with your friends. Everyone gets the same three holes and one
    - `DATABASE_URL`: in Neon, create a project, press Connect and copy the connection string.
 4. **Actions → Test and deploy → Run workflow**.
 
-The workflow creates the tables, claims a `workers.dev` address if the account has none, deploys the Worker with its 10-minute schedule, and publishes the site pointed at it. Push keys are generated on first use and kept in the database. If the token can see more than one Cloudflare account, also add `CLOUDFLARE_ACCOUNT_ID`.
+The workflow creates the tables, claims a `workers.dev` address if the account has none, deploys the Worker with its hourly schedule, and publishes the site pointed at it. Push keys are generated on first use and kept in the database. If the token can see more than one Cloudflare account, also add `CLOUDFLARE_ACCOUNT_ID`.
 
 ## How it fits together
 

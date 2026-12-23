@@ -423,7 +423,7 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
     });
   }
 
-  /** Every 10 minutes: 9am "new course" and 7pm "save your streak", in each player's own time zone. */
+  /** Every hour (see wrangler.toml): 9am "new course" and 7pm "save your streak", in each player's own time zone. */
   async function cron() {
     const morning = await sql`
       with due as (
