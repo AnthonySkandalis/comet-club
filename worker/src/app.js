@@ -1,0 +1,426 @@
+// The Comet Club API. `sql` is Neon's tagged template; nothing here is Cloudflare-specific.
+import { playHole, cleanLevel, courseFor, isDateKey, addDays, dayNumber } from '../../web/js/engine.js';
+import { b64u, newVapidKeys, makeSender } from './push.js';
+
+const CLUB_MAX = 60;
+const PUSH_MAX = 30; // Cloudflare's free plan allows 50 outgoing requests per call
+const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// Subscriptions are URLs we will POST to, so only accept real push services.
+const PUSH_HOSTS = /(^|\.)(push\.apple\.com|fcm\.googleapis\.com|push\.services\.mozilla\.com|notify\.windows\.com)$/;
+
+class Oops extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+const code = (n) => [...crypto.getRandomValues(new Uint8Array(n))].map((b) => ALPHABET[b % ALPHABET.length]).join('');
+const sha = async (s) => b64u(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const text = (v, max, what) => {
+  // Letters, numbers, punctuation and emoji are fine; control characters are not.
+  const s = typeof v === 'string' ? v.replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '').replace(/\s+/g, ' ').trim() : '';
+  if (!s) throw new Oops(400, `${what} can't be empty`);
+  return [...s].slice(0, max).join('');
+};
+const int = (v, lo, hi) => (Number.isInteger(v) && v >= lo && v <= hi ? v : lo);
+const id = (v) => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 1 || n > 2147483647) throw new Oops(404, 'Not found');
+  return n;
+};
+const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'level par');
+
+export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() }) {
+  const link = (hash = '') => siteUrl + hash;
+  const utcToday = () => now().toISOString().slice(0, 10);
+  const parFor = (day) => courseFor(bank, day).reduce((n, l) => n + l.par, 0);
+
+  let vapidCache;
+  async function vapid() {
+    if (vapidCache) return vapidCache;
+    let [row] = await sql`select value from settings where key = 'vapid'`;
+    if (!row) {
+      // First ever call makes the keys. If two race, both read back the winner.
+      await sql`insert into settings (key, value) values ('vapid', ${JSON.stringify(await newVapidKeys())}::jsonb) on conflict do nothing`;
+      [row] = await sql`select value from settings where key = 'vapid'`;
+    }
+    return (vapidCache = row.value);
+  }
+
+  /** jobs: [{ endpoint, p256dh, auth, message }] */
+  async function deliver(jobs) {
+    if (!jobs.length) return 0;
+    const send = makeSender(await vapid(), siteUrl, fetcher);
+    const dead = [];
+    let sent = 0;
+    await Promise.all(jobs.slice(0, PUSH_MAX).map(async (j) => {
+      try {
+        const status = await send(j, j.message);
+        if (status === 404 || status === 410) dead.push(j.endpoint);
+        else if (status < 300) sent++;
+        else console.warn('push refused', status, new URL(j.endpoint).host);
+      } catch (e) { console.warn('push failed', e.message); }
+    }));
+    if (dead.length) await sql`delete from push_subs where endpoint = any(${dead})`;
+    return sent;
+  }
+
+  async function auth(req) {
+    const m = /^Bearer ([\w-]{20,100})$/.exec(req.headers.get('Authorization') || '');
+    if (!m) throw new Oops(401, 'Sign in first');
+    const [me] = await sql`
+      select p.id, p.name, p.color, p.club_id, p.tz, p.notify_daily, p.notify_club, c.name as club_name, c.code as club_code
+      from sessions s join players p on p.id = s.player_id join clubs c on c.id = p.club_id
+      where s.token_hash = ${await sha(m[1])}`;
+    if (!me) throw new Oops(401, 'This device is signed out');
+    return me;
+  }
+  const profile = (p) => ({
+    id: p.id, name: p.name, color: p.color, notifyDaily: p.notify_daily, notifyClub: p.notify_club,
+    club: { name: p.club_name, code: p.club_code },
+  });
+  async function newSession(playerId) {
+    const token = b64u(crypto.getRandomValues(new Uint8Array(32)));
+    await sql`insert into sessions (token_hash, player_id) values (${await sha(token)}, ${playerId})`;
+    return token;
+  }
+  async function clubByCode(raw) {
+    const [club] = await sql`select id, name, code from clubs where code = ${String(raw || '').toUpperCase().trim()}`;
+    if (!club) throw new Oops(404, "That club code doesn't exist");
+    const [{ n }] = await sql`select count(*)::int as n from players where club_id = ${club.id}`;
+    return { ...club, members: n };
+  }
+  async function joinable(raw) {
+    const club = await clubByCode(raw);
+    if (club.members >= CLUB_MAX) throw new Oops(409, 'That club is full');
+    return club;
+  }
+  async function newClub(name) {
+    const [club] = await sql`insert into clubs (code, name) values (${code(6)}, ${name}) returning id, name, code`;
+    return club;
+  }
+  const checkDay = (day) => {
+    const today = utcToday();
+    if (!isDateKey(day) || day < addDays(today, -3) || day > addDays(today, 1)) throw new Oops(400, "That day isn't open");
+    return day;
+  };
+  function streakOf(days, today) {
+    const have = new Set(days);
+    let d = have.has(today) ? today : addDays(today, -1);
+    let n = 0;
+    while (have.has(d)) { n++; d = addDays(d, -1); }
+    return n;
+  }
+
+  const routes = {
+    'GET /api/health': async () => ({ ok: true, push: (await vapid()).publicKey.length > 80 }),
+    'GET /api/clubs/:id': async ({ param }) => {
+      const c = await clubByCode(param);
+      return { name: c.name, code: c.code, members: c.members };
+    },
+
+    'POST /api/join': async ({ body }) => {
+      const name = text(body.name, 16, 'Your name');
+      const club = body.code ? await joinable(body.code) : await newClub(text(body.clubName, 28, 'The club name'));
+      const [p] = await sql`
+        insert into players (club_id, name, color, tz) values (${club.id}, ${name}, ${int(body.color, 0, 9)},
+          coalesce((select name from pg_timezone_names where name = ${String(body.tz || '')} limit 1), 'UTC'))
+        returning id, name, color, notify_daily, notify_club`;
+      return { token: await newSession(p.id), me: profile({ ...p, club_name: club.name, club_code: club.code }) };
+    },
+    'GET /api/me': async ({ me }) => ({ me: profile(me), vapid: (await vapid()).publicKey }),
+    'POST /api/me': async ({ me, body }) => {
+      const name = body.name === undefined ? me.name : text(body.name, 16, 'Your name');
+      const color = body.color === undefined ? me.color : int(body.color, 0, 9);
+      const daily = typeof body.notifyDaily === 'boolean' ? body.notifyDaily : me.notify_daily;
+      const club = typeof body.notifyClub === 'boolean' ? body.notifyClub : me.notify_club;
+      await sql`update players set name = ${name}, color = ${color}, notify_daily = ${daily}, notify_club = ${club} where id = ${me.id}`;
+      return { me: profile({ ...me, name, color, notify_daily: daily, notify_club: club }) };
+    },
+    'POST /api/club': async ({ me, body }) => {
+      const club = body.code ? await joinable(body.code) : await newClub(text(body.clubName, 28, 'The club name'));
+      await sql`update players set club_id = ${club.id} where id = ${me.id}`;
+      return { me: profile({ ...me, club_name: club.name, club_code: club.code }) };
+    },
+
+    // Home Screen apps on iPhone start with empty storage, so a short-lived code carries you across.
+    'POST /api/link': async ({ me }) => {
+      const c = code(8);
+      await sql`delete from link_codes where player_id = ${me.id} or expires_at < now()`;
+      await sql`insert into link_codes (code, player_id, expires_at) values (${c}, ${me.id}, now() + interval '30 minutes')`;
+      return { code: c };
+    },
+    'POST /api/link/claim': async ({ body }) => {
+      const [row] = await sql`
+        delete from link_codes where code = ${String(body.code || '').toUpperCase().trim()} and expires_at > now() returning player_id`;
+      if (!row) throw new Oops(404, 'That code has expired. Make a new one on your other device.');
+      return { token: await newSession(row.player_id) };
+    },
+
+    'GET /api/day/:id': async ({ me, param }) => {
+      if (!isDateKey(param)) throw new Oops(400, 'Bad date');
+      const rows = await sql`
+        select p.id, p.name, p.color, r.score, r.ticks, r.holes, r.shots, (n.to_id is not null) as nudged,
+          exists (select 1 from push_subs s where s.player_id = p.id) as reachable
+        from players p
+        left join rounds r on r.player_id = p.id and r.day = ${param}::date
+        left join nudges n on n.from_id = ${me.id} and n.to_id = p.id and n.day = ${param}::date
+        where p.club_id = ${me.club_id} order by r.score nulls last, r.ticks, p.name`;
+      // No spoilers: until you have finished, you only learn who has.
+      const open = rows.some((r) => r.id === me.id && r.score !== null) || param < addDays(utcToday(), -1);
+      return {
+        open,
+        players: rows.map((r) => ({
+          id: r.id, name: r.name, color: r.color, done: r.score !== null, nudged: r.nudged, reachable: r.reachable,
+          ...(open && r.score !== null ? { score: r.score, ticks: r.ticks, holes: r.holes, shots: r.shots } : {}),
+        })),
+      };
+    },
+    'POST /api/day/:id': async ({ me, param, body, later }) => {
+      const day = checkDay(param);
+      const course = courseFor(bank, day);
+      if (!Array.isArray(body.shots) || body.shots.length !== course.length) throw new Oops(400, 'Finish all three holes first');
+      const results = course.map((level, i) => playHole(level, body.shots[i]));
+      if (results.includes(null)) throw new Oops(400, "Those shots don't add up");
+      const score = results.reduce((n, r) => n + r.score, 0);
+      const ticks = results.reduce((n, r) => n + r.ticks, 0);
+      const holes = results.map((r) => ({ s: r.score, star: r.star, in: r.holed }));
+      // First run counts; sending the same day again changes nothing.
+      const [fresh] = await sql`
+        insert into rounds (player_id, day, score, ticks, holes, shots)
+        values (${me.id}, ${day}::date, ${score}, ${ticks}, ${JSON.stringify(holes)}::jsonb, ${JSON.stringify(body.shots)}::jsonb)
+        on conflict do nothing returning score`;
+      if (fresh) later(announceRound(me, day, score, ticks));
+      return { saved: Boolean(fresh), score, ticks };
+    },
+
+    'GET /api/table': async ({ me, query }) => {
+      const today = isDateKey(query.get('today')) ? query.get('today') : utcToday();
+      const monday = addDays(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));
+      const rows = await sql`
+        with ranked as (
+          select r.player_id, r.day, rank() over (partition by r.day order by r.score, r.ticks) as place
+          from rounds r join players p on p.id = r.player_id
+          where p.club_id = ${me.club_id} and r.day between ${monday}::date and ${addDays(monday, 6)}::date
+        ), points as (
+          select player_id, sum(case place when 1 then 5 when 2 then 3 when 3 then 2 else 1 end)::int as points,
+            count(*)::int as played, (count(*) filter (where place = 1))::int as wins
+          from ranked group by player_id
+        )
+        select p.id, p.name, p.color, coalesce(t.points, 0) as points, coalesce(t.played, 0) as played, coalesce(t.wins, 0) as wins,
+          array(select to_char(r.day, 'YYYY-MM-DD') from rounds r where r.player_id = p.id and r.day > ${today}::date - 400) as days
+        from players p left join points t on t.player_id = p.id
+        where p.club_id = ${me.club_id} order by points desc, wins desc, p.name`;
+      return { monday, players: rows.map(({ days, ...r }) => ({ ...r, streak: streakOf(days, today) })) };
+    },
+
+    'POST /api/nudge/:id': async ({ me, param, body, later }) => {
+      const day = checkDay(body.day);
+      const [row] = await sql`
+        insert into nudges (from_id, to_id, day)
+        select ${me.id}::int, p.id, ${day}::date from players p where p.id = ${id(param)} and p.club_id = ${me.club_id} and p.id <> ${me.id}
+          and not exists (select 1 from rounds r where r.player_id = p.id and r.day = ${day}::date)
+        on conflict do nothing returning to_id`;
+      if (row) {
+        later((async () => {
+          const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
+            where p.id = ${row.to_id} and p.notify_club`;
+          await deliver(subs.map((s) => ({ ...s, message: { title: `${me.name} is waiting for you`, body: "You haven't played today's course yet.", tag: 'nudge', url: link() } })));
+        })());
+      }
+      return { sent: Boolean(row) };
+    },
+
+    'GET /api/holes': async ({ me }) => {
+      const rows = await sql`
+        select h.id, h.name, h.level, h.author_id, a.name as author, a.color as author_color,
+          (select count(*)::int from hole_runs r join players p on p.id = r.player_id and p.club_id = ${me.club_id} where r.hole_id = h.id) as runs,
+          b.score as best, b.name as best_name, b.player_id as best_id, m.score as mine
+        from holes h join players a on a.id = h.author_id
+        left join lateral (select r.score, r.player_id, p.name from hole_runs r join players p on p.id = r.player_id
+          where r.hole_id = h.id order by r.score, r.ticks, r.created_at limit 1) b on true
+        left join hole_runs m on m.hole_id = h.id and m.player_id = ${me.id}
+        where h.club_id = ${me.club_id} order by h.id desc limit 60`;
+      return { holes: rows };
+    },
+    'POST /api/holes': async ({ me, body, later }) => {
+      const name = text(body.name, 28, 'The hole name');
+      let level;
+      try { level = cleanLevel(body.level); } catch (e) { throw new Oops(400, e.message); }
+      const run = playHole(level, body.shots);
+      if (!run?.holed) throw new Oops(400, 'You have to sink your own hole before you can publish it');
+      const [{ n }] = await sql`select count(*)::int as n from holes where author_id = ${me.id} and created_at > now() - interval '1 day'`;
+      if (n >= 10) throw new Oops(429, "That's ten holes today. Let everyone catch up!");
+      const [hole] = await sql`
+        with h as (insert into holes (club_id, author_id, name, level) values (${me.club_id}, ${me.id}, ${name}, ${JSON.stringify(level)}::jsonb) returning id)
+        insert into hole_runs (hole_id, player_id, score, ticks, shots)
+        select id, ${me.id}::int, ${run.score}::int, ${run.ticks}::int, ${JSON.stringify(body.shots)}::jsonb from h returning hole_id`;
+      later(tellClub(me, () => ({
+        title: `${me.name} built a hole`, body: `“${name}”. The builder took ${run.score}. Can you beat that?`, tag: `hole-${hole.hole_id}`, url: link(`#hole/${hole.hole_id}`),
+      })));
+      return { id: hole.hole_id };
+    },
+    'GET /api/holes/:id': async ({ me, param }) => {
+      const holeId = id(param);
+      const [hole] = await sql`select h.id, h.name, h.level, h.author_id, a.name as author from holes h join players a on a.id = h.author_id
+        where h.id = ${holeId} and h.club_id = ${me.club_id}`;
+      if (!hole) throw new Oops(404, "That hole isn't in your club");
+      const runs = await sql`select p.id, p.name, p.color, r.score, r.ticks, r.shots from hole_runs r join players p on p.id = r.player_id
+        where r.hole_id = ${holeId} order by r.score, r.ticks, r.created_at`;
+      const open = runs.some((r) => r.id === me.id);
+      return { hole, open, runs: open ? runs : runs.map(({ shots, ...r }) => r) };
+    },
+    'DELETE /api/holes/:id': async ({ me, param }) => {
+      const [gone] = await sql`delete from holes where id = ${id(param)} and author_id = ${me.id} returning id`;
+      if (!gone) throw new Oops(404, 'You can only delete holes you built');
+      return { ok: true };
+    },
+    'POST /api/holes/:id': async ({ me, param, body, later }) => {
+      const holeId = id(param);
+      const [hole] = await sql`select id, name, level from holes where id = ${holeId} and club_id = ${me.club_id}`;
+      if (!hole) throw new Oops(404, "That hole isn't in your club");
+      const run = playHole(hole.level, body.shots);
+      if (!run) throw new Oops(400, "Those shots don't add up");
+      const [prev] = await sql`select r.score, r.ticks, r.player_id from hole_runs r where r.hole_id = ${holeId} order by r.score, r.ticks, r.created_at limit 1`;
+      const [mine] = await sql`
+        insert into hole_runs (hole_id, player_id, score, ticks, shots)
+        values (${holeId}, ${me.id}, ${run.score}, ${run.ticks}, ${JSON.stringify(body.shots)}::jsonb)
+        on conflict (hole_id, player_id) do update set score = excluded.score, ticks = excluded.ticks, shots = excluded.shots, created_at = now()
+          where (excluded.score, excluded.ticks) < (hole_runs.score, hole_runs.ticks)
+        returning score`;
+      const record = Boolean(mine && prev && (run.score < prev.score || (run.score === prev.score && run.ticks < prev.ticks)));
+      if (record && prev.player_id !== me.id) {
+        later((async () => {
+          const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
+            where p.id = ${prev.player_id} and p.notify_club`;
+          const how = run.score < prev.score ? `${run.score} to your ${prev.score}` : 'same score, faster flight';
+          await deliver(subs.map((s) => ({ ...s, message: { title: `${me.name} took your record`, body: `“${hole.name}”: ${how}.`, tag: `hole-${holeId}`, url: link(`#hole/${holeId}`) } })));
+        })());
+      }
+      return { score: run.score, improved: Boolean(mine), record };
+    },
+
+    'POST /api/push': async ({ me, body }) => {
+      const s = body.subscription || {};
+      let host = '';
+      try { const u = new URL(s.endpoint); if (u.protocol === 'https:') host = u.hostname; } catch { /* rejected below */ }
+      const okKeys = /^[\w-]{80,100}$/.test(s.keys?.p256dh || '') && /^[\w-]{16,40}$/.test(s.keys?.auth || '');
+      if (!PUSH_HOSTS.test(host) || !okKeys || s.endpoint.length > 1000) throw new Oops(400, "This browser's notifications aren't supported");
+      await sql`insert into push_subs (endpoint, player_id, p256dh, auth) values (${s.endpoint}, ${me.id}, ${s.keys.p256dh}, ${s.keys.auth})
+        on conflict (endpoint) do update set player_id = excluded.player_id, p256dh = excluded.p256dh, auth = excluded.auth`;
+      const sent = body.test
+        ? await deliver([{ endpoint: s.endpoint, p256dh: s.keys.p256dh, auth: s.keys.auth, message: { title: "You're on the list", body: "Comet Club will tap you on the shoulder when it matters.", tag: 'hello', url: link() } }])
+        : 0;
+      return { ok: true, sent };
+    },
+    'DELETE /api/push': async ({ me, body }) => {
+      await sql`delete from push_subs where endpoint = ${String(body.endpoint || '')} and player_id = ${me.id}`;
+      return { ok: true };
+    },
+  };
+  const PUBLIC = new Set(['GET /api/health', 'GET /api/clubs/:id', 'POST /api/join', 'POST /api/link/claim']);
+
+  async function tellClub(me, messageFor) {
+    const subs = await sql`select s.endpoint, s.p256dh, s.auth, p.id as player_id from push_subs s join players p on p.id = s.player_id
+      where p.club_id = ${me.club_id} and p.id <> ${me.id} and p.notify_club`;
+    await deliver(subs.map((s) => ({ ...s, message: messageFor(s) })).filter((j) => j.message));
+  }
+  async function announceRound(me, day, score, ticks) {
+    const rounds = await sql`select r.player_id, r.score, r.ticks from rounds r join players p on p.id = r.player_id
+      where p.club_id = ${me.club_id} and r.day = ${day}::date and p.id <> ${me.id}`;
+    const others = new Map(rounds.map((r) => [r.player_id, r]));
+    const rel = signed(score - parFor(day));
+    await tellClub(me, ({ player_id }) => {
+      const theirs = others.get(player_id);
+      if (theirs) {
+        const beaten = score < theirs.score || (score === theirs.score && ticks < theirs.ticks);
+        if (!beaten) return null;
+        return {
+          title: `${me.name} just beat you`, tag: `day-${day}`, url: link('#race'),
+          body: score < theirs.score ? `${score} to your ${theirs.score} on course No. ${dayNumber(day)}.` : `Same score, faster flight, on course No. ${dayNumber(day)}.`,
+        };
+      }
+      // Only the first finisher of the day wakes up people who have yet to play.
+      if (others.size) return null;
+      return { title: `${me.name} is first in the clubhouse`, body: `Finished at ${rel}. Your turn.`, tag: `day-${day}`, url: link() };
+    });
+  }
+
+  /** Every 10 minutes: 9am "new course" and 7pm "save your streak", in each player's own time zone. */
+  async function cron() {
+    const morning = await sql`
+      with due as (
+        select p.id, (${now().toISOString()}::timestamptz at time zone p.tz) as local from players p
+        where p.notify_daily and exists (select 1 from push_subs s where s.player_id = p.id)
+      ), claimed as (
+        update players p set last_morning = d.local::date from (
+          select due.id, due.local from due join players q on q.id = due.id
+          where extract(hour from due.local) between 9 and 11 and q.last_morning is distinct from due.local::date
+            and not exists (select 1 from rounds r where r.player_id = due.id and r.day = due.local::date)
+          limit 12) d
+        where p.id = d.id returning p.id, to_char(d.local, 'YYYY-MM-DD') as day
+      ) select c.id, c.day, s.endpoint, s.p256dh, s.auth from claimed c join push_subs s on s.player_id = c.id`;
+    const evening = await sql`
+      with due as (
+        select p.id, (${now().toISOString()}::timestamptz at time zone p.tz) as local from players p
+        where p.notify_daily and exists (select 1 from push_subs s where s.player_id = p.id)
+      ), claimed as (
+        update players p set last_evening = d.local::date from (
+          select due.id, due.local from due join players q on q.id = due.id
+          where extract(hour from due.local) between 19 and 21 and q.last_evening is distinct from due.local::date
+            and not exists (select 1 from rounds r where r.player_id = due.id and r.day = due.local::date)
+            and 2 = (select count(*) from rounds r where r.player_id = due.id and r.day in (due.local::date - 1, due.local::date - 2))
+          limit 8) d
+        where p.id = d.id returning p.id, to_char(d.local, 'YYYY-MM-DD') as day
+      ) select c.id, c.day, s.endpoint, s.p256dh, s.auth,
+          array(select to_char(r.day, 'YYYY-MM-DD') from rounds r where r.player_id = c.id) as days
+        from claimed c join push_subs s on s.player_id = c.id`;
+    const jobs = [
+      ...morning.map((m) => {
+        const names = courseFor(bank, m.day).map((l) => l.name);
+        return { ...m, message: { title: `Course No. ${dayNumber(m.day)} is open`, body: `Today: ${names[0]}, ${names[1]} and ${names[2]}.`, tag: `day-${m.day}`, url: link() } };
+      }),
+      ...evening.map((m) => ({
+        ...m, message: { title: `Your ${streakOf(m.days, m.day)}-day streak ends tonight`, body: "Three holes and it's safe.", tag: `day-${m.day}`, url: link() },
+      })),
+    ];
+    return deliver(jobs);
+  }
+
+  const CORS = {
+    'Access-Control-Allow-Origin': '*', // safe: auth is a bearer token, never a cookie
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Max-Age': '86400',
+  };
+  const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+
+  async function handle(req, later = (p) => p) {
+    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+    try {
+      const url = new URL(req.url);
+      const parts = url.pathname.split('/').filter(Boolean);
+      const path = '/' + parts.join('/');
+      let key = `${req.method} ${path}`;
+      let param;
+      if (!Object.hasOwn(routes, key) && parts.length === 3) {
+        param = decodeURIComponent(parts[2]);
+        key = `${req.method} /${parts[0]}/${parts[1]}/:id`;
+      }
+      if (!Object.hasOwn(routes, key)) throw new Oops(404, 'Not found');
+      let body = {};
+      if (req.method !== 'GET') {
+        const raw = await req.text();
+        if (raw.length > 20000) throw new Oops(413, 'Too big');
+        try { body = raw ? JSON.parse(raw) : {}; } catch { throw new Oops(400, 'Bad JSON'); }
+        if (!body || typeof body !== 'object') throw new Oops(400, 'Bad JSON');
+      }
+      const me = PUBLIC.has(key) ? null : await auth(req);
+      const quiet = (p) => later(p.catch((e) => console.error('background job failed', e)));
+      return reply(await routes[key]({ me, param, body, query: url.searchParams, later: quiet }));
+    } catch (e) {
+      if (e instanceof Oops) return reply({ error: e.message }, e.status);
+      if (e instanceof URIError) return reply({ error: 'Not found' }, 404);
+      console.error(e);
+      return reply({ error: 'The clubhouse is having a moment. Try again.' }, 500);
+    }
+  }
+  return { handle, cron };
+}

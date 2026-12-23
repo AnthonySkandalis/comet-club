@@ -1,0 +1,48 @@
+// All sound is synthesised, so there is nothing to download.
+import { store } from './store.js';
+let ctx;
+let out;
+export const sound = {
+  get on() { return store.get('sound', true); },
+  set on(v) { store.set('sound', v); },
+  /** iOS only lets audio start inside a touch. */
+  unlock() {
+    if (!this.on) return;
+    if (!ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      out = ctx.createGain();
+      out.gain.value = 0.5;
+      out.connect(ctx.destination);
+    }
+    if (ctx.state !== 'running') ctx.resume().catch(() => {});
+  },
+};
+function tone(freq, to, dur, { type = 'sine', vol = 0.3, at = 0 } = {}) {
+  if (!ctx || !sound.on || ctx.state !== 'running') return;
+  const t = ctx.currentTime + at;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(out);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+export const play = {
+  launch: (p) => { tone(160, 420 + p * 500, 0.28, { type: 'triangle', vol: 0.35 }); },
+  land: (v) => { tone(210, 70, 0.16, { vol: 0.25 + 0.3 * v }); tone(90, 45, 0.2, { type: 'triangle', vol: 0.3 }); },
+  bounce: () => { tone(330, 780, 0.16, { type: 'square', vol: 0.09 }); tone(330, 780, 0.16, { vol: 0.2 }); },
+  warp: () => { tone(900, 180, 0.2, { vol: 0.18 }); tone(180, 1100, 0.3, { vol: 0.18, at: 0.12 }); },
+  burn: () => { tone(300, 40, 0.5, { type: 'sawtooth', vol: 0.12 }); },
+  lost: () => { tone(520, 110, 0.7, { type: 'triangle', vol: 0.22 }); },
+  star: () => { [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.22, { vol: 0.16, at: i * 0.06 })); },
+  cup: (good) => { (good ? [392, 494, 587, 784, 988] : [392, 494, 587]).forEach((f, i) => { tone(f, f, 0.45, { type: 'triangle', vol: 0.2, at: i * 0.085 }); }); },
+  tick: () => tone(700, 640, 0.04, { vol: 0.06 }),
+};
+export const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };

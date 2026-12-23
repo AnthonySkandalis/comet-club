@@ -1,0 +1,46 @@
+import { API } from './config.js';
+
+const mem = {};
+export const store = {
+  get(k, d = null) {
+    try { const v = localStorage.getItem('cc.' + k); return v === null ? (mem[k] ?? d) : JSON.parse(v); } catch { return mem[k] ?? d; }
+  },
+  set(k, v) { mem[k] = v; try { localStorage.setItem('cc.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
+  del(k) { delete mem[k]; try { localStorage.removeItem('cc.' + k); } catch { /* private mode */ } },
+};
+
+export const online = Boolean(API);
+export const signedIn = () => online && Boolean(store.get('token'));
+
+export async function api(method, path, body) {
+  let res;
+  try {
+    res = await fetch(`${API}/api/${path}`, {
+      method,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(store.get('token') ? { Authorization: `Bearer ${store.get('token')}` } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw Object.assign(new Error("Can't reach the clubhouse. Check your connection."), { offline: true }); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401) store.del('token');
+    throw Object.assign(new Error(data.error || 'Something went wrong'), { status: res.status });
+  }
+  return data;
+}
+
+export function dayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Finished rounds wait here until the server has them, so a tunnel never costs you a score. */
+export async function flushRounds() {
+  if (!signedIn()) return;
+  const queue = store.get('queue', {});
+  for (const [day, shots] of Object.entries(queue)) {
+    try { await api('POST', `day/${day}`, { shots }); } catch (e) { if (e.offline || e.status === 401 || e.status >= 500) return; }
+    const q = store.get('queue', {});
+    delete q[day];
+    store.set('queue', q);
+  }
+}

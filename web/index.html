@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Comet Club</title>
+<meta name="description" content="Daily gravity golf with your friends. Three holes, one run, no mulligans.">
+<meta name="theme-color" content="#FFD84D">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Comet Club">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta property="og:title" content="Comet Club">
+<meta property="og:description" content="Daily gravity golf with your friends. Three holes, one run, no mulligans.">
+<meta property="og:image" content="icons/share.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<script>
+  // An iPhone Home Screen app opens the address it was added from, unless the manifest says
+  // otherwise. While a sign-in code is in the address, use the manifest that stays quiet.
+  document.write('<link rel="manifest" href="' + (/[?&]link=/.test(location.search) ? 'link' : 'app') + '.webmanifest">');
+</script>
+<link rel="preload" href="fonts/dela.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="app"></main>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
+<noscript>Comet Club needs JavaScript to fly.</noscript>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

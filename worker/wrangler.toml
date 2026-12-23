@@ -1,0 +1,13 @@
+name = "comet-club"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+SITE_URL = "http://localhost:8080/"
+
+[observability]
+enabled = true

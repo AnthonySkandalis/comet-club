@@ -1,0 +1,85 @@
+name: Test and deploy
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-${{ github.ref }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
+
+  # Skipped quietly until both secrets exist. The game still deploys, as solo play.
+  clubhouse:
+    needs: test
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      url: ${{ steps.deploy.outputs.url }}
+      site: ${{ steps.where.outputs.site }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - id: where
+        run: |
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          if [ "${repo,,}" = "$owner.github.io" ]; then path=""; else path="$repo/"; fi
+          echo "site=https://$owner.github.io/$path" >> "$GITHUB_OUTPUT"
+      - if: env.CLOUDFLARE_API_TOKEN == '' || env.DATABASE_URL == ''
+        run: echo "::notice::Add the CLOUDFLARE_API_TOKEN and DATABASE_URL secrets to switch on clubs and notifications. Deploying solo play for now."
+      - if: env.CLOUDFLARE_API_TOKEN != '' && env.DATABASE_URL != ''
+        uses: actions/checkout@v5
+      - if: env.CLOUDFLARE_API_TOKEN != '' && env.DATABASE_URL != ''
+        uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - if: env.CLOUDFLARE_API_TOKEN != '' && env.DATABASE_URL != ''
+        run: npm ci
+      - id: deploy
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.DATABASE_URL != ''
+        run: node scripts/deploy-worker.mjs
+        env:
+          SITE_URL: ${{ steps.where.outputs.site }}
+
+  site:
+    needs: clubhouse
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+      contents: read
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: node scripts/build-site.mjs
+        env:
+          API_URL: ${{ needs.clubhouse.outputs.url }}
+          SITE_URL: ${{ needs.clubhouse.outputs.site }}
+          BUILD_ID: ${{ github.sha }}
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist }
+      - id: pages
+        uses: actions/deploy-pages@v5

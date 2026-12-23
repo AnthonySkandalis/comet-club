@@ -1,0 +1,17 @@
+{
+  "name": "comet-club",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "dev": "node scripts/dev.mjs",
+    "levels": "node scripts/generate-levels.mjs 400"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1",
+    "wrangler": "^4.177.0"
+  }
+}
