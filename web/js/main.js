@@ -4,6 +4,7 @@ import { Play, Race } from './play.js';
 import { Builder, blankLevel } from './builder.js';
 import { store, api, online, signedIn, dayKey, flushRounds } from './store.js';
 import { sound, play as sfx } from './sound.js';
+import { DIFFICULTIES, parseCode, randomCode, hashCode, SEED_MAX } from './generate.js';
 import { h, toast, act, face, sheet, colorPicker } from './ui.js';
 
 const app = document.getElementById('app');
@@ -23,6 +24,7 @@ const icons = {
   flag: '<path d="M6 21V4m0 0c5-3 8 3 13 0v9c-5 3-8-3-13 0"/>', build: '<circle cx="9" cy="14" r="6"/><path d="M18 3v8M14 7h8"/>',
   club: '<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4.5a4 4 0 0 1 0 7M18 14.5c2.5.7 4 2.500 4 5.500"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', on: '<path d="M4 9v6h4l5 4V5L8 9zM17 9c1.500 2 1.500 4 0 6"/>', off: '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>',
+  free: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/>',
   share: '<path d="M12 15V3m0 0L8 7m4-4l4 4M6 11H5v10h14V11h-1"/>', add: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
 };
 const icon = (n) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[n]}</svg>`; return t.content.firstChild; };
@@ -43,7 +45,7 @@ function show(...nodes) {
 }
 const tab = (href, label, ic, on) => h('a', { href, 'aria-current': on ? 'page' : null }, icon(ic), label);
 const tabs = (on) => h('nav.tabs', { 'aria-label': 'Main' },
-  tab('#', 'Today', 'flag', on === 'today'), tab('#holes', 'Holes', 'build', on === 'holes'), tab('#club', 'Club', 'club', on === 'club'));
+  tab('#', 'Today', 'flag', on === 'today'), tab('#free', 'Free play', 'free', on === 'free'), tab('#holes', 'Holes', 'build', on === 'holes'), tab('#club', 'Club', 'club', on === 'club'));
 const soundButton = () => {
   const b = h('button.icon', { type: 'button', onclick: () => { sound.on = !sound.on; sound.unlock(); draw(); if (sound.on) sfx.tick(); } });
   const draw = () => { b.replaceChildren(icon(sound.on ? 'on' : 'off')); b.setAttribute('aria-label', sound.on ? 'Turn sound off' : 'Turn sound on'); };
@@ -362,6 +364,102 @@ async function raceDay() {
   race(courseFor(bank, day).map((level, i) => ({ level, label: String(i + 1), entries: runs.map((p) => ({ name: p.name, color: COLORS[p.color], shots: p.shots[i] })) })), themeFor(day), () => go(''));
 }
 
+// ---- Free play --------------------------------------------------------------
+
+const made = new Map(); // code -> promise of a level
+let maker;
+/** The hole for a code, worked out in the background and remembered. */
+function holeOf(code) {
+  if (!made.has(code)) {
+    if (made.size > 40) made.delete(made.keys().next().value);
+    const p = new Promise((ok, no) => {
+      maker ??= new Worker(new URL('./generate-worker.js', import.meta.url), { type: 'module' });
+      const hear = (e) => { if (e.data.code === code) { stop(); ok(e.data.level); } };
+      const fail = () => { stop(); maker = null; no(new Error('no worker')); };
+      const stop = () => { maker?.removeEventListener('message', hear); maker?.removeEventListener('error', fail); };
+      maker.addEventListener('message', hear);
+      maker.addEventListener('error', fail);
+      maker.postMessage(code);
+    }).catch(async () => (await import('./generate.js')).holeFor(code));
+    p.catch(() => made.delete(code));
+    made.set(code, p);
+  }
+  return made.get(code);
+}
+const themeOfCode = (code) => THEMES[hashCode(code) % THEMES.length];
+const freeUrl = (code) => `${BASE}#play/${encodeURIComponent(code)}`;
+const playCode = (code) => { sound.unlock(); go(`play/${encodeURIComponent(code)}`); };
+let queued = {}; // the next surprise for each difficulty, ready before you ask
+function surprise(tier) {
+  const code = queued[tier] || randomCode(tier);
+  queued[tier] = randomCode(tier);
+  holeOf(code).then(() => holeOf(queued[tier])).catch(() => {});
+  return code;
+}
+
+const shareCode = (code, score) => act(async () => {
+  const text = `${score ? `I took ${score} on` : 'Try'} ${code} in Comet Club. ${score ? 'Beat that.' : ''}`.trim();
+  if (navigator.share) await navigator.share({ text, url: freeUrl(code) });
+  else { await navigator.clipboard.writeText(`${text}\n${freeUrl(code)}`); toast('Copied. Paste it to your friends.'); }
+});
+
+function freePage() {
+  applyTheme(themeFor(today));
+  let tier = store.get('tier', 1);
+  const seg = h('div.seg', { role: 'group', 'aria-label': 'Difficulty' });
+  const drawSeg = () => seg.replaceChildren(...['Easy', 'Medium', 'Hard'].map((t, i) => h('button', { type: 'button', 'aria-pressed': String(i === tier), onclick: () => { tier = i; store.set('tier', i); drawSeg(); hint(); } }, t)));
+  const input = h('input', { maxlength: '32', autocapitalize: 'characters', autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder: 'HARD-ANTHONY', 'aria-describedby': 'code-hint', oninput: () => hint() });
+  const note = h('p', { id: 'code-hint' });
+  const hint = () => { const c = parseCode(input.value, tier); note.textContent = c ? `This plays ${c.code}.` : `Got a code from a friend? Or make one up: any word up to ${SEED_MAX} letters.`; };
+  drawSeg();
+  hint();
+  const recent = store.get('codes', []);
+  show(h('div.page', {}, h('header.top', {}, h('div', {}, h('h1', {}, 'Free play'), h('p', {}, 'Endless holes, as many goes as you like. Every hole has a code, and the same code is the same hole for everyone.')), soundButton()),
+    h('section.stack', {}, seg, h('button.btn.hot', { type: 'button', onclick: () => playCode(surprise(tier)) }, 'Surprise me')),
+    h('form.stack', { onsubmit: (e) => { e.preventDefault(); const c = parseCode(input.value, tier); if (c) { input.blur(); playCode(c.code); } else toast('Type a code or a word first'); } },
+      h('label.field', {}, 'Play a code', input), note, h('button.btn.line', { type: 'submit' }, 'Play this code')),
+    recent.length > 0 && h('section', {}, h('div.head', {}, h('h2', {}, 'Your codes'), h('span', {}, 'Best')), h('ul.list', {}, recent.map((r) => {
+      const t = themeOfCode(r.code);
+      return h('li', {}, h('button.row', { type: 'button', onclick: () => playCode(r.code) }, h('i.dot', { style: { background: t.bg, 'border-color': 'var(--ink)' } }), h('span.who', {}, h('b', {}, r.code), h('small', {}, r.name))),
+        h('span.num', {}, r.best === null ? '' : String(r.best)), h('button.icon', { type: 'button', 'aria-label': `Share ${r.code}`, onclick: shareCode(r.code, r.best) }, icon('share')));
+    })))), tabs('free'));
+}
+
+/** Most recent first; the best score for a code never gets worse. */
+function remember(code, name, score = null) {
+  const list = store.get('codes', []);
+  const old = list.find((r) => r.code === code);
+  const best = [old?.best ?? null, score].filter((x) => x !== null);
+  store.set('codes', [{ code, name, best: best.length ? Math.min(...best) : null }, ...list.filter((r) => r.code !== code)].slice(0, 12));
+  return old?.best ?? null;
+}
+
+async function freeHole(code) {
+  const theme = themeOfCode(code);
+  applyTheme(theme);
+  // Only say so if it takes long enough to notice.
+  const wait = setTimeout(() => show(h('div.page', { role: 'status' }, h('h1', {}, 'Charting'), h('p', {}, code))), 250);
+  let level;
+  try { level = await holeOf(code); } finally { clearTimeout(wait); }
+  const { tier } = parseCode(code);
+  if (parseCode(decodeURIComponent(location.hash.split('/')[1] || ''))?.code !== code) return; // they went elsewhere meanwhile
+  remember(code, level.name);
+  if (!queued[tier]) { queued[tier] = randomCode(tier); holeOf(queued[tier]).catch(() => {}); }
+  const tee = () => playScreen(level, {
+    name: level.name, sub: `${code}, par ${level.par}`, theme, onBack: () => go('free'),
+    verdict: (sim) => {
+      const [word, text] = verdictText(sim, level.par);
+      const before = remember(code, level.name, sim.holed ? sim.score : null);
+      const better = sim.holed && before !== null && sim.score < before;
+      const score = sim.holed ? String(sim.score) : null;
+      return [h('h2', {}, word), h('p', {}, text, better ? ' Your best yet.' : before !== null ? ` Your best is ${before}.` : ''),
+        h('button.btn', { type: 'button', onclick: () => playCode(surprise(tier)) }, 'New hole'),
+        h('div.pair', {}, h('button.btn.line', { type: 'button', onclick: tee }, 'Again'), h('button.btn.line', { type: 'button', onclick: shareCode(code, score) }, 'Share code'))];
+    },
+  });
+  tee();
+}
+
 // ---- Holes built by the club -----------------------------------------------
 
 const themeOfHole = (id) => THEMES[id % THEMES.length];
@@ -637,6 +735,13 @@ function route() {
   const [page, id] = location.hash.slice(1).split('/');
   if (page === 'holes') return holesPage().catch(oops);
   if (page === 'hole' && /^\d+$/.test(id || '')) return holePage(id).catch((e) => { oops(e); go('holes'); });
+  if (page === 'free') return freePage();
+  if (page === 'play') {
+    let c = null;
+    try { c = parseCode(decodeURIComponent(id || '')); } catch { /* mangled link */ }
+    if (!c) { toast("That code doesn't work"); return go('free'); }
+    return freeHole(c.code).catch((e) => { oops(e); go('free'); });
+  }
   if (page === 'club') return clubPage().catch(oops);
   if (page === 'race') return raceDay().catch((e) => { oops(e); go(''); });
   return home();

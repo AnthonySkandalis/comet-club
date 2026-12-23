@@ -65,8 +65,11 @@ button { cursor: pointer; background: none; border: 0; padding: 0; touch-action:
 .past small { font: 600 13px Familjen; }
 
 .tabs { position: fixed; inset: auto 0 0; z-index: 5; display: flex; justify-content: center; background: var(--ink); color: var(--bg); padding: 6px 12px calc(var(--sab) + 6px); }
-.tabs a { flex: 1; max-width: 150px; min-height: 52px; display: grid; place-content: center; justify-items: center; gap: 2px; color: inherit; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 12px; }
+.tabs a { flex: 1; white-space: nowrap; max-width: 150px; min-height: 52px; display: grid; place-content: center; justify-items: center; gap: 2px; color: inherit; text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 12px; }
 .tabs a[aria-current] { color: var(--ink); background: var(--bg); }
+
+.row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; }
+.dot { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2.5px solid var(--ink); }
 
 /* Playing */
 .stage { position: fixed; inset: 0; overflow: hidden; }

@@ -3,6 +3,7 @@
 Daily gravity golf with your friends. Everyone gets the same three holes and one run at them. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
 
 - **One course a day**, with a new colourway for each weekday and 400 days of holes in the bank.
+- **Free play**: endless generated holes in three difficulties. Each has a code such as `HARD-ANTHONY`; the same code gives everyone the same hole.
 - **Clubs**: send a link, compare scores, and see the weekly table. Scores stay hidden until you have played.
 - **The race**: when you finish, watch everyone's run at the same time.
 - **Hole builder**: make a hole, sink it to prove it can be done, then dare the club.
@@ -29,7 +30,7 @@ The workflow creates the tables, claims a `workers.dev` address if the account h
 | Players, clubs, rounds, built holes | `db/schema.sql` on Neon Postgres |
 | Physics, shared by all of them | `web/js/engine.js` |
 
-The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing.
+The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared.
 
 ## Working on it
 
