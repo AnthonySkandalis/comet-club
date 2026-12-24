@@ -10,10 +10,14 @@ import { recipeFor } from '../web/js/generate.js';
 import { EGGS } from '../web/js/eggs.js';
 import { roomFor, roomOfDay, solve } from '../web/js/room-engine.js';
 import { wordsFor, wordsOfDay } from '../web/js/word-engine.js';
-import { bank, ace, flop } from './helpers.mjs';
+import { outcome, tableOfDay } from '../web/js/once-engine.js';
+import { dealt, worth } from '../web/js/bump-engine.js';
+import { assemble, benchOfDay, rideOut, solid } from '../web/js/machine-engine.js';
+import { bank, ace, flop, rng } from './helpers.mjs';
 
 const rooms = JSON.parse(readFileSync(new URL('../web/rooms.json', import.meta.url)));
 const words = JSON.parse(readFileSync(new URL('../web/words.json', import.meta.url)));
+const doodles = JSON.parse(readFileSync(new URL('../worker/src/doodles.json', import.meta.url)));
 const url = process.env.TEST_DATABASE_URL;
 const opts = { skip: url ? false : 'TEST_DATABASE_URL is not set' };
 const { subtle } = globalThis.crypto;
@@ -83,7 +87,9 @@ test('joining, clubs and moving to another device', opts, async () => {
   assert.equal((await sql`select tz from players where id = ${a.me.id}`)[0].tz, 'UTC');
   const b = await join('Bo', a.me.club.code.toLowerCase());
   assert.deepEqual(b.me.club, a.me.club);
-  assert.equal((await call('GET', `clubs/${a.me.club.code}`)).members, 2);
+  const seen = await call('GET', `clubs/${a.me.club.code}`);
+  assert.equal(seen.members, 2);
+  assert.deepEqual([...seen.colors].sort(), [...new Set([a.me.color, b.me.color])].sort(), 'so that a newcomer can start with a free one');
   assert.equal((await call('GET', 'me')).status, 401);
   assert.equal((await call('GET', 'me', null, 'x'.repeat(43))).status, 401);
 
@@ -347,6 +353,240 @@ test('Star Words: checked, and part of the same club day', opts, async () => {
   assert.equal((await play(a, 'EASY-SUNSET', { found: sky.words, sky })).status, 400, 'wrong size');
   assert.equal((await play(a, 'HARD-SUNSET', { found: sky.words, sky })).saved, true);
   assert.equal((await call('GET', 'words/HARD-SUNSET', null, b.token)).runs.length, 1);
+});
+
+/** Throws until `good(points)` likes how the open stones end up. */
+function throwUntil(day, players, good, seed) {
+  const rand = rng(seed);
+  for (let i = 0; i < 4000; i++) {
+    const open = [Math.floor(rand() * 1200), Math.floor(rand() * 60) - 30, -90 - Math.floor(rand() * 60)];
+    const ends = outcome(tableOfDay(day), [...players, { id: 0, open }]).map((o) => o.open);
+    if (good(ends)) return { open, ends };
+  }
+  throw new Error('no such throw');
+}
+
+test('All At Once: one table a day, secret until it closes, and a second go if you get shoved', opts, async () => {
+  const day = '2026-12-29'; // a Tuesday
+  clock = new Date('2026-12-29T12:00:00Z');
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const c = await join('Cy', a.me.club.code); const z = await join('Zed');
+  const pa = await phone(); await call('POST', 'push', { subscription: pa.subscription }, a.token);
+  const send = (who, body, d = day) => call('POST', `once/${d}`, body, who.token);
+  const look = (who, d = day) => call('GET', `once/${d}`, null, who.token);
+  const secret = [600, 0, -120];
+  const mine = throwUntil(day, [], (e) => e[0] === 5, 1);
+  for (const bad of [{ secret }, { open: mine.open }, { open: [0, 0, 100], secret }, { open: [1201, 0, -100], secret }, { open: [1.5, 0, -100], secret }, { open: [0, 190, -190], secret }]) assert.equal((await send(a, bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await send(a, { open: mine.open, secret }, '2026-12-23')).status, 400, 'too long ago');
+  assert.equal((await look(a, '2026-12-23')).status, 404, 'before the first table');
+
+  const first = await send(a, { open: mine.open, secret });
+  assert.deepEqual([first.saved, first.thrown, first.over, first.again, first.was, first.board, first.closes], [true, true, false, false, 5, null, '2026-12-30T00:00:00Z']);
+  assert.equal((await send(a, { open: [0, 0, -50], secret })).saved, false, 'sent twice: the first one stands');
+  assert.equal((await send(a, { secret: [1, 0, -99] })).status, 409, 'nobody touched it, so no second go');
+  const peek = await look(b);
+  assert.deepEqual(peek.players, [{ id: a.me.id, name: 'Ann', color: 0, open: mine.open }], 'the secret stone stays secret');
+  assert.deepEqual((await call('GET', `suite/${day}`, null, b.token)).players.map((p) => p.once), [{ done: true }, { done: false }, { done: false }]);
+
+  // Bo shoves Ann's stone, and Ann hears about it.
+  const rude = throwUntil(day, [{ id: a.me.id, open: mine.open }], (e) => e[0] === 0, 2);
+  sent = [];
+  await send(b, { open: rude.open, secret: [300, 10, -110] });
+  assert.deepEqual((await pa.inbox()).map((m) => [m.title, m.body, m.url]), [['Bo knocked you off the table', 'From 5 points to 0. You can throw your secret stone again.', 'https://game.test/#once']]);
+  assert.equal((await look(a)).again, true);
+  const redo = [900, -5, -125];
+  assert.deepEqual(await send(a, { secret: redo }).then((r) => [r.saved, r.again, r.used]), [true, false, true]);
+  assert.equal((await send(a, { secret: redo })).status, 409, 'only once');
+  assert.equal((await look(z)).players.length, 0, 'other clubs have their own table');
+
+  // Midnight: the secrets come out, and everybody can see how it ended, even Cy, who never threw.
+  clock = new Date('2026-12-30T00:00:01Z');
+  const end = await look(c);
+  const table = [{ id: a.me.id, open: mine.open, secret: redo }, { id: b.me.id, open: rude.open, secret: [300, 10, -110] }];
+  const right = outcome(tableOfDay(day), table).sort((x, y) => y.score - x.score || x.dist - y.dist);
+  assert.deepEqual([end.over, end.players.map((p) => p.secret), end.board.map((r) => [r.id, r.score, r.dist])], [true, table.map((p) => p.secret), right.map((r) => [r.id, r.score, r.dist])]);
+  assert.equal((await send(c, { open: mine.open, secret })).status, 409, 'closed');
+  assert.deepEqual((await call('GET', `suite/${day}`, null, c.token)).players.map((p) => p.once.result), [a, b, c].map((p) => right.find((r) => r.id === p.me.id)?.score));
+  const week = await call('GET', 'table?today=2026-12-30', null, c.token);
+  assert.deepEqual(week.players.map((p) => [p.id, p.points]), [[right[0].id, 5], [right[1].id, 3], [c.me.id, 0]]);
+  const next = await call('GET', 'table?today=2027-01-04', null, c.token);
+  assert.deepEqual(next.players.map((p) => [p.name, p.points, p.last]), [['Ann', 0, right[0].id === a.me.id ? 5 : 3], ['Bo', 0, right[0].id === b.me.id ? 5 : 3], ['Cy', 0, 0]]);
+});
+
+test('All At Once: a crowd arriving at the same moment gets a seat each, and everybody knows where they stand', opts, async () => {
+  const day = '2026-12-30';
+  clock = new Date('2026-12-30T12:00:00Z');
+  const a = await join('Ann'); const crowd = [a, ...await Promise.all(['Bo', 'Cy', 'Di', 'Ed', 'Flo', 'Gus'].map((n) => join(n, a.me.club.code)))];
+  const rand = rng(12);
+  const go = () => [Math.floor(rand() * 1200), Math.floor(rand() * 50) - 25, -100 - Math.floor(rand() * 40)];
+  const replies = await Promise.all(crowd.map((p) => call('POST', `once/${day}`, { open: go(), secret: go() }, p.token)));
+  assert.deepEqual(replies.map((r) => r.saved), crowd.map(() => true), JSON.stringify(replies.map((r) => r.error)));
+  const seated = () => sql`select player_id as id, seat, open, was, worth from slides where day = ${day} and club_id = (select club_id from players where id = ${a.me.id}) order by seat`;
+  const check = async () => {
+    const rows = await seated();
+    assert.deepEqual(rows.map((r) => r.seat), crowd.map((_, i) => i));
+    const ends = (n) => outcome(tableOfDay(day), rows.slice(0, n).map(({ id, open }) => ({ id, open }))).map((o) => o.open);
+    assert.deepEqual(rows.map((r) => r.worth), ends(crowd.length), 'worth is what the stones are worth now');
+    assert.deepEqual(rows.map((r) => r.was), rows.map((_, i) => ends(i + 1)[i]), 'was is what they were worth when they were thrown');
+    for (const p of crowd) for (const page of ['suite', 'once']) {
+      const row = rows.find((r) => r.id === p.me.id);
+      assert.equal((await call('GET', `${page}/${day}`, null, p.token)).again, row.worth < row.was, page);
+    }
+    return rows;
+  };
+  const rows = await check();
+  // One more, who knows exactly what they are doing.
+  const last = await join('Zed', a.me.club.code);
+  const rude = throwUntil(day, rows.map(({ id, open }) => ({ id, open })), (e) => rows.some((r, i) => e[i] < r.was && e[i] < r.worth), 3);
+  await call('POST', `once/${day}`, { open: rude.open, secret: go() }, last.token);
+  crowd.push(last);
+  assert((await check()).some((r) => r.worth < r.was), 'somebody got shoved');
+});
+
+test('All At Once waits for friends further west, fills up, and settles by itself', opts, async () => {
+  const day = '2027-01-06';
+  clock = new Date('2027-01-06T20:00:00Z');
+  const a = await join('Ann', null, { tz: 'Europe/Athens' });
+  assert.equal((await call('GET', `once/${day}`, null, a.token)).closes, '2027-01-06T22:00:00Z');
+  const n = await join('Nia', a.me.club.code, { tz: 'America/New_York' });
+  await sql`update players set created_at = ${day} where id = ${n.me.id}`;
+  const open = [200, 0, -90]; const secret = [500, 0, -100];
+  await call('POST', `once/${day}`, { open, secret }, a.token);
+  clock = new Date('2027-01-07T02:00:00Z');
+  const late = await call('POST', `once/${day}`, { open, secret }, n.token);
+  assert.deepEqual([late.over, late.closes], [false, '2027-01-07T05:00:00Z']);
+  // Ten to a table: number eleven starts the next one.
+  await sql`insert into players (club_id, name, tz, created_at) select club_id, 'Extra ' || i, 'UTC', '2020-01-01' from players, generate_series(1, 9) i where id = ${a.me.id}`;
+  const extras = await sql`select id from players where name like 'Extra%' and club_id = (select club_id from players where id = ${a.me.id}) order by id`;
+  for (const [i, e] of extras.entries()) await sql`insert into slides (player_id, club_id, day, tbl, seat, open, secret, was, worth) select ${e.id}, club_id, ${day}, ${i < 8 ? 1 : 2}, ${i < 8 ? i + 2 : 0}, ${JSON.stringify(open)}::jsonb, ${JSON.stringify(secret)}::jsonb, 0, 0 from players where id = ${a.me.id}`;
+  const w = await join('Wes', a.me.club.code);
+  const second = await call('POST', `once/${day}`, { open, secret }, w.token);
+  assert.deepEqual([second.saved, second.players.length], [true, 2]);
+  assert.equal((await call('GET', `once/${day}`, null, a.token)).players.length, 10);
+  await app.cron();
+  assert.equal((await sql`select count(*)::int as n from slides where day = ${day} and score is not null`)[0].n, 0, 'not before it closes');
+  clock = new Date('2027-01-07T05:00:00Z');
+  await app.cron();
+  assert.equal((await sql`select count(*)::int as n from slides where day = ${day} and score is null`)[0].n, 0, 'settled without anybody looking');
+  assert.equal((await call('GET', `once/${day}`, null, a.token)).board.length, 12);
+});
+
+test('Bump in the Dark: draw today, get found tomorrow', opts, async () => {
+  const [eve, day] = ['2027-01-12', '2027-01-13'];
+  clock = new Date(`${eve}T12:00:00Z`);
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const c = await join('Cy', a.me.club.code); const d = await join('Di', a.me.club.code); const z = await join('Zed');
+  const pc = await phone(); await call('POST', 'push', { subscription: pc.subscription }, c.token);
+  const [cat, giraffe] = [doodles[0].lines, doodles[1].lines];
+  const draw = (who, body, on = eve) => call('POST', `draw/${on}`, body, who.token);
+  const look = (who, on = day) => call('GET', `bump/${on}`, null, who.token);
+  const word = (who, on = eve) => dealt(on, who.me.id)[0];
+  assert.deepEqual((await look(a, eve)).deal, dealt(eve, a.me.id));
+  assert.equal((await draw(a, { word: 'nonsense', lines: cat })).status, 400);
+  for (const lines of [[], 'x', [[1, 1]], [[1, 1, 2, 2]], [[-5, 0, 200, 200]], [[0.5, 0, 200, 200]], Array.from({ length: 30 }, () => [0, 0, 200, 200])]) assert.equal((await draw(a, { word: word(a), lines })).status, 400, JSON.stringify(lines).slice(0, 40));
+  await draw(a, { word: word(a), lines: giraffe });
+  assert.equal((await draw(a, { word: word(a), lines: cat })).saved, true, 'you may change your mind');
+  await draw(b, { word: word(b), lines: cat }); await draw(c, { word: word(c), lines: giraffe });
+  const empty = await look(z, eve);
+  assert.deepEqual([empty.darks.length, empty.darks.every((x) => x.id < 0 && x.words.length === 12 && x.words.includes(x.word)), empty.open], [3, true, false], 'the house fills in');
+
+  clock = new Date(`${day}T12:00:00Z`);
+  const mine = await look(a);
+  assert.deepEqual(mine.darks.map((x) => x.by?.name), ['Bo', 'Cy', undefined], 'never your own');
+  assert.deepEqual((await look(d)).darks.map((x) => x.by.name).sort(), ['Ann', 'Bo', 'Cy']);
+  assert.deepEqual([mine.yours.word, mine.yours.finds, mine.board, mine.wall], [word(a), [], [], []]);
+  const [ofBo, ofCy, house] = mine.darks;
+  assert.deepEqual([ofBo.word, ofBo.lines, ofBo.words.length, ofBo.words.includes(word(b))], [word(b), cat, 12, true]);
+  const swipe = [150, 340, 150, 40];
+  const guess = (who, dark, x, n = 1) => call('POST', `bump/${day}`, { dark: dark.id, throws: Array(n).fill(swipe), guess: x }, who.token);
+  assert.equal((await guess(a, { id: mine.darks[0].id }, 'nonsense')).status, 400);
+  assert.equal((await guess(a, ofBo, ofBo.word, 0)).status, 400);
+  assert.equal((await guess(a, ofBo, ofBo.word, 6)).status, 400);
+  assert.equal((await call('POST', `bump/${day}`, { dark: ofBo.id, throws: [[1, 1, 2, 2]], guess: ofBo.word }, a.token)).status, 400);
+  assert.equal((await guess(b, ofBo, ofBo.word)).status, 404, 'not your own');
+  assert.equal((await guess(z, ofBo, ofBo.word)).status, 404, 'not another club');
+  sent = [];
+  assert.deepEqual(await guess(a, ofBo, ofBo.word, 2).then((r) => [r.saved, r.right, r.points]), [true, true, worth(2)]);
+  assert.equal((await guess(a, ofBo, ofBo.words.find((w) => w !== ofBo.word), 1)).saved, false, 'one guess each');
+  assert.equal(sent.length, 0, 'being found is no news');
+  const wrong = ofCy.words.find((w) => w !== ofCy.word);
+  assert.deepEqual(await guess(a, ofCy, wrong, 5).then((r) => [r.right, r.word, r.points]), [false, ofCy.word, 0]);
+  assert.deepEqual((await pc.inbox()).map((m) => [m.title, m.body]), [[`Ann had a look at your ${word(c)}`, `Five comets in, and the verdict was: ${wrong}.`]]);
+  await call('POST', `bump/${day}`, { dark: ofCy.id, mood: 2 }, a.token);
+  assert.equal((await call('POST', `bump/${day}`, { dark: ofCy.id, mood: 9 }, a.token)).status, 400);
+  assert.deepEqual((await call('GET', `suite/${day}`, null, b.token)).players.map((p) => p.bump.done), [false, false, false, false]);
+  await guess(a, house, house.word, 3);
+  assert.equal((await draw(b, { word: word(b), lines: giraffe })).status, 409, 'too late to change it');
+
+  const done = await look(a);
+  assert.deepEqual([done.open, done.darks.map((x) => x.mine.points), done.wall.map((w) => [w.by.name, w.got, w.tries])], [true, [4, 0, 3], [['Ann', 0, 0], ['Bo', 1, 1], ['Cy', 0, 1]]]);
+  assert.deepEqual(done.board.map((r) => [r.name, r.score, r.found, r.hidden]), [['Ann', 7, 7, 0], ['Bo', 2, 0, 2]], 'two comets to find it: 4 for Ann, 2 for Bo');
+  const news = (await look(c)).yours.finds;
+  assert.deepEqual(news.map((f) => [f.name, f.guess, f.comets, f.points, f.mood, f.throws.length]), [['Ann', wrong, 5, 0, 2, 5]]);
+  assert.deepEqual((await call('GET', `suite/${day}`, null, a.token)).players.map((p) => p.bump), [{ done: true, result: 7 }, { done: false }, { done: false }, { done: false }]);
+  assert.deepEqual((await call('GET', `table?today=${day}`, null, a.token)).players.map((p) => [p.name, p.points, p.streak]), [['Ann', 5, 2], ['Bo', 3, 1], ['Cy', 0, 1], ['Di', 0, 0]]);
+
+  // The next morning says what is waiting: Bo and Ann drew again, Cy did not.
+  await draw(a, { word: word(a, day), lines: cat }, day); await draw(b, { word: word(b, day), lines: cat }, day);
+  sent = [];
+  clock = new Date('2027-01-14T09:00:00Z');
+  await app.cron();
+  assert.equal((await pc.inbox())[0].title, '2 drawings are waiting in the dark');
+});
+
+test('The Sunday Machine: built from the week’s drawings, checked, and hidden until you are done', opts, async () => {
+  const day = '2027-01-24';
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code);
+  for (const [who, on, i] of [[a, '2027-01-18', 0], [b, '2027-01-19', 1], [a, '2027-01-20', 3], [b, '2027-01-23', 5]]) {
+    clock = new Date(`${on}T12:00:00Z`);
+    assert.equal((await call('POST', `draw/${on}`, { word: dealt(on, who.me.id)[1], lines: doodles[i].lines }, who.token)).saved, true);
+  }
+  clock = new Date(`${day}T10:00:00Z`);
+  const look = (who, d = day) => call('GET', `machine/${d}`, null, who.token);
+  const send = (who, body, d = day) => call('POST', `machine/${d}`, body, who.token);
+  const { parts, sunday, mine } = await look(a);
+  assert.deepEqual([sunday, mine, parts.length, parts.slice(0, 3).map((p) => p.by.name).sort()], [true, null, 5, ['Ann', 'Ann', 'Bo']], 'yesterday’s drawing is still in the dark today');
+  assert.ok(parts.slice(3).every((p) => p.by === null), 'the house fills up the bench');
+  // Whatever Halley puts on a bench has been found by now, and is not coming up for a while.
+  for (const on of ['2026-12-24', '2026-12-27', '2027-01-05', '2027-01-24', '2027-03-14']) {
+    clock = new Date(`${on}T10:00:00Z`);
+    const solo = await join('Solo');
+    const bench = (await look(solo, on)).parts.map((p) => p.word);
+    assert.deepEqual([bench.length, new Set(bench).size], [5, 5], on);
+    for (let ahead = 0; ahead < 14; ahead++) {
+      const later = addDays(on, ahead);
+      clock = new Date(`${later}T10:00:00Z`);
+      for (const { word } of (await call('GET', `bump/${later}`, null, solo.token)).darks) assert(!bench.includes(word), `${on}: the ${word} is still to be found on ${later}`);
+    }
+  }
+  clock = new Date(`${day}T10:00:00Z`);
+  await sql`delete from drawings where player_id = ${a.me.id}`;
+  assert.deepEqual((await look(b)).parts, parts, 'nobody’s bench changes halfway');
+
+  const bench = benchOfDay(day); const shapes = parts.map((p) => solid(p.lines)); const rand = rng(5);
+  const found = {};
+  for (let i = 0; i < 60000 && !(found[1] && found[2]); i++) {
+    const m = [0, 1].map((k) => [k, 40 + Math.floor(rand() * 280), 120 + Math.floor(rand() * 300), Math.floor(rand() * 24), Math.floor(rand() * 2)]);
+    const placed = assemble(bench, shapes, m);
+    if (placed) { const { score } = rideOut(bench, placed); found[score] ??= m; }
+  }
+  assert.equal((await send(a, { machine: found[0], drops: 1, done: false })).status, 400, 'never got home');
+  assert.equal((await send(a, { machine: [[0, 100, 100, 0, 0], [0, 200, 300, 0, 0]], drops: 1, done: false })).status, 400, 'each drawing once');
+  assert.equal((await send(a, { machine: [[9, 100, 100, 0, 0]], drops: 1, done: false })).status, 400);
+  assert.equal((await send(a, { machine: found[1], drops: 9, done: false })).status, 400);
+  assert.equal((await send(a, { machine: found[1], drops: 1, done: false }, '2027-01-23')).status, 400, 'only on Sundays');
+  assert.equal((await send(a, { machine: found[1], drops: 1, done: false })).score, 1);
+  assert.equal((await send(a, { machine: found[2], drops: 2, done: true })).score, 2);
+  assert.equal((await send(a, { machine: found[2], drops: 3, done: true })).saved, false, 'done is done');
+  assert.deepEqual(await look(b).then((r) => [r.open, r.runs.length, r.finished]), [false, 0, 1]);
+  assert.equal((await send(b, { machine: null, drops: 5, done: true })).score, 0);
+  const end = await look(b);
+  assert.deepEqual([end.open, end.runs.map((r) => [r.name, r.score]), end.runs[0].machine], [true, [['Ann', 2], ['Bo', 0]], found[2]]);
+  const practice = await look(b, '2027-01-22');
+  assert.deepEqual([practice.sunday, practice.parts.length, practice.runs.length], [false, 5, 0]);
+  sent = [];
+  const pa = await phone(); await call('POST', 'push', { subscription: pa.subscription }, (await join('Cy', a.me.club.code)).token);
+  await app.cron();
+  assert.match((await pa.inbox())[0].body, /The Sunday Machine is open\./);
+  clock = new Date('2026-12-23T12:00:00Z');
 });
 
 test('bad requests get tidy answers', opts, async () => {

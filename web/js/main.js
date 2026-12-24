@@ -2,14 +2,20 @@ import { Sim, courseFor, dayNumber, addDays, isDateKey, playHole, MAX_STROKES } 
 import { THEMES, themeFor, applyTheme, drawThumb, drawTrail, drawBodies, drawPaper, COLORS } from './art.js';
 import { Play, Race } from './play.js';
 import { Builder, blankLevel } from './builder.js';
-import { store, api, online, signedIn, dayKey, flushRounds, flushCodes, flushPuzzles, queueCode } from './store.js';
+import { store, api, online, signedIn, dayKey, flushRounds, flushCodes, flushPuzzles, flushOutbox, queueCode } from './store.js';
 import { sound, play as sfx } from './sound.js';
 import { DIFFICULTIES, parseCode, randomCode, hashCode, SEED_MAX } from './generate.js';
 import { EGG_COUNT } from './eggs.js';
 import { createRoom, miniBoard } from './room.js';
 import { createWords, miniSky } from './words.js';
+import { createBump } from './bump.js';
+import { createOnce } from './once.js';
+import { createMachine } from './machine.js';
 import { clock, tierOfDay } from './room-engine.js';
 import { wordsOfDay } from './word-engine.js';
+import { bumpNumber } from './bump-engine.js';
+import { onceNumber } from './once-engine.js';
+import { isSunday } from './machine-engine.js';
 import { h, toast, act, face, sheet, colorPicker } from './ui.js';
 
 const app = document.getElementById('app');
@@ -67,7 +73,7 @@ function resultsFor(day, round = roundFor(day)) {
   return courseFor(bank, day).map((l, i) => (round.shots[i] ? playHole(l, round.shots[i]) : null));
 }
 const isDone = (day) => { const r = resultsFor(day); return r.length === 3 && r.every(Boolean); };
-const playedOn = (d) => Boolean(store.get('round.' + d) && isDone(d)) || timed.some((g) => g.counted(d));
+const playedOn = (d) => Boolean(store.get('round.' + d) && isDone(d)) || [...timed, ...social].some((g) => g.counted(d));
 function localStreak() {
   let d = playedOn(today) ? today : addDays(today, -1);
   let n = 0;
@@ -155,25 +161,38 @@ function dayPage(day) {
 // ---- Today -----------------------------------------------------------------
 
 const backButton = (to) => h('button.icon', { type: 'button', 'aria-label': 'Back', onclick: () => go(to) }, icon('back'));
+/** What stands in for a game that only works with friends. */
+const needClub = (text) => h('div.stack', {}, h('p', {}, text), online ? h('button.btn.hot', { type: 'button', onclick: welcome }, 'Join or start a club') : h('p', {}, "The clubhouse isn't open yet."));
 
 const kit = {
-  show: (...n) => show(...n), go: (x) => go(x), tabs, icon, nice, leaderboard, recipeOf: (k) => holeOf(k), today: () => today, bank: (name) => banks[name], own: (s) => { stage = s; },
-  color: () => me()?.color ?? store.get('color', 0), inviteUrl: () => inviteUrl(), BASE, nudgeInstall: () => nudgeInstall(),
+  show: (...n) => show(...n), go: (x) => go(x), tabs, icon, nice, leaderboard, recipeOf: (k) => holeOf(k), today: () => today, bank: (name) => banks[name], own: (s) => { stage = s; }, swap: (s) => { stage?.destroy(); stage = s; },
+  color: () => me()?.color ?? store.get('color', 0), inviteUrl: () => inviteUrl(), BASE, nudgeInstall: (why) => nudgeInstall(why), needClub, back: backButton,
 };
 const room = createRoom(kit);
 const words = createWords(kit);
 const timed = [room, words];
+const bump = createBump(kit);
+const once = createOnce(kit);
+const machine = createMachine(kit);
+const social = [machine, bump, once]; // the games made out of what your friends did
 /** What the front page needs to know about a game against the clock. */
-const entry = (g, line, art) => ({
-  id: g.id, name: g.name, line, art: () => [art(), () => {}], show: clock, start: 'Start the clock',
+const entry = (g, short, line, art) => ({
+  id: g.id, name: g.name, short, line, art: () => [art(), () => {}], show: clock, start: 'Start the clock',
   ready: () => g.number(today) >= 1, done: () => g.done(today), begun: () => g.begun(today), play: () => g.open(today),
   finished: () => `Solved in ${clock(g.result(today))}`,
 });
 
-/** Every game in the suite, in the order they appear. A new game needs an entry here and its own pages. */
+/**
+ * Every game in the suite, in the order they appear. A new game needs an entry here and its own pages. `short` heads
+ * its column in the club's table. `news()` may put something more urgent on its card, and `hear()` is told what the
+ * clubhouse knows about the day, for games where friends can change yours.
+ */
 const GAMES = [
+  machine, // Sundays only
+  bump,
+  once,
   {
-    id: 'golf', name: 'Comet Golf',
+    id: 'golf', name: 'Comet Golf', short: 'Golf',
     done: () => isDone(today), begun: () => roundFor(today).shots.length > 0,
     line: () => `Par ${parOf(courseFor(bank, today))}. Three holes round the planets.`,
     finished: () => { const t = resultsFor(today).reduce((n, r) => n + r.score, 0); return `You shot ${t} (${rel(t - parOf(courseFor(bank, today)))})`; },
@@ -181,47 +200,56 @@ const GAMES = [
     art: () => { const c = h('canvas', { 'aria-hidden': 'true' }); return [c, () => drawThumb(c, courseFor(bank, today)[0], themeFor(today), {})]; },
     show: (v) => String(v),
   },
-  entry(room, () => `${['An easy', 'A medium', 'A hard'][tierOfDay(today)]} one today. Seat every comet, no touching.`, () => miniBoard(kit.color(), undefined, undefined, 17)),
-  entry(words, () => `Find the words. The clue: “${wordsOfDay(banks.words, today).clue}”`, () => miniSky(2)),
+  entry(room, 'Room', () => `${['An easy', 'A medium', 'A hard'][tierOfDay(today)]} one today. Seat every comet, no touching.`, () => miniBoard(kit.color(), undefined, undefined, 17)),
+  entry(words, 'Words', () => `Find the words. The clue: “${wordsOfDay(banks.words, today).clue}”`, () => miniSky(2)),
 ];
 
 function home() {
   today = dayKey();
   applyTheme(themeFor(today));
   const games = GAMES.filter((g) => !g.ready || g.ready());
+  // On your own, the games you can play on your own come first.
+  if (!signedIn()) games.sort((a, b) => social.includes(a) - social.includes(b));
   const streak = localStreak();
-  const left = games.filter((g) => !g.done());
   const clubBox = h('section');
-  const arts = games.map((g) => g.art());
+  const cards = h('section.games');
+  const deal = () => {
+    const news = new Map(games.map((g) => [g, signedIn() && g.news?.()]));
+    const first = games.find((g) => news.get(g)) || games.find((g) => !g.done());
+    const arts = games.map((g) => g.art());
+    cards.replaceChildren(...games.map((g, i) => {
+      const done = g.done();
+      const n = news.get(g);
+      return h('article.game', {}, h('button.art', { type: 'button', 'aria-label': `About ${g.name}`, onclick: () => go(g.id) }, arts[i][0]),
+        h('div.about', {}, h('h2', {}, g.name), h('p', {}, n ? n.line : done ? g.finished() : g.line()),
+          h(`button.btn.small${g === first ? '.hot' : done && !n ? '.line' : ''}`, { type: 'button', onclick: () => (n ? n.go() : done ? go(g.id) : g.play()) }, n ? n.label : done ? g.more || 'Results' : g.begun() ? 'Carry on' : g.start)));
+    }));
+    arts.forEach(([, draw]) => draw());
+  };
   show(h('div.page', {},
     h('header.top', {}, h('div', {}, h('h1', {}, 'Comet Club'), h('p', {}, nice(today), streak > 1 ? `. ${streak}-day streak${playedOn(today) ? '' : ' to keep'}.` : '')), soundButton()),
-    h('section.games', {}, games.map((g, i) => {
-      const done = g.done();
-      return h('article.game', {}, h('button.art', { type: 'button', 'aria-label': `About ${g.name}`, onclick: () => go(g.id) }, arts[i][0]),
-        h('div.about', {}, h('h2', {}, g.name), h('p', {}, done ? g.finished() : g.line()),
-          h(`button.btn.small${done ? '.line' : g === left[0] ? '.hot' : ''}`, { type: 'button', onclick: () => (done ? go(g.id) : g.play()) }, done ? 'Results' : g.begun() ? 'Carry on' : g.start)));
-    })),
-    clubBox), tabs('today'));
-  arts.forEach(([, draw]) => draw());
-  suiteToday(clubBox, today, games);
+    cards, clubBox), tabs('today'));
+  deal();
+  suiteToday(clubBox, today, games, (d) => { if (games.filter((g) => g.hear?.(d)).length) deal(); });
 }
 
 /** The club's day at a glance: one column per game. */
-async function suiteToday(box, day, games) {
+async function suiteToday(box, day, games, tell) {
   if (!online) return;
   if (!signedIn()) {
     box.replaceChildren(h('div.empty.stack', {}, h('h2', {}, 'Play with friends'), h('p', {}, 'Join a club to compare scores and race replays.'), h('button.btn.line', { type: 'button', onclick: welcome }, 'Join or start a club')));
     return;
   }
+  games = games.filter((g) => g.short);
   const paint = ({ players }) => {
     const played = (p) => games.filter((g) => p[g.id]?.done).length;
     const list = [...players].sort((a, b) => played(b) - played(a));
     const cell = (p, g) => {
       const r = p[g.id] || {};
-      return h('td', { 'aria-label': r.done ? (r.result === undefined ? 'Finished, play to see' : null) : 'Not played' }, !r.done ? h('i.gap') : r.result === undefined ? icon('tick') : h('span.num', {}, g.show(r.result)));
+      return h('td', { 'aria-label': r.done ? (r.result === undefined ? 'Finished' : null) : 'Not played' }, !r.done ? h('i.gap') : r.result === undefined ? icon('tick') : h('span.num', {}, g.show(r.result)));
     };
     box.replaceChildren(h('table.card.suite', {},
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, h('h2', {}, me().club.name)), games.map((g) => h('th', { scope: 'col' }, g.name.split(' ')[1])))),
+      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, h('h2', {}, me().club.name)), games.map((g) => h('th', { scope: 'col' }, g.short)))),
       h('tbody', {}, list.map((p) => {
         const mine = p.id === me().id;
         const n = played(p);
@@ -231,18 +259,18 @@ async function suiteToday(box, day, games) {
             try { await api('POST', `nudge/${p.id}`, { day }); b.textContent = 'Nudged'; } catch (err) { b.disabled = false; toast(err.message); }
           } }, p.nudged ? 'Nudged' : 'Nudge')) : games.map((g) => cell(p, g)));
       }))),
-    players.some((p) => games.some((g) => p[g.id]?.done && p[g.id].result === undefined)) ? h('p.key', {}, icon('tick'), ' Finished. Play it yourself to see how they did.') : '',
+    players.some((p) => games.some((g) => g !== once && p[g.id]?.done && p[g.id].result === undefined)) ? h('p.key', {}, icon('tick'), ' Finished. Play it yourself to see how they did.') : '',
     players.length < 2 ? h('div.stack', { style: { 'margin-top': '14px' } }, h('p', {}, "It's quiet in here."), h('button.btn.line', { type: 'button', onclick: act(invite) }, 'Invite friends')) : '');
   };
   const cached = store.get('suite.' + day);
   if (cached) paint(cached);
   try {
-    await Promise.all([flushRounds(), flushPuzzles()]);
+    await Promise.all([flushRounds(), flushPuzzles(), flushOutbox()]);
     const d = await api('GET', `suite/${day}`);
     store.set('suite.' + day, d);
-    if (box.isConnected) paint(d);
+    if (box.isConnected) { paint(d); tell?.(d); }
   } catch (e) {
-    if (e.status === 401) return suiteToday(box, day, games);
+    if (e.status === 401) return suiteToday(box, day, games, tell);
     if (!cached && box.isConnected) box.replaceChildren(h('div.empty', {}, e.message));
   }
 }
@@ -480,11 +508,11 @@ function scorecard(day, fresh = false) {
 }
 
 /** Shown right after a finished round, when people care most. */
-function nudgeInstall() {
+function nudgeInstall(why = 'when someone beats you') {
   if (!online) return null;
   if (!signedIn()) return h('div.stack', {}, h('p', {}, 'Want to see how your friends did? Your score comes with you.'), h('button.btn', { type: 'button', onclick: welcome }, 'Join or start a club'));
-  if (ios && !standalone) return h('div.stack', {}, h('p', {}, 'Put Comet Club on your Home Screen to hear when someone beats you.'), h('button.btn', { type: 'button', onclick: act(installGuide) }, 'Add to Home Screen'));
-  if ('PushManager' in window && Notification.permission === 'default') return h('div.stack', {}, h('p', {}, 'Want to know when someone beats you?'), h('button.btn', { type: 'button', onclick: act(enablePush) }, 'Turn on notifications'));
+  if (ios && !standalone) return h('div.stack', {}, h('p', {}, `Put Comet Club on your Home Screen to hear ${why}.`), h('button.btn', { type: 'button', onclick: act(installGuide) }, 'Add to Home Screen'));
+  if ('PushManager' in window && Notification.permission === 'default') return h('div.stack', {}, h('p', {}, `Want to know ${why}?`), h('button.btn', { type: 'button', onclick: act(enablePush) }, 'Turn on notifications'));
   return null;
 }
 
@@ -599,7 +627,7 @@ function freePage(which) {
   const recent = f.recent();
   const foot = f.foot();
   show(h('div.page', {}, h('header.top', {}, h('h1', {}, 'Free play'), soundButton()),
-    h('nav.pick', { 'aria-label': 'Game' }, GAMES.map((g) => h('a', { href: `#free/${g.id}`, 'aria-current': g.id === game ? 'page' : null, 'aria-label': g.name }, h('span', {}, h('i', {}, `${g.name.split(' ')[0]} `), g.name.split(' ')[1])))),
+    h('nav.pick', { 'aria-label': 'Game' }, GAMES.filter((g) => FREE[g.id]).map((g) => h('a', { href: `#free/${g.id}`, 'aria-current': g.id === game ? 'page' : null, 'aria-label': g.name }, h('span', {}, h('i', {}, `${g.name.split(' ')[0]} `), g.name.split(' ')[1])))),
     h('p', {}, f.blurb),
     h('section.stack', {}, seg, h('button.btn.hot', { type: 'button', onclick: () => f.surprise(tier) }, 'Surprise me')),
     h('form.stack', { onsubmit: (e) => { e.preventDefault(); const c = f.parse(input.value, tier); if (c) { input.blur(); f.play(c.code); } else toast('Type a code or a word first'); } },
@@ -791,7 +819,7 @@ function publish(level, shots) {
 
 async function invite() {
   const url = inviteUrl();
-  const text = `Join ${me().club.name} on Comet Club. Daily golf with planets, daily puzzles, and bragging rights.`;
+  const text = `Join ${me().club.name} on Comet Club. Drawings hidden in the dark, stones that all slide at once, golf round planets, and bragging rights.`;
   if (navigator.share) await navigator.share({ text, url });
   else { await navigator.clipboard.writeText(url); toast('Invite link copied'); }
 }
@@ -814,9 +842,12 @@ async function clubPage() {
   drawPrefs(prefs);
   const { players } = await api('GET', `table?today=${today}`);
   if (!box.isConnected) return;
+  const best = Math.max(0, ...players.map((p) => p.last || 0));
+  const champions = players.filter((p) => best && p.last === best).map((p) => (p.id === me().id ? 'you' : p.name));
   box.replaceChildren(h('div.head', {}, h('h2', {}, 'This week'), h('span', {}, 'Points')),
     h('ul.list', {}, players.map((p, i) => h('li', {}, h('span.place', {}, String(i + 1)), face(p.color, 34, i || !p.points ? 'ok' : 'happy'),
       h('div.who', {}, h('b', {}, p.name + (p.id === me().id ? ' (you)' : '')), h('small', {}, [count(p.played, 'game'), p.wins && count(p.wins, 'win'), p.streak > 1 && `${p.streak}-day streak`].filter(Boolean).join(', '))), h('span.num', {}, String(p.points))))),
+    best > 0 ? h('p', { style: { 'margin-top': '10px', 'font-weight': '700' } }, `Last week went to ${champions.join(' and ')}, with ${count(best, 'point')}.`) : '',
     h('p', { style: { 'margin-top': '10px' } }, 'Every daily game pays 5, 3 and 2 points for the top three, and 1 for turning up. The week starts on Monday.'));
 }
 
@@ -836,7 +867,7 @@ async function drawPrefs(box) {
     return b;
   };
   box.replaceChildren(h('h2', {}, 'Notifications'), on
-    ? h('div', { style: { 'margin-top': '8px', 'border-top': '2.5px solid var(--ink)' } }, row('Daily games', 'At 9am, and at 7pm if a streak is at risk', 'notifyDaily'), row('Club news', 'Beaten scores, new holes and nudges', 'notifyClub'),
+    ? h('div', { style: { 'margin-top': '8px', 'border-top': '2.5px solid var(--ink)' } }, row('Daily games', 'At 9am, and at 7pm if a streak is at risk', 'notifyDaily'), row('Club news', 'Guesses at your drawings, moved stones, beaten scores and nudges', 'notifyClub'),
       h('button.text', { type: 'button', onclick: act(async () => { const s = await subscription(); if (s) { await api('DELETE', 'push', { endpoint: s.endpoint }); await s.unsubscribe(); } await drawPrefs(box); }) }, 'Turn off on this device'))
     : h('div.empty.stack', {}, ios && !standalone ? h('p', {}, 'On iPhone, notifications work once Comet Club is on your Home Screen.')
       : !('PushManager' in window) ? h('p', {}, "This browser can't show notifications.")
@@ -923,7 +954,9 @@ async function welcome() {
   let club = null;
   let problem = '';
   if (invited) try { club = await api('GET', `clubs/${encodeURIComponent(invited)}`); } catch (e) { problem = e.message; if (e.status === 404) store.del('invite'); }
-  let color = store.get('color', Math.floor(Math.random() * 8));
+  // Colours tell friends' drawings and stones apart, so start with one that nobody has yet.
+  const free = [0, 1, 2, 3, 4, 5, 6, 7].filter((c) => !club?.colors?.includes(c));
+  let color = store.get('color', free.length ? free[Math.floor(Math.random() * free.length)] : Math.floor(Math.random() * 8));
   const name = h('input', { maxlength: '16', autocomplete: 'nickname', placeholder: 'What friends call you', required: true });
   const code = h('input', { maxlength: '6', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'ABC234' });
   const clubName = h('input', { maxlength: '28', autocomplete: 'off', placeholder: 'The Night Shift' });
@@ -960,12 +993,19 @@ function go(hash) {
   if (location.hash.slice(1) === hash) route(); else location.hash = hash;
 }
 function route() {
-  const [page, id] = location.hash.slice(1).split('/');
+  const [page, id, extra] = location.hash.slice(1).split('/');
   today = dayKey();
   if (page === 'holes') return holesPage().catch(oops);
   if (page === 'hole' && /^\d+$/.test(id || '')) return holePage(id).catch((e) => { oops(e); go('holes'); });
   if (page === 'free') return freePage(id);
   if (page === 'golf') return golfHub();
+  if (page === 'bump') return bump.page(isDateKey(id) && bumpNumber(id) >= 1 && id <= today ? id : today).catch(oops);
+  if (page === 'dark') return bump.dark(id, isDateKey(extra) && extra <= today ? extra : today).catch((e) => { oops(e); go('bump'); });
+  if (page === 'draw') return bump.draw();
+  if (page === 'machine') return machine.page(isDateKey(id) && isSunday(id) && bumpNumber(id) >= 1 && id <= today ? id : today).catch(oops);
+  if (page === 'bench') return machine.bench().catch((e) => { oops(e); go('machine'); });
+  if (page === 'once') return once.page(isDateKey(id) && onceNumber(id) >= 1 && id <= today ? id : today).catch(oops);
+  if (page === 'throw') return once.seat().catch((e) => { oops(e); go('once'); });
   const game = timed.find((g) => g.id === page || g.play === page);
   if (game) {
     if (!id) return game.hub();
@@ -1002,11 +1042,11 @@ async function start() {
     if (standalone || !ios) history.replaceState(null, '', plain());
   }
   addEventListener('hashchange', route);
-  addEventListener('online', () => { flushRounds(); flushCodes(); flushPuzzles(); });
+  addEventListener('online', () => { flushRounds(); flushCodes(); flushPuzzles(); flushOutbox(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     // Refresh the front page when it comes back, and roll over at midnight.
-    if (!stage && ['', 'golf', ...timed.map((g) => g.id)].includes(location.hash.slice(1)) && !document.querySelector('dialog,form')) { today = dayKey(); route(); }
+    if ((!stage || location.hash === '#once') && ['', 'golf', ...[...timed, ...social].map((g) => g.id)].includes(location.hash.slice(1)) && !document.querySelector('dialog,form')) { today = dayKey(); route(); }
   });
 
   const invited = store.get('invite');

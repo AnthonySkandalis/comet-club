@@ -45,5 +45,12 @@ export const play = {
   star: () => { [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.22, { vol: 0.16, at: i * 0.06 })); },
   cup: (good) => { (good ? [392, 494, 587, 784, 988] : [392, 494, 587]).forEach((f, i) => { tone(f, f, 0.45, { type: 'triangle', vol: 0.2, at: i * 0.085 }); }); },
   tick: () => tone(700, 640, 0.04, { vol: 0.06 }),
+  /** One note higher with every bump in the dark. */
+  ping: (n) => { const f = [262, 294, 330, 392, 440, 523, 587, 659, 784, 880, 1047][Math.min(n, 10)]; tone(f, f * 0.995, 0.5, { type: 'triangle', vol: 0.24 }); tone(f * 2, f * 2, 0.18, { vol: 0.07 }); },
+  knock: (v) => { tone(190, 150, 0.07, { type: 'triangle', vol: 0.05 + 0.1 * v }); },
+  /** Two stones meeting: harder is louder and higher. */
+  clack: (v) => { tone(900 + 700 * v, 420, 0.07, { type: 'triangle', vol: 0.08 + 0.3 * v }); tone(240, 120, 0.09, { vol: 0.08 + 0.25 * v }); },
+  slide: () => tone(130, 90, 0.35, { type: 'triangle', vol: 0.12 }),
+  drop: () => tone(620, 90, 0.4, { vol: 0.12 }),
 };
 export const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };

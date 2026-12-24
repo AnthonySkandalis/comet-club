@@ -80,3 +80,37 @@ export async function flushRounds() {
     store.set('queue', q);
   }
 }
+
+/**
+ * Everything else waits in one outbox, in the order it happened, and leaves as soon as there is a connection.
+ * send() resolves to the server's answer. It throws if the server said no, or with `offline` set if it has to wait.
+ */
+let posting = Promise.resolve();
+const answers = new Map();
+export function send(path, body, { replace = false } = {}) {
+  const id = `${Date.now()}-${Math.random()}`;
+  store.set('outbox', [...store.get('outbox', []).filter((x) => !(replace && x.path === path)), { id, path, body }]);
+  return flushOutbox().then(() => {
+    const got = answers.get(id);
+    answers.delete(id);
+    if (got?.error) throw got.error;
+    if (!got) throw Object.assign(new Error("You're offline. It will be sent as soon as you're back."), { offline: true });
+    return got.data;
+  });
+}
+export function flushOutbox() {
+  posting = posting.then(async () => {
+    if (!signedIn()) return;
+    for (let next; (next = store.get('outbox', [])[0]);) {
+      let answer;
+      try { answer = { data: await api('POST', next.path, next.body) }; } catch (error) {
+        if (error.offline || error.status === 401 || error.status >= 500) return;
+        answer = { error };
+      }
+      answers.set(next.id, answer);
+      if (answers.size > 40) answers.delete(answers.keys().next().value);
+      store.set('outbox', store.get('outbox', []).filter((x) => x.id !== next.id));
+    }
+  });
+  return posting;
+}

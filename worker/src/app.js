@@ -4,6 +4,10 @@ import { parseCode, rebuild } from '../../web/js/generate.js';
 import { solve, isSolved, roomCode, roomOfDay, roomNumber, SIZES, HINT_MS, clock } from '../../web/js/room-engine.js';
 import { isSky, wordsCode, wordsNumber, wordsOfDay } from '../../web/js/word-engine.js';
 import { EGGS } from '../../web/js/eggs.js';
+import { bumpNumber } from '../../web/js/bump-engine.js';
+import { isSunday } from '../../web/js/machine-engine.js';
+import { onceRoutes } from './once.js';
+import { bumpRoutes, darksEach } from './bump.js';
 import { b64u, newVapidKeys, makeSender } from './push.js';
 
 const CLUB_MAX = 60;
@@ -188,11 +192,17 @@ export function createApp({ sql, bank, rooms, words, siteUrl, fetcher, now = () 
     return n;
   }
 
+  const shared = { sql, Oops, checkDay, tell, link, now, today: utcToday };
+  const once = onceRoutes(shared);
+
   const routes = {
+    ...once.routes,
+    ...bumpRoutes(shared),
     'GET /api/health': async () => ({ ok: true, push: (await vapid()).publicKey.length > 80 }),
     'GET /api/clubs/:id': async ({ param }) => {
       const c = await clubByCode(param);
-      return { name: c.name, code: c.code, members: c.members };
+      const colors = await sql`select distinct color from players where club_id = ${c.id}`;
+      return { name: c.name, code: c.code, members: c.members, colors: colors.map((r) => r.color) };
     },
 
     'POST /api/join': async ({ body }) => {
@@ -350,37 +360,72 @@ export function createApp({ sql, bank, rooms, words, siteUrl, fetcher, now = () 
       if (!isDateKey(param)) throw new Oops(400, 'Bad date');
       const rows = await sql`
         select p.id, p.name, p.color, g.score as golf, r.ms as room, w.ms as words, (n.to_id is not null) as nudged,
-          exists (select 1 from push_subs s where s.player_id = p.id) as reachable
+          exists (select 1 from push_subs s where s.player_id = p.id) as reachable,
+          (o.player_id is not null) as threw, o.score as once, coalesce(b.tries, 0) as tries, coalesce(b.found, 0) + coalesce(a.hidden, 0) as bump, coalesce(a.looked, 0) as looked, (o.again is false and o.score is null and o.worth < o.was) as moved,
+          (select count(*)::int from drawings d where d.club_id = ${me.club_id} and d.day = ${param}::date - 1) as hung
         from players p
+        left join slides o on o.player_id = p.id and o.day = ${param}::date and o.club_id = p.club_id
+        left join (select player_id, count(*)::int as tries, sum(points)::int as found from guesses where day = ${param}::date group by player_id) b on b.player_id = p.id
+        left join (select d.player_id, (sum(x.comets) filter (where x.points > 0))::int as hidden, count(*)::int as looked from guesses x join drawings d on d.id = x.dark where x.day = ${param}::date group by d.player_id) a on a.player_id = p.id
         left join rounds g on g.player_id = p.id and g.day = ${param}::date
         left join plays r on r.player_id = p.id and r.game = 'room' and r.level = ${param}
         left join plays w on w.player_id = p.id and w.game = 'words' and w.level = ${param}
         left join nudges n on n.from_id = ${me.id} and n.to_id = p.id and n.day = ${param}::date
         where p.club_id = ${me.club_id} order by p.name`;
-      const mine = rows.find((x) => x.id === me.id) || {};
       const past = param < addDays(utcToday(), -1);
+      for (const r of rows) if (r.tries < darksEach(r.hung)) r.bump = null;
+      const mine = rows.find((x) => x.id === me.id) || {};
       const show = (key, v) => (v === null ? { done: false } : past || mine[key] !== null ? { done: true, result: v } : { done: true });
-      return { players: rows.map(({ golf, room, words: found, ...p }) => ({ ...p, golf: show('golf', golf), room: show('room', room), words: show('words', found) })) };
+      return {
+        // For your own cards: how much is waiting in the dark, how many came looking for yours, and whether your stone was pushed.
+        darks: darksEach(rows[0].hung), looked: mine.looked, again: Boolean(mine.moved && !past),
+        players: rows.map((r) => ({
+          id: r.id, name: r.name, color: r.color, nudged: r.nudged, reachable: r.reachable, ...Object.fromEntries(['golf', 'room', 'words', 'bump'].map((k) => [k, show(k, r[k])])),
+          // Nobody knows how the stones end up until the day is over.
+          once: { done: r.threw, ...(r.once === null ? {} : { result: r.once }) },
+        })),
+      };
     },
 
     'GET /api/table': async ({ me, query }) => {
       const today = isDateKey(query.get('today')) ? query.get('today') : utcToday();
       const monday = addDays(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));
+      const from = addDays(monday, -7); // last week too: Sunday's slide only ends once the new week has begun
+      const to = addDays(monday, 6);
+      await once.settleDue(me.club_id, 7);
       const rows = await sql`
-        with ranked as (
+        with bumps as (
+          select g.player_id, g.day, g.points as n, g.points as found from guesses g join players p on p.id = g.player_id
+          where p.club_id = ${me.club_id} and g.day between ${from}::date and ${to}::date
+          union all
+          select d.player_id, g.day, g.comets, 0 from guesses g join drawings d on d.id = g.dark join players p on p.id = d.player_id
+          where p.club_id = ${me.club_id} and g.points > 0 and g.day between ${from}::date and ${to}::date
+        ), ranked as (
           select r.player_id, r.day, rank() over (partition by r.day order by r.score, r.ticks) as place
           from rounds r join players p on p.id = r.player_id
-          where p.club_id = ${me.club_id} and r.day between ${monday}::date and ${addDays(monday, 6)}::date
+          where p.club_id = ${me.club_id} and r.day between ${from}::date and ${to}::date
           union all
           select r.player_id, r.day, rank() over (partition by r.game, r.day order by r.ms) as place
           from plays r join players p on p.id = r.player_id
-          where p.club_id = ${me.club_id} and r.day between ${monday}::date and ${addDays(monday, 6)}::date
+          where p.club_id = ${me.club_id} and r.day between ${from}::date and ${to}::date
+          union all
+          select player_id, day, rank() over (partition by day order by sum(n) desc, sum(found) desc) as place from bumps group by player_id, day
+          union all
+          select r.player_id, r.day, rank() over (partition by r.day order by r.score desc, r.dist) as place
+          from slides r join players p on p.id = r.player_id
+          where p.club_id = ${me.club_id} and r.score is not null and r.day between ${from}::date and ${to}::date
+          union all
+          select r.player_id, r.day, rank() over (partition by r.day order by r.score desc, r.ticks desc) as place
+          from machines r join players p on p.id = r.player_id
+          where p.club_id = ${me.club_id} and r.done and r.day between ${from}::date and ${to}::date
+        ), scored as (
+          select player_id, day >= ${monday}::date as this, case place when 1 then 5 when 2 then 3 when 3 then 2 else 1 end as pts, place = 1 as won from ranked
         ), points as (
-          select player_id, sum(case place when 1 then 5 when 2 then 3 when 3 then 2 else 1 end)::int as points,
-            count(*)::int as played, (count(*) filter (where place = 1))::int as wins
-          from ranked group by player_id
+          select player_id, (sum(pts) filter (where this))::int as points, (count(*) filter (where this))::int as played,
+            (count(*) filter (where this and won))::int as wins, (sum(pts) filter (where not this))::int as last
+          from scored group by player_id
         )
-        select p.id, p.name, p.color, coalesce(t.points, 0) as points, coalesce(t.played, 0) as played, coalesce(t.wins, 0) as wins,
+        select p.id, p.name, p.color, coalesce(t.points, 0) as points, coalesce(t.played, 0) as played, coalesce(t.wins, 0) as wins, coalesce(t.last, 0) as last,
           array(select to_char(r.day, 'YYYY-MM-DD') from active_days r where r.player_id = p.id and r.day > ${today}::date - 400) as days
         from players p left join points t on t.player_id = p.id
         where p.club_id = ${me.club_id} order by points desc, wins desc, p.name`;
@@ -488,6 +533,12 @@ export function createApp({ sql, bank, rooms, words, siteUrl, fetcher, now = () 
   };
   const PUBLIC = new Set(['GET /api/health', 'GET /api/clubs/:id', 'POST /api/join', 'POST /api/link/claim']);
 
+  /** list: [{ to: player id, title, body, tag, url }]. Reaches those who want to hear club news. */
+  async function tell(list) {
+    const subs = await sql`select s.endpoint, s.p256dh, s.auth, p.id as player_id from push_subs s join players p on p.id = s.player_id
+      where p.id = any(${list.map((m) => m.to)}::int[]) and p.notify_club`;
+    await deliver(subs.map((s) => { const { to, ...message } = list.find((m) => m.to === s.player_id); return { ...s, message }; }));
+  }
   async function tellRival(me, rival, body, tag, url) {
     const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
       where p.id = ${rival.player_id} and p.notify_club`;
@@ -527,6 +578,7 @@ export function createApp({ sql, bank, rooms, words, siteUrl, fetcher, now = () 
 
   /** Every hour (see wrangler.toml): 9am "new course" and 7pm "save your streak", in each player's own time zone. */
   async function cron() {
+    await once.settleDue();
     const morning = await sql`
       with due as (
         select p.id, (${now().toISOString()}::timestamptz at time zone p.tz) as local from players p
@@ -537,8 +589,12 @@ export function createApp({ sql, bank, rooms, words, siteUrl, fetcher, now = () 
           where extract(hour from due.local) between 9 and 11 and q.last_morning is distinct from due.local::date
             and not exists (select 1 from active_days r where r.player_id = due.id and r.day = due.local::date)
           limit 12) d
-        where p.id = d.id returning p.id, to_char(d.local, 'YYYY-MM-DD') as day
-      ) select c.id, c.day, s.endpoint, s.p256dh, s.auth from claimed c join push_subs s on s.player_id = c.id`;
+        where p.id = d.id returning p.id, p.club_id, to_char(d.local, 'YYYY-MM-DD') as day
+      ) select c.id, c.day, s.endpoint, s.p256dh, s.auth,
+          (select count(*)::int from drawings d where d.club_id = c.club_id and d.player_id <> c.id and d.day = c.day::date - 1) as hung,
+          (select count(*)::int from drawings d where d.player_id = c.id and d.day = c.day::date - 1) as drew,
+          exists (select 1 from slides o where o.player_id = c.id and o.day = c.day::date - 1 and o.score is not null) as slid
+        from claimed c join push_subs s on s.player_id = c.id`;
     const evening = await sql`
       with due as (
         select p.id, (${now().toISOString()}::timestamptz at time zone p.tz) as local from players p
@@ -557,7 +613,10 @@ export function createApp({ sql, bank, rooms, words, siteUrl, fetcher, now = () 
     const jobs = [
       ...morning.map((m) => {
         const names = courseFor(bank, m.day).map((l) => l.name);
-        return { ...m, message: { title: "Today's games are open", body: `Star Words: “${wordsOfDay(words, m.day).clue}”. Golf: ${names[0]}, ${names[1]} and ${names[2]}. And Elbow Room.`, tag: `day-${m.day}`, url: link() } };
+        const darks = Math.min(m.hung, darksEach(m.hung + m.drew));
+        const body = [m.slid && "Last night's slide is ready to watch.", isSunday(m.day) && bumpNumber(m.day) > 1 && 'The Sunday Machine is open.',
+          `Star Words: “${wordsOfDay(words, m.day).clue}”.`, `Golf: ${names[0]}, ${names[1]} and ${names[2]}.`];
+        return { ...m, message: { title: darks ? `${darks === 1 ? 'A drawing is' : `${darks} drawings are`} waiting in the dark` : "Today's games are open", body: body.filter(Boolean).join(' '), tag: `day-${m.day}`, url: link() } };
       }),
       ...evening.map((m) => ({
         ...m, message: { title: `Your ${streakOf(m.days, m.day)}-day streak ends tonight`, body: "One game and it's safe.", tag: `day-${m.day}`, url: link() },

@@ -2,6 +2,14 @@
 
 A suite of daily games for you and your friends. Everyone gets the same ones, and one go at each.
 
+The newest ones were invented for this club, and only work because friends play them together:
+
+- **Bump in the Dark** (drawing, Battleship and pinball): draw a secret word today, and tomorrow your friends throw comets at it in the dark. Only the bits they hit light up. They say what it is in as few comets as they dare, and you get to see what they made of it.
+- **The Sunday Machine**: on Sunday the week's drawings turn solid. Everybody builds a machine out of the same ones to bounce a comet home, then watches everybody else's.
+- **All At Once** (curling and time travel): everybody slides two stones at one target. You play hours apart, but all the stones move in the same ten seconds, so tonight you can hit the stone a friend threw at breakfast. One stone is open, the other stays secret until midnight.
+
+And the ones you can also play on your own:
+
 - **Comet Golf**: three holes a day. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
 - **Elbow Room**: a logic puzzle a day, against the clock. One comet in every row, column and colour, and no two may touch. Never needs a guess.
 - **Star Words**: a word hunt a day. Trace neighbouring letters to find the words that fit the clue, until every letter is used.
@@ -10,7 +18,7 @@ A suite of daily games for you and your friends. Everyone gets the same ones, an
 - **Clubs**: send a link, compare results, and see the weekly table. Results stay hidden until you have played.
 - **The race**: when you finish your golf, watch everyone's run at the same time.
 - **Hole builder**: make a hole, sink it to prove it can be done, then dare the club.
-- **Notifications** for new courses, beaten scores, stolen records, nudges and streaks about to end.
+- **Notifications** for guesses at your drawings, moved stones, beaten scores, stolen records, nudges and streaks about to end.
 - Works offline, and installs to the Home Screen on iPhone (iOS 16.4 or later for notifications).
 
 ## Going live
@@ -34,10 +42,16 @@ The workflow creates the tables, claims a `workers.dev` address if the account h
 | Golf physics, shared by all of them | `web/js/engine.js` |
 | Elbow Room rules, solver and generator, also shared | `web/js/room-engine.js` |
 | Star Words rules and generator, also shared | `web/js/word-engine.js`, themes in `word-themes.js` |
+| Bump in the Dark: comets, words and drawings, also shared | `web/js/bump-engine.js`, words in `bump-words.js` |
+| The Sunday Machine's bench, also shared | `web/js/machine-engine.js` |
+| All At Once: tables, stones and points, also shared | `web/js/once-engine.js` |
+| Drawings by Halley, the house comet, for quiet days | `worker/src/doodles.json`, made by `scripts/generate-doodles.mjs` |
 
-The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `room-engine.js`, `word-engine.js` and `word-themes.js`, and the banks `web/rooms.json` and `web/words.json`: only ever append to those.
+The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `room-engine.js`, `word-engine.js` and `word-themes.js`, and the banks `web/rooms.json` and `web/words.json`: only ever append to those. The three engines behind the club games are frozen in the same way, and so are the word list in `bump-words.js` and the list of tables in `once-engine.js`, which can't even grow: every day is dealt from the whole list. To add to them, start a second list that takes over from some day on. The tests hold on to what past days looked like, and fail if any of this changes.
 
 In the timed games the Worker checks the answer, but the time comes from the player's phone, so it is taken on trust.
+
+The free Workers plan allows about 10 ms of computing per request, and a Worker that has just woken up runs slowly. So All At Once keeps everybody's current points in the database, one throw updates them for the whole table, and nothing has to be simulated just to look.
 
 ## Adding a game
 
