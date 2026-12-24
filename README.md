@@ -4,6 +4,7 @@ A suite of daily games for you and your friends. Everyone gets the same ones, an
 
 - **Comet Golf**: three holes a day. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
 - **Elbow Room**: a logic puzzle a day, against the clock. One comet in every row, column and colour, and no two may touch. Never needs a guess.
+- **Star Words**: a word hunt a day. Trace neighbouring letters to find the words that fit the clue, until every letter is used.
 - **Free play**: endless holes and puzzles in three difficulties. Each has a code such as `HARD-ANTHONY`; the same code gives everyone the same one. In golf, a few words are secrets.
 - **Leaderboards** for every code and every day, for your club or everyone.
 - **Clubs**: send a link, compare results, and see the weekly table. Results stay hidden until you have played.
@@ -32,14 +33,15 @@ The workflow creates the tables, claims a `workers.dev` address if the account h
 | Players, clubs, rounds, built holes | `db/schema.sql` on Neon Postgres |
 | Golf physics, shared by all of them | `web/js/engine.js` |
 | Elbow Room rules, solver and generator, also shared | `web/js/room-engine.js` |
+| Star Words rules and generator, also shared | `web/js/word-engine.js`, themes in `word-themes.js` |
 
-The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `web/js/room-engine.js` and `web/rooms.json`.
+The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `room-engine.js`, `word-engine.js` and `word-themes.js`, and the banks `web/rooms.json` and `web/words.json`: only ever append to those.
 
-Elbow Room's Worker checks the answer, but the time comes from the player's phone, so it is taken on trust.
+In the timed games the Worker checks the answer, but the time comes from the player's phone, so it is taken on trust.
 
 ## Adding a game
 
-Add an entry to `GAMES` in `web/js/main.js` and give the game its own page module, as `web/js/room.js` does. Anything scored by time can share the `plays` table under a new `game` name, which already feeds streaks, reminders and the weekly table. Add new files to the list in `web/sw.js`, or they won't work offline.
+A game against the clock only needs to draw its board and check its answer. `web/js/timed.js` provides the pages, clock, hints, saving, sharing and leaderboards; `web/js/words.js` is a complete example. Then add it to `timed`, `GAMES` and `FREE` in `web/js/main.js`, `TIMED` in `web/js/store.js`, `web/js/make.js` for its codes, and `TIMED` and the suite query in `worker/src/app.js`. Times go in the `plays` table under the game's name, which already feeds streaks, reminders and the weekly table. Add new files to the list in `web/sw.js`, or they won't work offline.
 
 ## Working on it
 

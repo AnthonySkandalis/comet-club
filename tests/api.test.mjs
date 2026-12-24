@@ -9,9 +9,11 @@ import { courseFor, playHole, addDays } from '../web/js/engine.js';
 import { recipeFor } from '../web/js/generate.js';
 import { EGGS } from '../web/js/eggs.js';
 import { roomFor, roomOfDay, solve } from '../web/js/room-engine.js';
+import { wordsFor, wordsOfDay } from '../web/js/word-engine.js';
 import { bank, ace, flop } from './helpers.mjs';
 
 const rooms = JSON.parse(readFileSync(new URL('../web/rooms.json', import.meta.url)));
+const words = JSON.parse(readFileSync(new URL('../web/words.json', import.meta.url)));
 const url = process.env.TEST_DATABASE_URL;
 const opts = { skip: url ? false : 'TEST_DATABASE_URL is not set' };
 const { subtle } = globalThis.crypto;
@@ -63,7 +65,7 @@ before(async () => {
   const schema = readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8');
   await pool.query(schema);
   await pool.query(schema); // must be safe to run on every deploy
-  app = createApp({ sql, bank, rooms, siteUrl: 'https://game.test/', now: () => clock,
+  app = createApp({ sql, bank, rooms, words, siteUrl: 'https://game.test/', now: () => clock,
     fetcher: async (u, init) => { sent.push({ url: u, headers: init.headers, body: new Uint8Array(init.body) }); return new Response(null, { status: pushStatus(u) }); } });
 });
 after(() => pool?.end());
@@ -320,6 +322,31 @@ test('Elbow Room: one go, secret until you finish, and it counts for the suite',
   assert.equal((await call('GET', `room/${code}`, null, other.token)).runs.length, 0);
   assert.equal((await call('GET', `room/${code}?scope=all`, null, other.token)).runs.length, 1);
   assert.equal((await call('GET', `room/${day}`)).status, 401);
+});
+
+test('Star Words: checked, and part of the same club day', opts, async () => {
+  clock = new Date('2027-01-04T12:00:00Z');
+  const day = '2027-01-04';
+  const found = [...wordsOfDay(words, day).words].reverse();
+  const a = await join('Word A'); const b = await join('Word B', a.me.club.code);
+  const play = (who, id, x) => call('POST', `words/${encodeURIComponent(id)}`, { found, ms: 30000, hints: 0, ...x }, who.token);
+  for (const bad of [{ found: found.slice(1) }, { found: [...found.slice(1), found[1]] }, { found: [...found.slice(1), 'NOPE'] }, { found: 'TOAST' }, { found: undefined }, { ms: 1 }]) assert.equal((await play(a, day, bad)).status, 400, JSON.stringify(bad));
+  const first = await play(a, day, { hints: 2 });
+  assert.deepEqual([first.ms, first.place, first.of], [70000, 1, 1]);
+  assert.equal((await call('GET', `words/${day}`, null, b.token)).open, false);
+  const suite = await call('GET', `suite/${day}`, null, b.token);
+  assert.deepEqual(suite.players.map((p) => [p.golf, p.room, p.words]), [[{ done: false }, { done: false }, { done: true }], [{ done: false }, { done: false }, { done: false }]]);
+  // The same day's Elbow Room is a separate board, and both count for the week.
+  await call('POST', `room/${day}`, { comets: solve(roomOfDay(rooms, day)).seats, ms: 50000, hints: 0 }, a.token);
+  assert.equal((await call('GET', `words/${day}`, null, a.token)).runs[0].ms, 70000);
+  assert.equal((await call('GET', `room/${day}`, null, a.token)).runs[0].ms, 50000);
+  assert.deepEqual((await call('GET', `table?today=${day}`, null, a.token)).players.map((p) => [p.points, p.played, p.streak]), [[10, 2, 1], [0, 0, 0]]);
+
+  const sky = wordsFor('HARD-SUNSET');
+  assert.equal((await play(a, 'HARD-SUNSET', { found: sky.words })).status, 400, 'needs the sky');
+  assert.equal((await play(a, 'EASY-SUNSET', { found: sky.words, sky })).status, 400, 'wrong size');
+  assert.equal((await play(a, 'HARD-SUNSET', { found: sky.words, sky })).saved, true);
+  assert.equal((await call('GET', 'words/HARD-SUNSET', null, b.token)).runs.length, 1);
 });
 
 test('bad requests get tidy answers', opts, async () => {

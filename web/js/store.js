@@ -52,19 +52,22 @@ export async function flushCodes() {
   return done;
 }
 
-/** Solved Elbow Room puzzles, by date or code. Resolves to what the server said about each. */
-export function queueRoom(id, run) { store.set('roomQueue', { ...store.get('roomQueue', {}), [id]: run }); }
-export async function flushRooms() {
+/** Solved puzzles from the games played against the clock, by date or code. */
+export const TIMED = ['room', 'words'];
+export function queueTimed(game, id, run) { store.set(`${game}Queue`, { ...store.get(`${game}Queue`, {}), [id]: run }); }
+/** Resolves to what the server said about each. */
+export async function flushTimed(game) {
   if (!signedIn()) return {};
   const done = {};
-  for (const [id, run] of Object.entries(store.get('roomQueue', {}))) {
-    try { done[id] = await api('POST', `room/${encodeURIComponent(id)}`, run); } catch (e) { if (e.offline || e.status === 401 || e.status >= 500) return done; }
-    const q = store.get('roomQueue', {});
+  for (const [id, run] of Object.entries(store.get(`${game}Queue`, {}))) {
+    try { done[id] = await api('POST', `${game}/${encodeURIComponent(id)}`, run); } catch (e) { if (e.offline || e.status === 401 || e.status >= 500) return done; }
+    const q = store.get(`${game}Queue`, {});
     delete q[id];
-    store.set('roomQueue', q);
+    store.set(`${game}Queue`, q);
   }
   return done;
 }
+export const flushPuzzles = () => Promise.all(TIMED.map(flushTimed));
 
 /** Finished rounds wait here until the server has them, so a tunnel never costs you a score. */
 export async function flushRounds() {

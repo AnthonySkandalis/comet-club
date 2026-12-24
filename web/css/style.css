@@ -96,10 +96,13 @@ button { cursor: pointer; background: none; border: 0; padding: 0; touch-action:
 .suite tbody b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; }
 .suite .num { font-size: 18px; }
 .suite svg, .key svg { width: 22px; height: 22px; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+@media (max-width: 359px) { .suite tbody td { min-width: 44px; } .suite th, .suite td { padding-left: 7px; } .suite .num { font-size: 15px; } .suite .row { gap: 8px; } }
 .suite .gap { display: inline-block; width: 12px; height: 2.5px; background: var(--rule); border-radius: 2px; }
 .key { margin-top: 10px; font-size: 14px; }
-.pick { display: flex; gap: 20px; border-bottom: 2.5px solid var(--ink); margin-top: -8px; }
-.pick a { color: inherit; text-decoration: none; font-family: Dela; font-size: 18px; min-height: 44px; display: grid; place-items: center; opacity: .6; border-bottom: 5px solid transparent; }
+.pick { display: flex; justify-content: space-between; gap: 10px; border-bottom: 2.5px solid var(--ink); margin-top: -8px; }
+.pick a { color: inherit; text-decoration: none; font-family: Dela; font-size: clamp(13px, 4.1vw, 17px); white-space: nowrap; min-height: 44px; display: grid; place-items: center; opacity: .6; border-bottom: 5px solid transparent; }
+.pick i { font-style: normal; }
+@media (max-width: 359px) { .pick { justify-content: flex-start; gap: 22px; } .pick a { font-size: 17px; } .pick i { display: none; } }
 .pick a[aria-current] { opacity: 1; border-color: var(--hot); }
 
 /* Elbow Room. The board is always light, so its ink never changes. */
@@ -120,16 +123,42 @@ button { cursor: pointer; background: none; border: 0; padding: 0; touch-action:
 @keyframes cheer { 40% { transform: translateY(-16%) rotate(-10deg); } }
 .hero { width: 74%; margin: 0 auto; }
 .time b { font-family: Dela; font-weight: 400; font-size: 44px; line-height: 1; margin-right: 6px; }
-.stage.room { background: var(--bg); }
-.room .count b { font-variant-numeric: tabular-nums; }
+.stage.timed { background: var(--bg); }
+.timed .count b { font-variant-numeric: tabular-nums; }
 .table { position: absolute; inset: calc(var(--sat) + 62px) 0 calc(var(--sab) + 12px); display: flex; flex-direction: column; justify-content: space-evenly; align-items: center; gap: 14px; padding: 0 12px; }
 .table .seats { width: min(100%, 560px, calc(100dvh - var(--sat) - var(--sab) - 236px)); }
 .tray { width: 100%; max-width: 520px; display: grid; gap: 4px; }
 .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 .tray .toggle { border: 0; }
 .verdict .stack .btn { background: none; color: var(--bg); box-shadow: inset 0 0 0 2.5px var(--bg); }
-body:has(.stage.room) #toast { inset: auto 20px calc(var(--sab) + 10px); }
+body:has(.stage.timed) #toast { inset: auto 20px calc(var(--sab) + 10px); }
 .legend.wide { grid-template-columns: 96px 1fr; }
+
+/* Star Words */
+.sky { position: relative; display: grid; grid-template-columns: repeat(var(--w), 1fr); aspect-ratio: var(--w) / var(--h); touch-action: none; }
+.sky svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.star { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; aspect-ratio: 1; font-family: Dela; font-size: clamp(17px, 6.2vw, 27px); line-height: 1; color: var(--ink); }
+.star::before { content: ''; position: absolute; inset: 13%; border-radius: 50%; background: color-mix(in srgb, var(--ink) 9%, transparent); z-index: -1; }
+.star.on { color: #1B1F4B; }
+.star.on::before { background: none; }
+.star.lit::before { background: none; box-shadow: inset 0 0 0 3.5px var(--hot); }
+.star.no { animation: grump .28s; }
+.star.cheer { animation: cheer .5s calc(var(--i) * 40ms) cubic-bezier(.3, 0, .4, 1) both; }
+.sky { isolation: isolate; }
+.lines { position: absolute; inset: 0; pointer-events: none; }
+.table .sky { width: min(100%, 440px, calc((100dvh - var(--sat) - var(--sab) - 262px) * var(--w) / var(--h))); }
+.table:has(.tray) .sky { width: min(100%, 440px, calc((100dvh - var(--sat) - var(--sab) - 318px) * var(--w) / var(--h))); }
+.sky.mini { width: 100%; }
+.game .art .sky { margin: 14px 5px; width: auto; }
+.game .art .star { font-size: 14px; }
+.legend .star { font-size: 12px; }
+.cluebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: 480px; min-height: 48px; padding: 0 4px; }
+.clue { font-size: 23px; min-width: 0; overflow-wrap: anywhere; }
+.slots { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 7px 10px; max-width: 480px; min-height: 58px; align-content: center; }
+.slots li { display: flex; padding: 0 5px; border-radius: 13px; border: 2px solid transparent; }
+.slots li.got { border-color: #1B1F4B; color: #1B1F4B; }
+.slots span { width: 13px; height: 22px; display: grid; place-items: center; font-weight: 700; font-size: 14px; line-height: 1; }
+.slots li:not(.got) span::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); opacity: .55; }
 
 /* Playing */
 .stage { position: fixed; inset: 0; overflow: hidden; }

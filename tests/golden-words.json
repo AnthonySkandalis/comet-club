@@ -1,0 +1,60 @@
+{
+ "EASY-SUNSET": {
+  "clue": "Sweet tooth",
+  "words": [
+   "HONEY",
+   "SUGAR",
+   "CANDY",
+   "DONUT"
+  ],
+  "path": "1048cghid9abfje73625"
+ },
+ "EASY-ΑΓΑΠΗ": {
+  "clue": "Paint the town",
+  "words": [
+   "CRIMSON",
+   "BLUE",
+   "PINK",
+   "BLACK"
+  ],
+  "path": "98cgdhe5104326a7bfji"
+ },
+ "MEDIUM-ANTHONY": {
+  "clue": "On safari",
+  "words": [
+   "BUFFALO",
+   "HYENA",
+   "RHINO",
+   "CAMERA",
+   "LEOPARD"
+  ],
+  "path": "tonimsrlfkpqejdch7234891605agb"
+ },
+ "HARD-ANTHONY": {
+  "clue": "Shipshape",
+  "words": [
+   "MAST",
+   "DECK",
+   "CABIN",
+   "HARBOUR",
+   "PORTHOLE",
+   "SAIL",
+   "CREW",
+   "GALLEY"
+  ],
+  "path": "qrlskf945bagmDEFztnhvouABCxyijpwdc607e8123"
+ },
+ "HARD-7": {
+  "clue": "Movie night",
+  "words": [
+   "CREDITS",
+   "POPCORN",
+   "SEQUEL",
+   "SODA",
+   "TRAILER",
+   "HERO",
+   "VILLAIN"
+  ],
+  "path": "jiouABCe7106cdkf82345a9gzstmnhbFEDylqpvwxr"
+ }
+}

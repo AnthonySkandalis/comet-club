@@ -2,6 +2,7 @@
 import { playHole, cleanLevel, courseFor, isDateKey, addDays, dayNumber } from '../../web/js/engine.js';
 import { parseCode, rebuild } from '../../web/js/generate.js';
 import { solve, isSolved, roomCode, roomOfDay, roomNumber, SIZES, HINT_MS, clock } from '../../web/js/room-engine.js';
+import { isSky, wordsCode, wordsNumber, wordsOfDay } from '../../web/js/word-engine.js';
 import { EGGS } from '../../web/js/eggs.js';
 import { b64u, newVapidKeys, makeSender } from './push.js';
 
@@ -30,7 +31,7 @@ const id = (v) => {
 };
 const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'level par');
 
-export function createApp({ sql, bank, rooms, siteUrl, fetcher, now = () => new Date() }) {
+export function createApp({ sql, bank, rooms, words, siteUrl, fetcher, now = () => new Date() }) {
   const link = (hash = '') => siteUrl + hash;
   const utcToday = () => now().toISOString().slice(0, 10);
   const parFor = (day) => courseFor(bank, day).reduce((n, l) => n + l.par, 0);
@@ -104,16 +105,76 @@ export function createApp({ sql, bank, rooms, siteUrl, fetcher, now = () => new 
     if (!c || c.code !== raw) throw new Oops(404, "That code doesn't work");
     return raw;
   };
+  /**
+   * Games against the clock. check() makes sure the answer is right, and returns it for safe keeping.
+   * Times come from the phone, so a determined cheat gains nothing by also faking a free play puzzle:
+   * it only has to be a proper one of the right size.
+   */
+  const TIMED = {
+    room: {
+      name: 'Elbow Room', number: roomNumber, code: roomCode,
+      check({ day, tier }, body) {
+        const n = SIZES[tier];
+        const puzzle = day ? roomOfDay(rooms, day) : { n, map: body.map };
+        if (!day && (typeof body.map !== 'string' || body.map.length !== n * n || !/^[a-i]+$/.test(body.map) || new Set(body.map).size !== n || !solve(puzzle).done)) throw new Oops(400, "That puzzle doesn't match its code");
+        if (!isSolved(puzzle, body.comets)) throw new Oops(400, "Somebody still hasn't got elbow room");
+        return body.comets;
+      },
+    },
+    words: {
+      name: 'Star Words', number: wordsNumber, code: wordsCode,
+      check({ day, tier }, body) {
+        const puzzle = day ? wordsOfDay(words, day) : body.sky;
+        if (!day && !isSky(puzzle, tier)) throw new Oops(400, "That puzzle doesn't match its code");
+        if (!Array.isArray(body.found) || body.found.length !== puzzle.words.length || new Set(body.found).size !== body.found.length || !body.found.every((w) => puzzle.words.includes(w))) throw new Oops(400, 'Some words are still out there');
+        return body.found;
+      },
+    },
+  };
   /** { day } for a daily puzzle, { tier } for a code. */
-  const roomLevel = (raw) => {
+  const timedLevel = (game, raw) => {
     if (isDateKey(raw)) {
-      if (roomNumber(raw) < 1) throw new Oops(404, 'No puzzle that day');
+      if (TIMED[game].number(raw) < 1) throw new Oops(404, 'No puzzle that day');
       return { day: raw };
     }
-    const c = roomCode(raw);
+    const c = TIMED[game].code(raw);
     if (!c || c.code !== raw) throw new Oops(404, "That code doesn't work");
     return c;
   };
+  /** The id is a date for the daily puzzle, or a free play code. */
+  const timedRoutes = (game) => ({
+    [`GET /api/${game}/:id`]: async ({ me, param, query }) => {
+      const level = timedLevel(game, param);
+      const all = query.get('scope') === 'all';
+      const runs = await sql`
+        with ranked as (
+          select p.id, p.name, p.color, r.ms, r.hints, rank() over (order by r.ms)::int as place, r.created_at
+          from plays r join players p on p.id = r.player_id
+          where r.game = ${game} and r.level = ${param} and (${all}::boolean or p.club_id = ${me.club_id})
+        ) select id, name, color, ms, hints, place from ranked where place <= 50 or id = ${me.id} order by place, created_at`;
+      const secret = level.day && level.day >= addDays(utcToday(), -1) && !runs.some((r) => r.id === me.id);
+      return secret ? { open: false, runs: [] } : { open: true, runs };
+    },
+    [`POST /api/${game}/:id`]: async ({ me, param, body, later }) => {
+      const level = timedLevel(game, param);
+      const { day } = level;
+      if (day) checkDay(day);
+      const answer = JSON.stringify(TIMED[game].check(level, body));
+      if (!Number.isInteger(body.ms) || body.ms < 1500 || body.ms > 86400000 || !Number.isInteger(body.hints) || body.hints < 0 || body.hints > 20) throw new Oops(400, "That time doesn't look right");
+      const ms = body.ms + body.hints * HINT_MS;
+      // Your first finish is the one that counts: the second time round you know the answer.
+      const [mine] = await sql`insert into plays (game, level, player_id, day, ms, hints, answer)
+        values (${game}, ${param}, ${me.id}, ${day ?? null}::date, ${ms}, ${body.hints}, ${answer}::jsonb) on conflict do nothing returning ms`;
+      const board = await sql`select r.player_id, r.ms from plays r join players p on p.id = r.player_id
+        where r.game = ${game} and r.level = ${param} and p.club_id = ${me.club_id} order by r.ms, r.created_at`;
+      const kept = board.find((x) => x.player_id === me.id).ms;
+      const place = 1 + board.filter((x) => x.ms < kept).length;
+      // Only tell whoever was top until a moment ago.
+      const rival = board.find((x) => x.player_id !== me.id);
+      if (mine && rival && ms < rival.ms && day) later(tellRival(me, rival, `${TIMED[game].name} No. ${TIMED[game].number(day)}: ${clock(ms)} to your ${clock(rival.ms)}.`, `${game}-${day}`, link(`#${game}/${day}`)));
+      return { ms: kept, saved: Boolean(mine), place, of: board.length };
+    },
+  });
   const checkDay = (day) => {
     const today = utcToday();
     if (!isDateKey(day) || day < addDays(today, -3) || day > addDays(today, 1)) throw new Oops(400, "That day isn't open");
@@ -281,64 +342,25 @@ export function createApp({ sql, bank, rooms, siteUrl, fetcher, now = () => new 
       return { score: run.score, improved: Boolean(mine), ...spot };
     },
 
-    // ---- Elbow Room. The id is a date for the daily puzzle, or a free play code.
-    'GET /api/room/:id': async ({ me, param, query }) => {
-      const level = roomLevel(param);
-      const all = query.get('scope') === 'all';
-      const runs = await sql`
-        with ranked as (
-          select p.id, p.name, p.color, r.ms, r.hints, rank() over (order by r.ms)::int as place, r.created_at
-          from plays r join players p on p.id = r.player_id
-          where r.game = 'room' and r.level = ${param} and (${all}::boolean or p.club_id = ${me.club_id})
-        ) select id, name, color, ms, hints, place from ranked where place <= 50 or id = ${me.id} order by place, created_at`;
-      const secret = level.day && level.day >= addDays(utcToday(), -1) && !runs.some((r) => r.id === me.id);
-      return secret ? { open: false, runs: [] } : { open: true, runs };
-    },
-    'POST /api/room/:id': async ({ me, param, body, later }) => {
-      const { day, tier } = roomLevel(param);
-      if (day) checkDay(day);
-      let puzzle;
-      if (day) puzzle = roomOfDay(rooms, day);
-      else {
-        // Times are measured on the phone, so a determined cheat gains nothing by also faking the
-        // puzzle. It only has to be a proper one of the right size.
-        const n = SIZES[tier];
-        if (typeof body.map !== 'string' || body.map.length !== n * n || !/^[a-i]+$/.test(body.map) || new Set(body.map).size !== n) throw new Oops(400, "That puzzle doesn't match its code");
-        puzzle = { n, map: body.map };
-        if (!solve(puzzle).done) throw new Oops(400, "That puzzle doesn't match its code");
-      }
-      if (!isSolved(puzzle, body.comets)) throw new Oops(400, "Somebody still hasn't got elbow room");
-      if (!Number.isInteger(body.ms) || body.ms < 1500 || body.ms > 86400000 || !Number.isInteger(body.hints) || body.hints < 0 || body.hints > 20) throw new Oops(400, "That time doesn't look right");
-      const ms = body.ms + body.hints * HINT_MS;
-      const answer = JSON.stringify(body.comets);
-      // Your first finish is the one that counts: the second time round you know the answer.
-      const [mine] = await sql`insert into plays (game, level, player_id, day, ms, hints, answer)
-        values ('room', ${param}, ${me.id}, ${day ?? null}::date, ${ms}, ${body.hints}, ${answer}::jsonb) on conflict do nothing returning ms`;
-      const board = await sql`select r.player_id, r.ms from plays r join players p on p.id = r.player_id
-        where r.game = 'room' and r.level = ${param} and p.club_id = ${me.club_id} order by r.ms, r.created_at`;
-      const kept = board.find((x) => x.player_id === me.id).ms;
-      const place = 1 + board.filter((x) => x.ms < kept).length;
-      // Only tell whoever was top until a moment ago.
-      const rival = board.find((x) => x.player_id !== me.id);
-      if (mine && rival && ms < rival.ms && day) later(tellRival(me, rival, `Elbow Room No. ${roomNumber(day)}: ${clock(ms)} to your ${clock(rival.ms)}.`, `room-${day}`, link(`#room/${day}`)));
-      return { ms: kept, saved: Boolean(mine), place, of: board.length };
-    },
+    ...timedRoutes('room'),
+    ...timedRoutes('words'),
 
     // The front page: who has played what today. Results stay hidden game by game until you have played.
     'GET /api/suite/:id': async ({ me, param }) => {
       if (!isDateKey(param)) throw new Oops(400, 'Bad date');
       const rows = await sql`
-        select p.id, p.name, p.color, g.score as golf, r.ms as room, (n.to_id is not null) as nudged,
+        select p.id, p.name, p.color, g.score as golf, r.ms as room, w.ms as words, (n.to_id is not null) as nudged,
           exists (select 1 from push_subs s where s.player_id = p.id) as reachable
         from players p
         left join rounds g on g.player_id = p.id and g.day = ${param}::date
         left join plays r on r.player_id = p.id and r.game = 'room' and r.level = ${param}
+        left join plays w on w.player_id = p.id and w.game = 'words' and w.level = ${param}
         left join nudges n on n.from_id = ${me.id} and n.to_id = p.id and n.day = ${param}::date
         where p.club_id = ${me.club_id} order by p.name`;
       const mine = rows.find((x) => x.id === me.id) || {};
       const past = param < addDays(utcToday(), -1);
       const show = (key, v) => (v === null ? { done: false } : past || mine[key] !== null ? { done: true, result: v } : { done: true });
-      return { players: rows.map(({ golf, room, ...p }) => ({ ...p, golf: show('golf', golf), room: show('room', room) })) };
+      return { players: rows.map(({ golf, room, words: found, ...p }) => ({ ...p, golf: show('golf', golf), room: show('room', room), words: show('words', found) })) };
     },
 
     'GET /api/table': async ({ me, query }) => {
@@ -535,7 +557,7 @@ export function createApp({ sql, bank, rooms, siteUrl, fetcher, now = () => new 
     const jobs = [
       ...morning.map((m) => {
         const names = courseFor(bank, m.day).map((l) => l.name);
-        return { ...m, message: { title: "Today's games are open", body: `Golf: ${names[0]}, ${names[1]} and ${names[2]}. Then Elbow Room No. ${roomNumber(m.day)}.`, tag: `day-${m.day}`, url: link() } };
+        return { ...m, message: { title: "Today's games are open", body: `Star Words: “${wordsOfDay(words, m.day).clue}”. Golf: ${names[0]}, ${names[1]} and ${names[2]}. And Elbow Room.`, tag: `day-${m.day}`, url: link() } };
       }),
       ...evening.map((m) => ({
         ...m, message: { title: `Your ${streakOf(m.days, m.day)}-day streak ends tonight`, body: "One game and it's safe.", tag: `day-${m.day}`, url: link() },
