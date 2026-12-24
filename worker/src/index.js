@@ -1,5 +1,6 @@
 import { neon, neonConfig } from '@neondatabase/serverless';
 import bank from '../../web/levels.json';
+import rooms from '../../web/rooms.json';
 import { createApp } from './app.js';
 
 let app;
@@ -10,7 +11,7 @@ function getApp(env) {
     const fetcher = env.PUSH_PROXY
       ? (url, init) => fetch(env.PUSH_PROXY, { ...init, headers: { ...init.headers, 'X-Endpoint': url } })
       : (url, init) => fetch(url, init);
-    app = createApp({ sql: neon(env.DATABASE_URL), bank, siteUrl: env.SITE_URL, fetcher });
+    app = createApp({ sql: neon(env.DATABASE_URL), bank, rooms, siteUrl: env.SITE_URL, fetcher });
   }
   return app;
 }

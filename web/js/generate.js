@@ -11,14 +11,15 @@ export const SEED_MAX = 16;
 /**
  * "hard-Anthony!" -> { tier: 2, seed: 'ANTHONY', code: 'HARD-ANTHONY' }.
  * Without a difficulty in front, `tier` is used. A few words are secrets, whatever is in front:
- * those come back as SECRET-WORD with `egg` set. Returns null if nothing usable was typed.
+ * those come back as SECRET-WORD with `egg` set (golf only: other games
+ * pass secrets = false). Returns null if nothing usable was typed.
  */
-export function parseCode(text, tier = 1) {
+export function parseCode(text, tier = 1, secrets = true) {
   let s = String(text ?? '').normalize('NFD').replace(/\p{M}/gu, '').toUpperCase().trim();
   const m = /^(EASY|MEDIUM|HARD|SECRET)[\s_-]+(?=.*[\p{L}\p{N}])/u.exec(s);
   if (m) { if (m[1] !== 'SECRET') tier = DIFFICULTIES.indexOf(m[1]); s = s.slice(m[0].length); }
   const seed = [...s.replace(/[^\p{L}\p{N}]/gu, '')].slice(0, SEED_MAX).join('');
-  const egg = eggFor(seed);
+  const egg = secrets && eggFor(seed);
   if (egg) return { tier, seed: egg, code: `SECRET-${egg}`, egg };
   return seed ? { tier, seed, code: `${DIFFICULTIES[tier]}-${seed}` } : null;
 }

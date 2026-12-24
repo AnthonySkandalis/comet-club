@@ -245,6 +245,10 @@ export function drawComet(g, x, y, color, ink, { look = -Math.PI / 2, mood = 'ok
     } else if (blink) { g.beginPath(); g.moveTo(ex - r * 0.14, ey); g.lineTo(ex + r * 0.14, ey); g.stroke(); }
     else { circle(g, ex, ey, r * (mood === 'fly' ? 0.19 : 0.15)); g.fill(); }
   }
+  if (mood === 'cross') {
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(lx + s * r * 0.52, ly - r * 0.42); g.lineTo(lx + s * r * 0.14, ly - r * 0.24); g.stroke(); }
+    g.beginPath(); g.arc(lx, ly + r * 0.56, r * 0.24, Math.PI + 0.3, TAU - 0.3); g.stroke();
+  }
   if (mood === 'fly') { circle(g, lx, ly + r * 0.38, r * 0.13); g.fill(); }
   if (mood === 'happy') { g.beginPath(); g.arc(lx, ly + r * 0.18, r * 0.28, 0.15, Math.PI - 0.15); g.stroke(); }
   if (dog) { g.beginPath(); g.ellipse(lx, ly + r * 0.24, r * 0.2, r * 0.14, 0, 0, TAU); g.fillStyle = dark; g.fill(); }

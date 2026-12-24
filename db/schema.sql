@@ -88,3 +88,21 @@ create table if not exists code_runs (
   primary key (code, player_id)
 );
 create index if not exists code_runs_board on code_runs(code, score, ticks);
+-- Timed puzzles. level is a date for dailies (day is set too) or a free play code. The table fits any
+-- game scored by time, so the next one only needs a new name in the game column.
+create table if not exists plays (
+  game text not null,
+  level text not null,
+  player_id int not null references players(id) on delete cascade,
+  day date,
+  ms int not null,
+  hints int not null default 0,
+  answer jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (game, level, player_id)
+);
+create index if not exists plays_board on plays(game, level, ms);
+create index if not exists plays_player_day on plays(player_id, day);
+-- One row per player per day on which they played anything daily: what streaks and reminders look at.
+create or replace view active_days as
+  select player_id, day from rounds union select player_id, day from plays where day is not null;

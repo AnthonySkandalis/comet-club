@@ -1,6 +1,7 @@
 // The Comet Club API. `sql` is Neon's tagged template; nothing here is Cloudflare-specific.
 import { playHole, cleanLevel, courseFor, isDateKey, addDays, dayNumber } from '../../web/js/engine.js';
 import { parseCode, rebuild } from '../../web/js/generate.js';
+import { solve, isSolved, roomCode, roomOfDay, roomNumber, SIZES, HINT_MS, clock } from '../../web/js/room-engine.js';
 import { EGGS } from '../../web/js/eggs.js';
 import { b64u, newVapidKeys, makeSender } from './push.js';
 
@@ -29,7 +30,7 @@ const id = (v) => {
 };
 const signed = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : 'level par');
 
-export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() }) {
+export function createApp({ sql, bank, rooms, siteUrl, fetcher, now = () => new Date() }) {
   const link = (hash = '') => siteUrl + hash;
   const utcToday = () => now().toISOString().slice(0, 10);
   const parFor = (day) => courseFor(bank, day).reduce((n, l) => n + l.par, 0);
@@ -102,6 +103,16 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
     const c = parseCode(raw);
     if (!c || c.code !== raw) throw new Oops(404, "That code doesn't work");
     return raw;
+  };
+  /** { day } for a daily puzzle, { tier } for a code. */
+  const roomLevel = (raw) => {
+    if (isDateKey(raw)) {
+      if (roomNumber(raw) < 1) throw new Oops(404, 'No puzzle that day');
+      return { day: raw };
+    }
+    const c = roomCode(raw);
+    if (!c || c.code !== raw) throw new Oops(404, "That code doesn't work");
+    return c;
   };
   const checkDay = (day) => {
     const today = utcToday();
@@ -270,6 +281,66 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
       return { score: run.score, improved: Boolean(mine), ...spot };
     },
 
+    // ---- Elbow Room. The id is a date for the daily puzzle, or a free play code.
+    'GET /api/room/:id': async ({ me, param, query }) => {
+      const level = roomLevel(param);
+      const all = query.get('scope') === 'all';
+      const runs = await sql`
+        with ranked as (
+          select p.id, p.name, p.color, r.ms, r.hints, rank() over (order by r.ms)::int as place, r.created_at
+          from plays r join players p on p.id = r.player_id
+          where r.game = 'room' and r.level = ${param} and (${all}::boolean or p.club_id = ${me.club_id})
+        ) select id, name, color, ms, hints, place from ranked where place <= 50 or id = ${me.id} order by place, created_at`;
+      const secret = level.day && level.day >= addDays(utcToday(), -1) && !runs.some((r) => r.id === me.id);
+      return secret ? { open: false, runs: [] } : { open: true, runs };
+    },
+    'POST /api/room/:id': async ({ me, param, body, later }) => {
+      const { day, tier } = roomLevel(param);
+      if (day) checkDay(day);
+      let puzzle;
+      if (day) puzzle = roomOfDay(rooms, day);
+      else {
+        // Times are measured on the phone, so a determined cheat gains nothing by also faking the
+        // puzzle. It only has to be a proper one of the right size.
+        const n = SIZES[tier];
+        if (typeof body.map !== 'string' || body.map.length !== n * n || !/^[a-i]+$/.test(body.map) || new Set(body.map).size !== n) throw new Oops(400, "That puzzle doesn't match its code");
+        puzzle = { n, map: body.map };
+        if (!solve(puzzle).done) throw new Oops(400, "That puzzle doesn't match its code");
+      }
+      if (!isSolved(puzzle, body.comets)) throw new Oops(400, "Somebody still hasn't got elbow room");
+      if (!Number.isInteger(body.ms) || body.ms < 1500 || body.ms > 86400000 || !Number.isInteger(body.hints) || body.hints < 0 || body.hints > 20) throw new Oops(400, "That time doesn't look right");
+      const ms = body.ms + body.hints * HINT_MS;
+      const answer = JSON.stringify(body.comets);
+      // Your first finish is the one that counts: the second time round you know the answer.
+      const [mine] = await sql`insert into plays (game, level, player_id, day, ms, hints, answer)
+        values ('room', ${param}, ${me.id}, ${day ?? null}::date, ${ms}, ${body.hints}, ${answer}::jsonb) on conflict do nothing returning ms`;
+      const board = await sql`select r.player_id, r.ms from plays r join players p on p.id = r.player_id
+        where r.game = 'room' and r.level = ${param} and p.club_id = ${me.club_id} order by r.ms, r.created_at`;
+      const kept = board.find((x) => x.player_id === me.id).ms;
+      const place = 1 + board.filter((x) => x.ms < kept).length;
+      // Only tell whoever was top until a moment ago.
+      const rival = board.find((x) => x.player_id !== me.id);
+      if (mine && rival && ms < rival.ms && day) later(tellRival(me, rival, `Elbow Room No. ${roomNumber(day)}: ${clock(ms)} to your ${clock(rival.ms)}.`, `room-${day}`, link(`#room/${day}`)));
+      return { ms: kept, saved: Boolean(mine), place, of: board.length };
+    },
+
+    // The front page: who has played what today. Results stay hidden game by game until you have played.
+    'GET /api/suite/:id': async ({ me, param }) => {
+      if (!isDateKey(param)) throw new Oops(400, 'Bad date');
+      const rows = await sql`
+        select p.id, p.name, p.color, g.score as golf, r.ms as room, (n.to_id is not null) as nudged,
+          exists (select 1 from push_subs s where s.player_id = p.id) as reachable
+        from players p
+        left join rounds g on g.player_id = p.id and g.day = ${param}::date
+        left join plays r on r.player_id = p.id and r.game = 'room' and r.level = ${param}
+        left join nudges n on n.from_id = ${me.id} and n.to_id = p.id and n.day = ${param}::date
+        where p.club_id = ${me.club_id} order by p.name`;
+      const mine = rows.find((x) => x.id === me.id) || {};
+      const past = param < addDays(utcToday(), -1);
+      const show = (key, v) => (v === null ? { done: false } : past || mine[key] !== null ? { done: true, result: v } : { done: true });
+      return { players: rows.map(({ golf, room, ...p }) => ({ ...p, golf: show('golf', golf), room: show('room', room) })) };
+    },
+
     'GET /api/table': async ({ me, query }) => {
       const today = isDateKey(query.get('today')) ? query.get('today') : utcToday();
       const monday = addDays(today, -((new Date(today + 'T00:00:00Z').getUTCDay() + 6) % 7));
@@ -278,13 +349,17 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
           select r.player_id, r.day, rank() over (partition by r.day order by r.score, r.ticks) as place
           from rounds r join players p on p.id = r.player_id
           where p.club_id = ${me.club_id} and r.day between ${monday}::date and ${addDays(monday, 6)}::date
+          union all
+          select r.player_id, r.day, rank() over (partition by r.game, r.day order by r.ms) as place
+          from plays r join players p on p.id = r.player_id
+          where p.club_id = ${me.club_id} and r.day between ${monday}::date and ${addDays(monday, 6)}::date
         ), points as (
           select player_id, sum(case place when 1 then 5 when 2 then 3 when 3 then 2 else 1 end)::int as points,
             count(*)::int as played, (count(*) filter (where place = 1))::int as wins
           from ranked group by player_id
         )
         select p.id, p.name, p.color, coalesce(t.points, 0) as points, coalesce(t.played, 0) as played, coalesce(t.wins, 0) as wins,
-          array(select to_char(r.day, 'YYYY-MM-DD') from rounds r where r.player_id = p.id and r.day > ${today}::date - 400) as days
+          array(select to_char(r.day, 'YYYY-MM-DD') from active_days r where r.player_id = p.id and r.day > ${today}::date - 400) as days
         from players p left join points t on t.player_id = p.id
         where p.club_id = ${me.club_id} order by points desc, wins desc, p.name`;
       return { monday, players: rows.map(({ days, ...r }) => ({ ...r, streak: streakOf(days, today) })) };
@@ -295,13 +370,13 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
       const [row] = await sql`
         insert into nudges (from_id, to_id, day)
         select ${me.id}::int, p.id, ${day}::date from players p where p.id = ${id(param)} and p.club_id = ${me.club_id} and p.id <> ${me.id}
-          and not exists (select 1 from rounds r where r.player_id = p.id and r.day = ${day}::date)
+          and not exists (select 1 from active_days r where r.player_id = p.id and r.day = ${day}::date)
         on conflict do nothing returning to_id`;
       if (row) {
         later((async () => {
           const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
             where p.id = ${row.to_id} and p.notify_club`;
-          await deliver(subs.map((s) => ({ ...s, message: { title: `${me.name} is waiting for you`, body: "You haven't played today's course yet.", tag: 'nudge', url: link() } })));
+          await deliver(subs.map((s) => ({ ...s, message: { title: `${me.name} is waiting for you`, body: "You haven't played anything today.", tag: 'nudge', url: link() } })));
         })());
       }
       return { sent: Boolean(row) };
@@ -391,6 +466,11 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
   };
   const PUBLIC = new Set(['GET /api/health', 'GET /api/clubs/:id', 'POST /api/join', 'POST /api/link/claim']);
 
+  async function tellRival(me, rival, body, tag, url) {
+    const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
+      where p.id = ${rival.player_id} and p.notify_club`;
+    await deliver(subs.map((s) => ({ ...s, message: { title: `${me.name} beat your time`, body, tag, url } })));
+  }
   async function tellLoser(me, prev, run, { name, tag, url }) {
     const subs = await sql`select s.endpoint, s.p256dh, s.auth from push_subs s join players p on p.id = s.player_id
       where p.id = ${prev.player_id} and p.notify_club`;
@@ -433,7 +513,7 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
         update players p set last_morning = d.local::date from (
           select due.id, due.local from due join players q on q.id = due.id
           where extract(hour from due.local) between 9 and 11 and q.last_morning is distinct from due.local::date
-            and not exists (select 1 from rounds r where r.player_id = due.id and r.day = due.local::date)
+            and not exists (select 1 from active_days r where r.player_id = due.id and r.day = due.local::date)
           limit 12) d
         where p.id = d.id returning p.id, to_char(d.local, 'YYYY-MM-DD') as day
       ) select c.id, c.day, s.endpoint, s.p256dh, s.auth from claimed c join push_subs s on s.player_id = c.id`;
@@ -445,20 +525,20 @@ export function createApp({ sql, bank, siteUrl, fetcher, now = () => new Date() 
         update players p set last_evening = d.local::date from (
           select due.id, due.local from due join players q on q.id = due.id
           where extract(hour from due.local) between 19 and 21 and q.last_evening is distinct from due.local::date
-            and not exists (select 1 from rounds r where r.player_id = due.id and r.day = due.local::date)
-            and 2 = (select count(*) from rounds r where r.player_id = due.id and r.day in (due.local::date - 1, due.local::date - 2))
+            and not exists (select 1 from active_days r where r.player_id = due.id and r.day = due.local::date)
+            and 2 = (select count(*) from active_days r where r.player_id = due.id and r.day in (due.local::date - 1, due.local::date - 2))
           limit 8) d
         where p.id = d.id returning p.id, to_char(d.local, 'YYYY-MM-DD') as day
       ) select c.id, c.day, s.endpoint, s.p256dh, s.auth,
-          array(select to_char(r.day, 'YYYY-MM-DD') from rounds r where r.player_id = c.id) as days
+          array(select to_char(r.day, 'YYYY-MM-DD') from active_days r where r.player_id = c.id) as days
         from claimed c join push_subs s on s.player_id = c.id`;
     const jobs = [
       ...morning.map((m) => {
         const names = courseFor(bank, m.day).map((l) => l.name);
-        return { ...m, message: { title: `Course No. ${dayNumber(m.day)} is open`, body: `Today: ${names[0]}, ${names[1]} and ${names[2]}.`, tag: `day-${m.day}`, url: link() } };
+        return { ...m, message: { title: "Today's games are open", body: `Golf: ${names[0]}, ${names[1]} and ${names[2]}. Then Elbow Room No. ${roomNumber(m.day)}.`, tag: `day-${m.day}`, url: link() } };
       }),
       ...evening.map((m) => ({
-        ...m, message: { title: `Your ${streakOf(m.days, m.day)}-day streak ends tonight`, body: "Three holes and it's safe.", tag: `day-${m.day}`, url: link() },
+        ...m, message: { title: `Your ${streakOf(m.days, m.day)}-day streak ends tonight`, body: "One game and it's safe.", tag: `day-${m.day}`, url: link() },
       })),
     ];
     return deliver(jobs);

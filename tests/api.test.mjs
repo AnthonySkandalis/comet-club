@@ -8,8 +8,10 @@ import { b64u, unb64u } from '../worker/src/push.js';
 import { courseFor, playHole, addDays } from '../web/js/engine.js';
 import { recipeFor } from '../web/js/generate.js';
 import { EGGS } from '../web/js/eggs.js';
+import { roomFor, roomOfDay, solve } from '../web/js/room-engine.js';
 import { bank, ace, flop } from './helpers.mjs';
 
+const rooms = JSON.parse(readFileSync(new URL('../web/rooms.json', import.meta.url)));
 const url = process.env.TEST_DATABASE_URL;
 const opts = { skip: url ? false : 'TEST_DATABASE_URL is not set' };
 const { subtle } = globalThis.crypto;
@@ -61,7 +63,7 @@ before(async () => {
   const schema = readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8');
   await pool.query(schema);
   await pool.query(schema); // must be safe to run on every deploy
-  app = createApp({ sql, bank, siteUrl: 'https://game.test/', now: () => clock,
+  app = createApp({ sql, bank, rooms, siteUrl: 'https://game.test/', now: () => clock,
     fetcher: async (u, init) => { sent.push({ url: u, headers: init.headers, body: new Uint8Array(init.body) }); return new Response(null, { status: pushStatus(u) }); } });
 });
 after(() => pool?.end());
@@ -172,11 +174,11 @@ test('reminders follow each player’s own clock, once', opts, async () => {
   await call('POST', 'push', { subscription: pt.subscription }, tk.token);
   const at = async (t) => { clock = new Date(t); sent = []; await app.cron(); return [(await pn.inbox()).map((m) => m.title), (await pt.inbox()).map((m) => m.title)]; };
   assert.deepEqual(await at('2026-12-23T13:50:00Z'), [[], []]);
-  assert.deepEqual(await at('2026-12-23T14:00:00Z'), [['Course No. 23 is open'], []]);
+  assert.deepEqual(await at('2026-12-23T14:00:00Z'), [["Today's games are open"], []]);
   assert.deepEqual(await at('2026-12-23T14:10:00Z'), [[], []]);
-  assert.deepEqual(await at('2026-12-24T00:00:00Z'), [[], ['Course No. 24 is open']]);
+  assert.deepEqual(await at('2026-12-24T00:00:00Z'), [[], ["Today's games are open"]]);
   await sql`insert into rounds (player_id, day, score, ticks, holes, shots) values (${ny.me.id}, '2026-12-23', 9, 9, '[]', '[]'), (${ny.me.id}, '2026-12-22', 5, 9, '[]', '[]')`;
-  assert.deepEqual(await at('2026-12-25T00:10:00Z'), [['Your 2-day streak ends tonight'], ['Course No. 25 is open']]);
+  assert.deepEqual(await at('2026-12-25T00:10:00Z'), [['Your 2-day streak ends tonight'], ["Today's games are open"]]);
   assert.deepEqual(await at('2026-12-25T00:20:00Z'), [[], []]);
   await sql`insert into rounds (player_id, day, score, ticks, holes, shots) values (${ny.me.id}, '2026-12-25', 9, 9, '[]', '[]')`;
   assert.deepEqual((await at('2026-12-25T14:10:00Z'))[0], [], 'no reminder once you have played');
@@ -266,6 +268,58 @@ test('daily leaderboards cover the round and every hole', opts, async () => {
   const all = await call('GET', `board/${DAY}?scope=all`, null, a.token);
   assert.ok(all.players.some((p) => p.id === z.me.id) && all.players.every((p) => p.shots === undefined));
   assert.equal((await call('GET', 'board/2026-12-02', null, b.token)).open, true, 'old days are open to all');
+});
+
+test('Elbow Room: one go, secret until you finish, and it counts for the suite', opts, async () => {
+  clock = new Date('2026-12-28T12:00:00Z'); // a Monday, so the week's table starts empty
+  const day = '2026-12-28';
+  const puzzle = roomOfDay(rooms, day);
+  const { seats } = solve(puzzle);
+  const a = await join('Room A'); const b = await join('Room B', a.me.club.code); const c = await join('Room C', a.me.club.code);
+  const pa = await phone(); await call('POST', 'push', { subscription: pa.subscription }, a.token);
+  const play = (who, id, x) => call('POST', `room/${encodeURIComponent(id)}`, { comets: seats, ms: 60000, hints: 0, ...x }, who.token);
+  assert.equal((await play(a, day, { comets: seats.slice(1) })).status, 400);
+  assert.equal((await play(a, day, { comets: [0, 1, 2, 3, 4, 5, 6] })).status, 400);
+  assert.equal((await play(a, day, { ms: 10 })).status, 400);
+  assert.equal((await play(a, day, { hints: -1 })).status, 400);
+  assert.equal((await play(a, '2026-12-01')).status, 404, 'before the first puzzle');
+  assert.equal((await play(a, '2027-02-01')).status, 400, 'not open yet');
+
+  const first = await play(a, day, { ms: 60000, hints: 1 });
+  assert.deepEqual([first.ms, first.saved, first.place, first.of], [80000, true, 1, 1], 'a hint costs 20 seconds');
+  const again = await play(a, day, { ms: 5000 });
+  assert.deepEqual([again.ms, again.saved], [80000, false], 'the first finish stands');
+
+  assert.deepEqual(await call('GET', `room/${day}`, null, b.token).then((r) => [r.open, r.runs.length]), [false, 0]);
+  const before = await call('GET', `suite/${day}`, null, b.token);
+  assert.deepEqual(before.players.map((p) => p.room), [{ done: true }, { done: false }, { done: false }]);
+  sent = [];
+  assert.equal((await play(b, day, { ms: 70500 })).place, 1);
+  const news = await pa.inbox();
+  assert.deepEqual([news.length, news[0].title, news[0].body], [1, 'Room B beat your time', 'Elbow Room No. 5: 1:10 to your 1:20.']);
+  const board = await call('GET', `room/${day}`, null, b.token);
+  assert.deepEqual(board.runs.map((r) => [r.name, r.ms, r.hints, r.place]), [['Room B', 70500, 0, 1], ['Room A', 80000, 1, 2]]);
+  const after = await call('GET', `suite/${day}`, null, b.token);
+  assert.deepEqual(after.players.map((p) => [p.room, p.golf]), [[{ done: true, result: 80000 }, { done: false }], [{ done: true, result: 70500 }, { done: false }], [{ done: false }, { done: false }]]);
+
+  // The table, streaks and nudges treat a puzzle like any other daily game.
+  const table = await call('GET', `table?today=${day}`, null, a.token);
+  assert.deepEqual(table.players.map((p) => [p.name, p.points, p.played, p.streak]), [['Room B', 5, 1, 1], ['Room A', 3, 1, 1], ['Room C', 0, 0, 0]]);
+  assert.equal((await call('POST', `nudge/${b.me.id}`, { day }, a.token)).sent, false, 'has played something');
+  assert.equal((await call('POST', `nudge/${c.me.id}`, { day }, a.token)).sent, true);
+
+  // Free play.
+  const code = 'EASY-FRIDAY'; const free = roomFor(code); const answer = solve(free).seats;
+  assert.equal((await play(a, code, { comets: answer })).status, 400, 'needs the puzzle');
+  assert.equal((await play(a, code, { comets: answer, map: 'a'.repeat(49) })).status, 400);
+  assert.equal((await play(a, 'HARD-FRIDAY', { comets: answer, map: free.map })).status, 400, 'wrong size');
+  assert.equal((await play(a, 'easy friday', { comets: answer, map: free.map })).status, 404, 'codes arrive tidied');
+  assert.equal((await play(a, code, { comets: answer, map: free.map })).saved, true);
+  assert.equal((await call('GET', `room/${code}`, null, c.token)).runs.length, 1, 'codes have nothing to hide');
+  const other = await join('Room Z');
+  assert.equal((await call('GET', `room/${code}`, null, other.token)).runs.length, 0);
+  assert.equal((await call('GET', `room/${code}?scope=all`, null, other.token)).runs.length, 1);
+  assert.equal((await call('GET', `room/${day}`)).status, 401);
 });
 
 test('bad requests get tidy answers', opts, async () => {

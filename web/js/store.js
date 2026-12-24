@@ -52,6 +52,20 @@ export async function flushCodes() {
   return done;
 }
 
+/** Solved Elbow Room puzzles, by date or code. Resolves to what the server said about each. */
+export function queueRoom(id, run) { store.set('roomQueue', { ...store.get('roomQueue', {}), [id]: run }); }
+export async function flushRooms() {
+  if (!signedIn()) return {};
+  const done = {};
+  for (const [id, run] of Object.entries(store.get('roomQueue', {}))) {
+    try { done[id] = await api('POST', `room/${encodeURIComponent(id)}`, run); } catch (e) { if (e.offline || e.status === 401 || e.status >= 500) return done; }
+    const q = store.get('roomQueue', {});
+    delete q[id];
+    store.set('roomQueue', q);
+  }
+  return done;
+}
+
 /** Finished rounds wait here until the server has them, so a tunnel never costs you a score. */
 export async function flushRounds() {
   if (!signedIn()) return;

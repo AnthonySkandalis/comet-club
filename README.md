@@ -1,12 +1,13 @@
 # Comet Club
 
-Daily gravity golf with your friends. Everyone gets the same three holes and one run at them. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
+A suite of daily games for you and your friends. Everyone gets the same ones, and one go at each.
 
-- **One course a day**, with a new colourway for each weekday and 400 days of holes in the bank.
-- **Free play**: endless generated holes in three difficulties. Each has a code such as `HARD-ANTHONY`; the same code gives everyone the same hole. A few words are secrets.
-- **Leaderboards** for every code, every daily round and every daily hole, for your club or everyone.
-- **Clubs**: send a link, compare scores, and see the weekly table. Scores stay hidden until you have played.
-- **The race**: when you finish, watch everyone's run at the same time.
+- **Comet Golf**: three holes a day. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
+- **Elbow Room**: a logic puzzle a day, against the clock. One comet in every row, column and colour, and no two may touch. Never needs a guess.
+- **Free play**: endless holes and puzzles in three difficulties. Each has a code such as `HARD-ANTHONY`; the same code gives everyone the same one. In golf, a few words are secrets.
+- **Leaderboards** for every code and every day, for your club or everyone.
+- **Clubs**: send a link, compare results, and see the weekly table. Results stay hidden until you have played.
+- **The race**: when you finish your golf, watch everyone's run at the same time.
 - **Hole builder**: make a hole, sink it to prove it can be done, then dare the club.
 - **Notifications** for new courses, beaten scores, stolen records, nudges and streaks about to end.
 - Works offline, and installs to the Home Screen on iPhone (iOS 16.4 or later for notifications).
@@ -29,9 +30,16 @@ The workflow creates the tables, claims a `workers.dev` address if the account h
 | Game, no build step or framework | `web/` on GitHub Pages |
 | API, push notifications, reminders | `worker/` on Cloudflare Workers |
 | Players, clubs, rounds, built holes | `db/schema.sql` on Neon Postgres |
-| Physics, shared by all of them | `web/js/engine.js` |
+| Golf physics, shared by all of them | `web/js/engine.js` |
+| Elbow Room rules, solver and generator, also shared | `web/js/room-engine.js` |
 
-The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared.
+The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `web/js/room-engine.js` and `web/rooms.json`.
+
+Elbow Room's Worker checks the answer, but the time comes from the player's phone, so it is taken on trust.
+
+## Adding a game
+
+Add an entry to `GAMES` in `web/js/main.js` and give the game its own page module, as `web/js/room.js` does. Anything scored by time can share the `plays` table under a new `game` name, which already feeds streaks, reminders and the weekly table. Add new files to the list in `web/sw.js`, or they won't work offline.
 
 ## Working on it
 

@@ -37,7 +37,7 @@ for (const [name, w, h] of [['icon-512', 512, 512], ['icon-192', 192, 192], ['ic
     if (wide) {
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.fillStyle = t.ink; g.font = '112px Dela'; g.fillText('Comet', 64, 270); g.fillText('Club', 64, 390);
-      g.font = '600 38px Familjen'; g.fillText('Daily gravity golf with friends', 68, 470);
+      g.font = '600 38px Familjen'; g.fillText('Daily games with friends', 68, 470);
     }
   }, [w, h]);
   await p.locator('canvas').screenshot({ path: `${out}${name}.png` });

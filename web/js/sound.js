@@ -41,6 +41,7 @@ export const play = {
   warp: () => { tone(900, 180, 0.2, { vol: 0.18 }); tone(180, 1100, 0.3, { vol: 0.18, at: 0.12 }); },
   burn: () => { tone(300, 40, 0.5, { type: 'sawtooth', vol: 0.12 }); },
   lost: () => { tone(520, 110, 0.7, { type: 'triangle', vol: 0.22 }); },
+  grumble: () => { tone(150, 95, 0.16, { type: 'sawtooth', vol: 0.09 }); tone(130, 80, 0.2, { type: 'sawtooth', vol: 0.09, at: 0.13 }); },
   star: () => { [880, 1175, 1568].forEach((f, i) => tone(f, f, 0.22, { vol: 0.16, at: i * 0.06 })); },
   cup: (good) => { (good ? [392, 494, 587, 784, 988] : [392, 494, 587]).forEach((f, i) => { tone(f, f, 0.45, { type: 'triangle', vol: 0.2, at: i * 0.085 }); }); },
   tick: () => tone(700, 640, 0.04, { vol: 0.06 }),

@@ -35,14 +35,13 @@ export const act = (fn) => async (e) => {
   if (b) b.disabled = false;
 };
 
-export function face(color, size = 30, mood = 'ok') {
+export function face(color, size = 30, mood = 'ok', ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#000') {
   const c = h('canvas.face', { 'aria-hidden': 'true' });
   const dpr = Math.min(3, window.devicePixelRatio || 1);
   c.width = c.height = size * dpr;
   c.style.width = c.style.height = size + 'px';
   const g = c.getContext('2d');
   g.scale(dpr, dpr);
-  const ink = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#000';
   drawComet(g, size / 2, size / 2, COLORS[color] || COLORS[0], ink, { r: size * 0.42, look: 0.3, mood });
   return c;
 }
