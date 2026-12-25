@@ -11,6 +11,7 @@ import { createWords, miniSky } from './words.js';
 import { createBump } from './bump.js';
 import { createOnce } from './once.js';
 import { createMachine } from './machine.js';
+import { createNine } from './nine.js';
 import { clock, tierOfDay } from './room-engine.js';
 import { wordsOfDay } from './word-engine.js';
 import { bumpNumber } from './bump-engine.js';
@@ -37,7 +38,7 @@ const icons = {
   club: '<circle cx="9" cy="8" r="4"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4.5a4 4 0 0 1 0 7M18 14.5c2.5.7 4 2.500 4 5.500"/>',
   back: '<path d="M15 5l-7 7 7 7"/>', tick: '<path d="M5 13l5 5 9-11"/>', on: '<path d="M4 9v6h4l5 4V5L8 9zM17 9c1.500 2 1.500 4 0 6"/>', off: '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>',
   free: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01"/>',
-  share: '<path d="M12 15V3m0 0L8 7m4-4l4 4M6 11H5v10h14V11h-1"/>', add: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  share: '<path d="M12 15V3m0 0L8 7m4-4l4 4M6 11H5v10h14V11h-1"/>', eye: '<path d="M2 12s4-6.500 10-6.500S22 12 22 12s-4 6.500-10 6.500S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', hint: '<path d="M9 18h6M10 21h4M8.500 15A6.500 6.500 0 1 1 15.500 15c-.6.6-.5 1.500-.5 3H9c0-1.500.1-2.400-.5-3z"/>', add: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
 };
 const icon = (n) => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${icons[n]}</svg>`; return t.content.firstChild; };
 const rel = (n) => (n === 0 ? 'E' : n > 0 ? `+${n}` : `−${-n}`);
@@ -73,7 +74,7 @@ function resultsFor(day, round = roundFor(day)) {
   return courseFor(bank, day).map((l, i) => (round.shots[i] ? playHole(l, round.shots[i]) : null));
 }
 const isDone = (day) => { const r = resultsFor(day); return r.length === 3 && r.every(Boolean); };
-const playedOn = (d) => Boolean(store.get('round.' + d) && isDone(d)) || [...timed, ...social].some((g) => g.counted(d));
+const playedOn = (d) => Boolean(store.get('round.' + d) && isDone(d)) || [...timed, ...social, nine].some((g) => g.counted(d));
 function localStreak() {
   let d = playedOn(today) ? today : addDays(today, -1);
   let n = 0;
@@ -174,6 +175,7 @@ const timed = [room, words];
 const bump = createBump(kit);
 const once = createOnce(kit);
 const machine = createMachine(kit);
+const nine = createNine(kit);
 const social = [machine, bump, once]; // the games made out of what your friends did
 /** What the front page needs to know about a game against the clock. */
 const entry = (g, short, line, art) => ({
@@ -189,6 +191,7 @@ const entry = (g, short, line, art) => ({
  */
 const GAMES = [
   machine, // Sundays only
+  nine,
   bump,
   once,
   {
@@ -214,7 +217,7 @@ function home() {
   const clubBox = h('section');
   const cards = h('section.games');
   const deal = () => {
-    const news = new Map(games.map((g) => [g, signedIn() && g.news?.()]));
+    const news = new Map(games.map((g) => [g, (signedIn() || g === nine) && g.news?.()]));
     const first = games.find((g) => news.get(g)) || games.find((g) => !g.done());
     const arts = games.map((g) => g.art());
     cards.replaceChildren(...games.map((g, i) => {
@@ -222,7 +225,7 @@ function home() {
       const n = news.get(g);
       return h('article.game', {}, h('button.art', { type: 'button', 'aria-label': `About ${g.name}`, onclick: () => go(g.id) }, arts[i][0]),
         h('div.about', {}, h('h2', {}, g.name), h('p', {}, n ? n.line : done ? g.finished() : g.line()),
-          h(`button.btn.small${g === first ? '.hot' : done && !n ? '.line' : ''}`, { type: 'button', onclick: () => (n ? n.go() : done ? go(g.id) : g.play()) }, n ? n.label : done ? g.more || 'Results' : g.begun() ? 'Carry on' : g.start)));
+          h(`button.btn.small${g === first ? '.hot' : done && !n ? '.line' : ''}`, { type: 'button', onclick: act(() => (n ? n.go() : done ? go(g.id) : g.play())) }, n ? n.label : done ? g.more || 'Results' : g.begun() ? 'Carry on' : g.start)));
     }));
     arts.forEach(([, draw]) => draw());
   };
@@ -230,7 +233,7 @@ function home() {
     h('header.top', {}, h('div', {}, h('h1', {}, 'Comet Club'), h('p', {}, nice(today), streak > 1 ? `. ${streak}-day streak${playedOn(today) ? '' : ' to keep'}.` : '')), soundButton()),
     cards, clubBox), tabs('today'));
   deal();
-  suiteToday(clubBox, today, games, (d) => { if (games.filter((g) => g.hear?.(d)).length) deal(); });
+  suiteToday(clubBox, today, games, (d) => { if (games.filter((g) => g.hear?.(d, deal)).length) deal(); });
 }
 
 /** The club's day at a glance: one column per game. */
@@ -248,17 +251,20 @@ async function suiteToday(box, day, games, tell) {
       const r = p[g.id] || {};
       return h('td', { 'aria-label': r.done ? (r.result === undefined ? 'Finished' : null) : 'Not played' }, !r.done ? h('i.gap') : r.result === undefined ? icon('tick') : h('span.num', {}, g.show(r.result)));
     };
+    // A row for everybody's name and one for their results: there are too many games to put them side by side on a phone.
+    const across = String(games.length);
     box.replaceChildren(h('table.card.suite', {},
-      h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, h('h2', {}, me().club.name)), games.map((g) => h('th', { scope: 'col' }, g.short)))),
-      h('tbody', {}, list.map((p) => {
+      h('thead', {}, h('tr', {}, h('th', { scope: 'colgroup', colspan: across }, h('h2', {}, me().club.name))), h('tr', {}, games.map((g) => h('th', { scope: 'col' }, g.short)))),
+      list.map((p) => {
         const mine = p.id === me().id;
         const n = played(p);
-        return h('tr', {}, h('th', { scope: 'row' }, h('div.row', {}, face(p.color, 34, n === games.length ? 'happy' : 'ok'), h('b', {}, p.name + (mine ? ' (you)' : '')))),
-          !n && !mine && (p.reachable || p.nudged) ? h('td', { colspan: String(games.length) }, h('button.btn.small.line', { type: 'button', disabled: p.nudged, onclick: async (e) => {
-            const b = e.currentTarget; b.disabled = true;
-            try { await api('POST', `nudge/${p.id}`, { day }); b.textContent = 'Nudged'; } catch (err) { b.disabled = false; toast(err.message); }
-          } }, p.nudged ? 'Nudged' : 'Nudge')) : games.map((g) => cell(p, g)));
-      }))),
+        const nudge = !n && !mine && (p.reachable || p.nudged) && h('button.btn.small.line', { type: 'button', disabled: p.nudged, onclick: async (e) => {
+          const b = e.currentTarget; b.disabled = true;
+          try { await api('POST', `nudge/${p.id}`, { day }); b.textContent = 'Nudged'; } catch (err) { b.disabled = false; toast(err.message); }
+        } }, p.nudged ? 'Nudged' : 'Nudge');
+        return h('tbody', {}, h('tr', {}, h('th', { scope: 'rowgroup', colspan: across }, h('div.row', {}, face(p.color, 34, n === games.length ? 'happy' : 'ok'), h('b', {}, p.name + (mine ? ' (you)' : '')), nudge || (!n && h('small', {}, 'Nothing yet'))))),
+          n > 0 && h('tr', {}, games.map((g) => cell(p, g))));
+      })),
     players.some((p) => games.some((g) => g !== once && p[g.id]?.done && p[g.id].result === undefined)) ? h('p.key', {}, icon('tick'), ' Finished. Play it yourself to see how they did.') : '',
     players.length < 2 ? h('div.stack', { style: { 'margin-top': '14px' } }, h('p', {}, "It's quiet in here."), h('button.btn.line', { type: 'button', onclick: act(invite) }, 'Invite friends')) : '');
   };
@@ -610,6 +616,12 @@ const FREE = {
   },
   room: freeTimed(room, 'Endless puzzles, from 7 to 9 comets.', 'EASY-FRIDAY'),
   words: freeTimed(words, 'Endless skies, from 4 words to 9.', 'MEDIUM-SUNSET'),
+  nine: {
+    blurb: 'A whole run in one sitting: five grids, with a new trick after each. Easy stays small, hard gets big. The same code is the same run for everyone, and your first finish counts.',
+    parse: nine.code, play: (code) => go(`nine/${encodeURIComponent(code)}`), surprise: (tier) => go(`nine/${encodeURIComponent(nine.surprise(tier))}`), example: 'EASY-WHISKERS', head: ['Your runs', 'Cats'],
+    recent: () => nine.codes().map((r) => ({ code: r.code, note: r.done ? 'Finished' : r.at ? `${r.at} of 5 grids` : 'Not started', num: r.done ? String(r.n) : '', theme: themeOfCode(r.code), share: r.share, page: 'nine' })),
+    foot: () => null,
+  },
 };
 function freePage(which) {
   const game = FREE[which] ? which : store.get('freeGame', 'golf');
@@ -627,7 +639,7 @@ function freePage(which) {
   const recent = f.recent();
   const foot = f.foot();
   show(h('div.page', {}, h('header.top', {}, h('h1', {}, 'Free play'), soundButton()),
-    h('nav.pick', { 'aria-label': 'Game' }, GAMES.filter((g) => FREE[g.id]).map((g) => h('a', { href: `#free/${g.id}`, 'aria-current': g.id === game ? 'page' : null, 'aria-label': g.name }, h('span', {}, h('i', {}, `${g.name.split(' ')[0]} `), g.name.split(' ')[1])))),
+    h('nav.pick', { 'aria-label': 'Game' }, GAMES.filter((g) => FREE[g.id]).map((g) => h('a', { href: `#free/${g.id}`, 'aria-current': g.id === game ? 'page' : null, 'aria-label': g.name }, h('span.long', {}, g.name), h('span.short', {}, g.short)))),
     h('p', {}, f.blurb),
     h('section.stack', {}, seg, h('button.btn.hot', { type: 'button', onclick: () => f.surprise(tier) }, 'Surprise me')),
     h('form.stack', { onsubmit: (e) => { e.preventDefault(); const c = f.parse(input.value, tier); if (c) { input.blur(); f.play(c.code); } else toast('Type a code or a word first'); } },
@@ -819,7 +831,7 @@ function publish(level, shots) {
 
 async function invite() {
   const url = inviteUrl();
-  const text = `Join ${me().club.name} on Comet Club. Drawings hidden in the dark, stones that all slide at once, golf round planets, and bragging rights.`;
+  const text = `Join ${me().club.name} on Comet Club. Nine cats against the vacuums, drawings hidden in the dark, golf round planets, and bragging rights.`;
   if (navigator.share) await navigator.share({ text, url });
   else { await navigator.clipboard.writeText(url); toast('Invite link copied'); }
 }
@@ -867,7 +879,7 @@ async function drawPrefs(box) {
     return b;
   };
   box.replaceChildren(h('h2', {}, 'Notifications'), on
-    ? h('div', { style: { 'margin-top': '8px', 'border-top': '2.5px solid var(--ink)' } }, row('Daily games', 'At 9am, and at 7pm if a streak is at risk', 'notifyDaily'), row('Club news', 'Guesses at your drawings, moved stones, beaten scores and nudges', 'notifyClub'),
+    ? h('div', { style: { 'margin-top': '8px', 'border-top': '2.5px solid var(--ink)' } }, row('Daily games', 'At 9am, and at 7pm if a streak is at risk', 'notifyDaily'), row('Club news', 'Runaway cats, guesses at your drawings, moved stones, beaten scores and nudges', 'notifyClub'),
       h('button.text', { type: 'button', onclick: act(async () => { const s = await subscription(); if (s) { await api('DELETE', 'push', { endpoint: s.endpoint }); await s.unsubscribe(); } await drawPrefs(box); }) }, 'Turn off on this device'))
     : h('div.empty.stack', {}, ios && !standalone ? h('p', {}, 'On iPhone, notifications work once Comet Club is on your Home Screen.')
       : !('PushManager' in window) ? h('p', {}, "This browser can't show notifications.")
@@ -941,6 +953,7 @@ async function claim(code) {
   store.set('me', (await api('GET', 'me')).me);
   await flushRounds();
   flushPuzzles();
+  nine.flush();
 }
 function claimSheet() {
   const code = h('input', { maxlength: '8', autocapitalize: 'characters', autocomplete: 'one-time-code', placeholder: 'ABCD2345', required: true });
@@ -979,6 +992,7 @@ async function welcome() {
         await flushRounds();
         flushCodes();
         flushPuzzles();
+        nine.flush();
         go('');
         toast(`Welcome to ${r.me.club.name}`);
       } catch (err) { toast(err.message); submit.disabled = false; }
@@ -1003,6 +1017,7 @@ function route() {
   if (page === 'dark') return bump.dark(id, isDateKey(extra) && extra <= today ? extra : today).catch((e) => { oops(e); go('bump'); });
   if (page === 'draw') return bump.draw();
   if (page === 'machine') return machine.page(isDateKey(id) && isSunday(id) && bumpNumber(id) >= 1 && id <= today ? id : today).catch(oops);
+  if (page === 'nine') return Promise.resolve(nine.page(id && decodeURIComponent(id), extra)).catch((e) => { oops(e); go(''); });
   if (page === 'bench') return machine.bench().catch((e) => { oops(e); go('machine'); });
   if (page === 'once') return once.page(isDateKey(id) && onceNumber(id) >= 1 && id <= today ? id : today).catch(oops);
   if (page === 'throw') return once.seat().catch((e) => { oops(e); go('once'); });
@@ -1031,7 +1046,7 @@ async function start() {
   applyTheme(themeFor(today));
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.go === 'string') go(e.data.go.slice(1)); });
-  const [levels] = await Promise.all([fetch('levels.json').then((r) => r.json()), ...['rooms', 'words'].map(async (b) => { banks[b] = await (await fetch(`${b}.json`)).json(); }), document.fonts.load('20px Dela').catch(() => {}), document.fonts.load('600 20px Familjen').catch(() => {})]);
+  const [levels] = await Promise.all([fetch('levels.json').then((r) => r.json()), ...['rooms', 'words', 'nines'].map(async (b) => { banks[b] = await (await fetch(`${b}.json`)).json(); }), document.fonts.load('20px Dela').catch(() => {}), document.fonts.load('600 20px Familjen').catch(() => {})]);
   bank = levels;
 
   const link = params.get('link');
@@ -1042,11 +1057,11 @@ async function start() {
     if (standalone || !ios) history.replaceState(null, '', plain());
   }
   addEventListener('hashchange', route);
-  addEventListener('online', () => { flushRounds(); flushCodes(); flushPuzzles(); flushOutbox(); });
+  addEventListener('online', () => { flushRounds(); flushCodes(); flushPuzzles(); nine.flush(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     // Refresh the front page when it comes back, and roll over at midnight.
-    if ((!stage || location.hash === '#once') && ['', 'golf', ...[...timed, ...social].map((g) => g.id)].includes(location.hash.slice(1)) && !document.querySelector('dialog,form')) { today = dayKey(); route(); }
+    if ((!stage || location.hash === '#once') && ['', 'golf', ...[...timed, ...social, nine].map((g) => g.id)].includes(location.hash.slice(1)) && !document.querySelector('dialog,form')) { today = dayKey(); route(); }
   });
 
   const invited = store.get('invite');

@@ -1,9 +1,9 @@
 // Offline shell + push. BUILD is replaced on deploy; each build gets its own cache.
 const BUILD = 'dev';
 const CACHE = `comet-${BUILD}`;
-const FILES = ['./', 'css/style.css', 'levels.json', 'rooms.json', 'words.json', 'app.webmanifest', 'link.webmanifest', 'fonts/dela.woff2', 'fonts/familjen.woff2',
+const FILES = ['./', 'css/style.css', 'levels.json', 'rooms.json', 'words.json', 'nines.json', 'app.webmanifest', 'link.webmanifest', 'fonts/dela.woff2', 'fonts/familjen.woff2',
   'icons/icon-180.png', 'icons/icon-192.png',
-  ...['main', 'engine', 'art', 'play', 'builder', 'store', 'sound', 'config', 'ui', 'generate', 'generate-worker', 'eggs', 'room', 'room-engine', 'timed', 'make', 'words', 'word-engine', 'word-themes', 'once', 'once-view', 'once-engine', 'bump', 'bump-view', 'bump-engine', 'bump-words', 'machine', 'machine-view', 'machine-engine'].map((f) => `js/${f}.js`)];
+  ...['main', 'engine', 'art', 'play', 'builder', 'store', 'sound', 'config', 'ui', 'generate', 'generate-worker', 'eggs', 'room', 'room-engine', 'timed', 'make', 'words', 'word-engine', 'word-themes', 'once', 'once-view', 'once-engine', 'bump', 'bump-view', 'bump-engine', 'bump-words', 'machine', 'machine-view', 'machine-engine', 'nine', 'nine-view', 'nine-engine', 'nine-make'].map((f) => `js/${f}.js`)];
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {

@@ -2,4 +2,5 @@
 import { recipeFor } from './generate.js';
 import { roomFor } from './room-engine.js';
 import { wordsFor } from './word-engine.js';
-export const make = (code) => (code.startsWith('ROOM:') ? roomFor(code.slice(5)) : code.startsWith('WORDS:') ? wordsFor(code.slice(6)) : recipeFor(code));
+import { nineFor } from './nine-make.js';
+export const make = (code) => (code.startsWith('ROOM:') ? roomFor(code.slice(5)) : code.startsWith('WORDS:') ? wordsFor(code.slice(6)) : code.startsWith('NINE:') ? nineFor(code.slice(5)) : recipeFor(code));

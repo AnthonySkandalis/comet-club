@@ -52,5 +52,9 @@ export const play = {
   clack: (v) => { tone(900 + 700 * v, 420, 0.07, { type: 'triangle', vol: 0.08 + 0.3 * v }); tone(240, 120, 0.09, { vol: 0.08 + 0.25 * v }); },
   slide: () => tone(130, 90, 0.35, { type: 'triangle', vol: 0.12 }),
   drop: () => tone(620, 90, 0.4, { vol: 0.12 }),
+  /** Every cat has its own voice: the higher the number, the deeper. */
+  meow: (n) => { const f = 1.3 - n * 0.06; tone(430 * f, 860 * f, 0.13, { type: 'sawtooth', vol: 0.07 }); tone(860 * f, 390 * f, 0.34, { type: 'sawtooth', vol: 0.07, at: 0.12 }); tone(860 * f, 390 * f, 0.34, { vol: 0.16, at: 0.12 }); },
+  paw: () => tone(260, 150, 0.08, { vol: 0.22 }),
+  whirr: () => { tone(92, 84, 0.2, { type: 'sawtooth', vol: 0.045, at: 0.04 }); tone(138, 126, 0.2, { type: 'square', vol: 0.02, at: 0.04 }); },
 };
 export const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch { /* unsupported */ } };

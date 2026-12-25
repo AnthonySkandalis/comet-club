@@ -10,15 +10,16 @@ The newest ones were invented for this club, and only work because friends play 
 
 And the ones you can also play on your own:
 
+- **Nine Lives** (a roguelike sudoku): every number is a cat, and robot vacuums take one step for every number you write. Get to an empty square before they do, or the cat that lives there runs away. One grid a day, a new trick for one of your cats after each, and everybody starts over on Monday with nine. In a club, a cat that runs away can turn up at a friend's door.
 - **Comet Golf**: three holes a day. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
 - **Elbow Room**: a logic puzzle a day, against the clock. One comet in every row, column and colour, and no two may touch. Never needs a guess.
 - **Star Words**: a word hunt a day. Trace neighbouring letters to find the words that fit the clue, until every letter is used.
-- **Free play**: endless holes and puzzles in three difficulties. Each has a code such as `HARD-ANTHONY`; the same code gives everyone the same one. In golf, a few words are secrets.
+- **Free play**: endless holes, puzzles and cats in three difficulties. Each has a code such as `HARD-MANGO`; the same code gives everyone the same one. In golf, a few words are secrets.
 - **Leaderboards** for every code and every day, for your club or everyone.
 - **Clubs**: send a link, compare results, and see the weekly table. Results stay hidden until you have played.
 - **The race**: when you finish your golf, watch everyone's run at the same time.
 - **Hole builder**: make a hole, sink it to prove it can be done, then dare the club.
-- **Notifications** for guesses at your drawings, moved stones, beaten scores, stolen records, nudges and streaks about to end.
+- **Notifications** for runaway cats, guesses at your drawings, moved stones, beaten scores, stolen records, nudges and streaks about to end.
 - Works offline, and installs to the Home Screen on iPhone (iOS 16.4 or later for notifications).
 
 ## Going live
@@ -45,13 +46,15 @@ The workflow creates the tables, claims a `workers.dev` address if the account h
 | Bump in the Dark: comets, words and drawings, also shared | `web/js/bump-engine.js`, words in `bump-words.js` |
 | The Sunday Machine's bench, also shared | `web/js/machine-engine.js` |
 | All At Once: tables, stones and points, also shared | `web/js/once-engine.js` |
+| Nine Lives: cats, vacuums, tricks and the week, also shared | `web/js/nine-engine.js`, grids for free play made by `nine-make.js` |
+| A year of grids for Nine Lives | `web/nines.json`, made by `scripts/generate-nines.mjs` |
 | Drawings by Halley, the house comet, for quiet days | `worker/src/doodles.json`, made by `scripts/generate-doodles.mjs` |
 
-The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `room-engine.js`, `word-engine.js` and `word-themes.js`, and the banks `web/rooms.json` and `web/words.json`: only ever append to those. The three engines behind the club games are frozen in the same way, and so are the word list in `bump-words.js` and the list of tables in `once-engine.js`, which can't even grow: every day is dealt from the whole list. To add to them, start a second list that takes over from some day on. The tests hold on to what past days looked like, and fail if any of this changes.
+The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `room-engine.js`, `word-engine.js`, `word-themes.js`, `nine-engine.js` and `nine-make.js`, and the banks `web/rooms.json`, `web/words.json` and `web/nines.json`: only ever append to those. The three engines behind the club games are frozen in the same way, and so are the word list in `bump-words.js` and the list of tables in `once-engine.js`, which can't even grow: every day is dealt from the whole list. To add to them, start a second list that takes over from some day on. The tests hold on to what past days looked like, and fail if any of this changes.
 
 In the timed games the Worker checks the answer, but the time comes from the player's phone, so it is taken on trust.
 
-The free Workers plan allows about 10 ms of computing per request, and a Worker that has just woken up runs slowly. So All At Once keeps everybody's current points in the database, one throw updates them for the whole table, and nothing has to be simulated just to look.
+The free Workers plan allows about 10 ms of computing per request, and a Worker that has just woken up runs slowly. So All At Once keeps everybody's current points in the database, one throw updates them for the whole table, and nothing has to be simulated just to look. Nothing is ever generated there either: the weekly grids of Nine Lives are made ahead of time, and those for free play on the phone, which sends them along with the result.
 
 ## Adding a game
 

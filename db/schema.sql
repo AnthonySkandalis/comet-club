@@ -169,12 +169,75 @@ create table if not exists slides (
   primary key (player_id, day),
   unique (club_id, day, tbl, seat)
 );
+-- Nine Lives. A litter is what somebody has in one week: which cats are home and what they know, in run. turn goes up
+-- with every change, so nothing can happen twice or in the wrong order. first: the day of the week on which they
+-- started, in their very first week. Grids from before that cost nothing.
+create table if not exists litters (
+  player_id int not null references players(id) on delete cascade,
+  week date not null,
+  first smallint not null default 0,
+  turn int not null,
+  done smallint not null,
+  home smallint not null,
+  run jsonb not null,
+  primary key (player_id, week)
+);
+create index if not exists litters_week on litters(week);
+-- Every finished grid: whose it is by the day it belongs to, and the day on which it was really played.
+create table if not exists nines (
+  player_id int not null references players(id) on delete cascade,
+  day date not null,
+  played date not null,
+  lost smallint not null,
+  moves jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (player_id, day)
+);
+create index if not exists nines_day on nines(day);
+-- Runaways. Without a host they wait for the next friend who finishes the same grid. alone: nobody opened the door.
+create table if not exists strays (
+  id int generated always as identity primary key,
+  week date not null,
+  day date not null,
+  owner_id int not null references players(id) on delete cascade,
+  host_id int references players(id) on delete cascade,
+  cat smallint not null,
+  trick text,
+  until timestamptz,
+  fate text check (fate in ('kept', 'home')),
+  alone boolean not null default false,
+  back boolean not null default false,
+  created_at timestamptz not null default now()
+);
+create index if not exists strays_owner on strays(owner_id, week);
+create index if not exists strays_host on strays(host_id, week);
+create index if not exists strays_week on strays(week, day);
+create table if not exists nine_runs (
+  code text not null,
+  player_id int not null references players(id) on delete cascade,
+  home smallint not null,
+  lost smallint not null,
+  log jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (code, player_id)
+);
+-- What a week was worth in the end: cats at home, with everybody who was still sitting at a door, less two for
+-- every grid that wasn't played.
+create or replace function nine_score(l litters) returns int language sql stable
+  return greatest(0, l.home + (select count(*)::int from strays s where s.owner_id = l.player_id and s.week = l.week and s.host_id is not null and s.fate is distinct from 'kept' and not s.back)
+    - 2 * (select count(*)::int from jsonb_array_elements(l.run -> 'lost') with ordinality x(v, i) where x.v = 'null'::jsonb and x.i > l.first));
+-- What a week is won by. Whoever was there from Monday comes before newcomers, then it goes by cats, by grids played,
+-- and by how few cats ran away in the first place.
+create or replace function nine_rank(l litters) returns int[] language sql stable
+  return array[case when l.first = 0 and nine_score(l) > 0 then 1 else 0 end, nine_score(l), l.done::int,
+    -(select coalesce(sum(x.v::int), 0)::int from jsonb_array_elements(l.run -> 'lost') x(v) where x.v <> 'null'::jsonb)];
 -- One row per player per day on which they played anything daily: what streaks and reminders look at.
 -- New games go at the end, so the view keeps its shape.
 create or replace view active_days as
   select player_id, day from rounds union select player_id, day from plays where day is not null
   union select player_id, day from guesses union select player_id, day from drawings
-  union select player_id, day from slides union select player_id, day from machines;
+  union select player_id, day from slides union select player_id, day from machines
+  union select player_id, played from nines;
 -- When a day's table closes in All At Once: once the day is over for everybody in the club who has been around
 -- lately, wherever they live. If nobody has, everybody counts.
 create or replace function closes_at(club int, d date) returns timestamptz language sql stable

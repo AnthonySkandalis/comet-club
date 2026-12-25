@@ -23,7 +23,12 @@ export function toast(text) {
   // A popover sits in the top layer, so messages show above open sheets.
   if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } else t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { if (t.hidePopover) t.hidePopover(); else t.hidden = true; }, 2600);
+  toastTimer = setTimeout(hush, 2600);
+}
+/** Takes the message away, when it would be in the way of a game. */
+export function hush() {
+  const t = document.getElementById('toast');
+  if (!t.hidePopover) t.hidden = true; else if (t.matches(':popover-open')) t.hidePopover();
 }
 
 /** Runs an async action from a button, with the button disabled and errors shown. */

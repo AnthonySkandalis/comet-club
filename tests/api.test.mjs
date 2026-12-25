@@ -13,10 +13,13 @@ import { wordsFor, wordsOfDay } from '../web/js/word-engine.js';
 import { outcome, tableOfDay } from '../web/js/once-engine.js';
 import { dealt, worth } from '../web/js/bump-engine.js';
 import { assemble, benchOfDay, rideOut, solid } from '../web/js/machine-engine.js';
+import * as N from '../web/js/nine-engine.js';
+import { nineFor, pretend } from '../web/js/nine-make.js';
 import { bank, ace, flop, rng } from './helpers.mjs';
 
 const rooms = JSON.parse(readFileSync(new URL('../web/rooms.json', import.meta.url)));
 const words = JSON.parse(readFileSync(new URL('../web/words.json', import.meta.url)));
+const nines = JSON.parse(readFileSync(new URL('../web/nines.json', import.meta.url)));
 const doodles = JSON.parse(readFileSync(new URL('../worker/src/doodles.json', import.meta.url)));
 const url = process.env.TEST_DATABASE_URL;
 const opts = { skip: url ? false : 'TEST_DATABASE_URL is not set' };
@@ -69,7 +72,7 @@ before(async () => {
   const schema = readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8');
   await pool.query(schema);
   await pool.query(schema); // must be safe to run on every deploy
-  app = createApp({ sql, bank, rooms, words, siteUrl: 'https://game.test/', now: () => clock,
+  app = createApp({ sql, bank, rooms, words, nines, siteUrl: 'https://game.test/', now: () => clock,
     fetcher: async (u, init) => { sent.push({ url: u, headers: init.headers, body: new Uint8Array(init.body) }); return new Response(null, { status: pushStatus(u) }); } });
 });
 after(() => pool?.end());
@@ -597,4 +600,244 @@ test('bad requests get tidy answers', opts, async () => {
   const res = await app.handle(new Request('https://api.test/api/join', { method: 'POST', body: '{nope' }));
   assert.equal(res.status, 400);
   assert.equal((await app.handle(new Request('https://api.test/api/me', { method: 'OPTIONS' }))).status, 204);
+});
+
+// ---- Nine Lives
+
+/** A phone with a week of Nine Lives on it. play() finishes a grid in a way that `want` agrees with, and sends it. */
+const cats = (who, monday) => {
+  const x = { run: N.newRun() };
+  const seed = N.seedOf(monday);
+  x.solve = (i, want = () => true, run = x.run) => {
+    const puzzle = N.unpack(N.gridOf(nines, monday, i));
+    for (let k = 1; k < 6000; k++) {
+      const g = pretend(puzzle, run, k % 2 ? { eye: 0.95, plan: 0.9 } : { eye: 0.2, plan: 0, slip: 0.12 }, rng(k * 31 + i));
+      if (want(g)) return g;
+    }
+    throw new Error(`No way to play grid ${i} like that`);
+  };
+  x.send = (i, moves, played = addDays(monday, i)) => call('POST', `nine/${addDays(monday, i)}`, { moves, played }, who.token);
+  x.play = async (i, want, played) => {
+    const g = x.solve(i, want);
+    const r = await x.send(i, g.moves, played);
+    assert.equal(r.status, 200, r.error);
+    assert.equal(r.saved, true);
+    x.run = N.afterGrid(x.run, i, g, seed);
+    assert.deepEqual(r.run, x.run, 'phone and clubhouse agree');
+    return { ...r, g };
+  };
+  x.pick = async (k = 0) => {
+    x.run = N.afterPick(x.run, seed, k);
+    const r = await call('POST', `trick/${monday}`, { pick: k }, who.token);
+    assert.equal(r.status, 200, r.error);
+    assert.deepEqual(r.run, x.run);
+    return r;
+  };
+  x.state = () => call('GET', `nine/${monday}`, null, who.token);
+  return x;
+};
+const clean = (g) => g.lost === 0;
+const two = (g) => g.gone.length === 2;
+
+test('Nine Lives: grids are played back, in any order, and nothing counts twice', opts, async () => {
+  const was = clock;
+  clock = new Date('2027-03-03T12:00:00Z'); // a Wednesday
+  const W = '2027-03-01';
+  const a = await join('Ann');
+  const phoneA = cats(a, W);
+  let s = await phoneA.state();
+  assert.deepEqual([s.week, s.first, s.players, s.before, s.door, s.mine], [W, null, [], [], [], []]);
+  assert.deepEqual(s.run, N.newRun());
+  assert.equal((await call('GET', 'nine/2026-12-14', null, a.token)).status, 404, 'before the game was there');
+  assert.equal((await call('GET', 'nine/nonsense', null, a.token)).status, 404);
+
+  const g = phoneA.solve(2, clean);
+  assert.equal((await phoneA.send(2, g.moves, '2027-03-02')).status, 400, 'played before it opened');
+  assert.equal((await phoneA.send(4, phoneA.solve(4).moves)).status, 400, 'Friday is not here yet');
+  assert.equal((await phoneA.send(2, g.moves.slice(0, -1), '2027-03-03')).status, 409);
+  assert.equal((await phoneA.send(2, [1, 2, 3], '2027-03-03')).status, 409);
+  assert.equal((await phoneA.send(2, null, '2027-03-03')).status, 409);
+  await phoneA.play(2, clean);
+  const again = await phoneA.send(2, g.moves, '2027-03-03');
+  assert.deepEqual([again.status, again.saved, again.run], [200, false, phoneA.run]);
+  assert.equal((await phoneA.send(0, phoneA.solve(0).moves, '2027-03-03')).status, 409, 'a trick first');
+  assert.equal((await call('POST', `trick/${W}`, { pick: 3 }, a.token)).status, 409);
+  await phoneA.pick(2);
+  assert.equal((await call('POST', `trick/${W}`, { pick: 1 }, a.token)).status, 409);
+  await phoneA.play(0, () => true, '2027-03-03'); // Monday's, two days late
+  s = await phoneA.state();
+  assert.equal(s.first, 2, 'she started on Wednesday, in her very first week');
+  assert.deepEqual(s.players.map((p) => [p.name, p.home, p.first, p.lost]), [['Ann', N.home(phoneA.run), 2, phoneA.run.lost]]);
+
+  // Points: only for the grid of the day, on the day.
+  const { players } = await call('GET', 'table?today=2027-03-03', null, a.token);
+  assert.deepEqual([players[0].points, players[0].played, players[0].streak], [5, 1, 1]);
+
+  clock = new Date('2027-03-12T12:00:00Z');
+  assert.equal((await phoneA.send(4, [1], '2027-03-05')).status, 409, 'that week is over');
+  clock = was;
+});
+
+test('Nine Lives: the second cat you lose turns up at the door of a friend who finished the same grid', opts, async () => {
+  const was = clock;
+  clock = new Date('2027-03-08T18:00:00Z');
+  const W = '2027-03-08';
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const c = await join('Cy', a.me.club.code); const z = await join('Zed');
+  const [pa, pb] = [await phone(), await phone()];
+  await call('POST', 'push', { subscription: pa.subscription }, a.token);
+  await call('POST', 'push', { subscription: pb.subscription }, b.token);
+  const [ann, bo, cy, zed] = [a, b, c, z].map((x) => cats(x, W));
+  await zed.play(0, clean); // another club: nobody's business
+  await ann.play(0, clean); await ann.pick();
+  const lost = await bo.play(0, two);
+  assert.equal(lost.first, 0);
+  const cat = lost.g.gone[1];
+  assert.deepEqual(lost.mine.map((x) => [x.cat, x.name, x.fate]), [[cat, 'Ann', null]]);
+  assert.deepEqual((await pa.inbox()).map((m) => [m.title, m.url]), [["Bo's cat is at your door", 'https://game.test/#nine']]);
+
+  // The front page knows, and keeps results to itself until you have played.
+  const day = await call('GET', `suite/${W}`, null, a.token);
+  assert.equal(day.door, 1);
+  assert.deepEqual(day.players.map((p) => p.nine), [{ done: true, result: 0 }, { done: true, result: 2 }, { done: false }]);
+  assert.deepEqual((await call('GET', `suite/${W}`, null, c.token)).players.map((p) => p.nine), [{ done: true }, { done: true }, { done: false }]);
+
+  // Ann has all nine, so she can only send it home. One of hers learns something first.
+  let s = await ann.state();
+  const [stray] = s.door;
+  assert.deepEqual([stray.cat, stray.name, stray.day], [cat, 'Bo', W]);
+  assert.equal((await call('POST', `door/${stray.id}`, { keep: true }, a.token)).status, 409, 'her house is full');
+  assert.equal((await call('POST', `door/${stray.id}`, { keep: false }, c.token)).status, 404, 'not his door');
+  assert.equal((await call('POST', 'door/x', { keep: false }, a.token)).status, 404);
+  // Six answers at the same moment (two phones, or an impatient thumb) still count once.
+  const burst = (path, body, who) => Promise.all(Array.from({ length: 6 }, () => call('POST', path, body, who.token)));
+  assert.deepEqual((await burst(`door/${stray.id}`, { keep: false }, a)).filter((x) => x.status === 200).length, 1);
+  s = await ann.state();
+  ann.run = N.thanked(ann.run, stray, N.seedOf(W)).run;
+  assert.deepEqual([s.run, s.door], [ann.run, []]);
+  assert.equal((await call('POST', `door/${stray.id}`, { keep: false }, a.token)).status, 404, 'once');
+  assert.deepEqual((await pb.inbox()).map((m) => m.title), [`Ann sent your ${cat} home`]);
+  s = await bo.state();
+  assert.deepEqual([s.mine[0].fate, s.mine[0].back, s.players.find((p) => p.name === 'Bo').home], ['home', false, 8], 'on its way counts');
+  await bo.pick();
+  assert.ok((await burst(`cats/${W}`, {}, b)).every((x) => x.status === 200));
+  s = await bo.state();
+  bo.run = N.letIn(bo.run, stray, N.seedOf(W));
+  assert.deepEqual([s.run, s.mine[0].back, N.home(s.run)], [bo.run, true, 8]);
+  assert.deepEqual((await call('POST', `cats/${W}`, {}, b.token)).run, bo.run, 'it only comes in once');
+
+  // Tuesday: Bo is the first to finish, so his cat waits for whoever comes next.
+  clock = new Date('2027-03-09T18:00:00Z');
+  const out = await bo.play(1, two);
+  assert.deepEqual(out.mine.map((x) => [x.name, x.fate]), [['Ann', 'home'], [null, null]]);
+  await bo.pick();
+  await cy.play(0, two, '2027-03-09'); // a different grid: Bo's cat is not there. Cy's own goes to whoever has the fewest cats.
+  assert.deepEqual((await cy.state()).mine.map((x) => x.name), ['Bo']);
+  assert.equal((await cy.state()).door.length, 0);
+  await cy.pick();
+  const found = await cy.play(1, () => true, '2027-03-09');
+  assert.deepEqual(found.door.map((x) => [x.cat, x.name]), [[out.g.gone[1], 'Bo']]);
+  await cy.pick();
+  // Cy has room, and keeps it.
+  s = await call('POST', `door/${found.door[0].id}`, { keep: true }, c.token);
+  cy.run = N.keepStray(cy.run, found.door[0]);
+  assert.deepEqual(s.run, cy.run);
+  assert.equal((await pb.inbox()).at(-1).title, `Cy kept your ${out.g.gone[1]}`);
+  assert.deepEqual((await bo.state()).mine.map((x) => x.fate), ['home', 'kept']);
+
+  // Nobody opens Bo's door for a day and a half: that one walks home by itself.
+  assert.equal((await bo.state()).door.length, 1);
+  clock = new Date('2027-03-11T07:00:00Z');
+  assert.deepEqual([(await bo.state()).door.length, (await call('GET', 'suite/2027-03-11', null, b.token)).door], [0, 0]);
+  const [home] = (await cy.state()).mine;
+  assert.deepEqual([home.fate, home.alone], ['home', true]);
+
+  // Points: fewest lost on the day itself. Cy played Monday's grid late.
+  const table = await call('GET', 'table?today=2027-03-11', null, a.token);
+  assert.deepEqual(table.players.map((p) => [p.name, p.points]).sort(), [['Ann', 5], ['Bo', 3 + (found.g.lost < 2 ? 3 : 5)], ['Cy', 5]]);
+  assert.deepEqual((await zed.state()).players.length, 1);
+  clock = was;
+});
+
+test('Nine Lives: how a week ends, and what people hear about it', opts, async () => {
+  const was = clock;
+  const W = '2027-04-05';
+  clock = new Date('2027-04-09T12:00:00Z'); // Friday
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const c = await join('Cy', a.me.club.code);
+  const [pa, pc] = [await phone(), await phone()];
+  await call('POST', 'push', { subscription: pa.subscription, notifyDaily: true }, a.token);
+  await call('POST', 'push', { subscription: pc.subscription, notifyDaily: true }, c.token);
+  const [ann, bo] = [cats(a, W), cats(b, W)];
+  await ann.play(4, clean);
+  await ann.pick();
+  await bo.play(4, (g) => g.lost === 1);
+  // On Sunday it's too late for runaways to find a door.
+  clock = new Date('2027-04-11T09:30:00Z');
+  await app.cron();
+  const sunday = (await pa.inbox()).at(-1);
+  assert.match(sunday.body, /^Nine Lives: 2 grids left until midnight\./);
+  assert.doesNotMatch((await pc.inbox()).at(-1).body, /Nine Lives/, 'Cy never started');
+  await bo.pick();
+  const last = await bo.play(6, two);
+  assert.deepEqual(last.mine, []);
+
+  // Ann: nine cats, two grids missed. Bo: six cats, one missed. Nothing from before they started counts.
+  clock = new Date('2027-04-12T09:30:00Z');
+  await app.cron();
+  assert.match((await pc.inbox()).at(-1).body, /^Ann won Nine Lives with 5 cats\. Today everybody has nine again\./);
+  const next = await cats(a, '2027-04-12').state();
+  assert.deepEqual(next.before.map((p) => [p.name, p.home, p.place]), [['Ann', 5, 1], ['Bo', 4, 2]]);
+  assert.deepEqual([next.run, next.first], [N.newRun(), 0], 'everybody starts over');
+
+  // A cat that was still sitting at somebody's door when the week ended counts as home.
+  const X = '2027-04-12';
+  const [ann2, bo2] = [cats(a, X), cats(b, X)];
+  clock = new Date('2027-04-17T20:00:00Z');
+  await ann2.play(5, clean);
+  await bo2.play(5, two);
+  const eve = await ann2.state();
+  assert.equal(eve.door.length, 1);
+  assert.deepEqual(eve.players.filter((p) => p.name === 'Bo').map((p) => [p.home, p.away]), [[7, 1]], 'so that Sunday night shows what Monday will say');
+  clock = new Date('2027-04-19T06:00:00Z');
+  const after = await cats(a, '2027-04-19').state();
+  assert.deepEqual(after.before.map((p) => [p.name, p.home]), [['Ann', 0], ['Bo', 0]], 'six missed grids are twelve cats');
+  await sql`update litters set first = 5 where week = ${X}::date`;
+  assert.deepEqual((await cats(a, '2027-04-19').state()).before.map((p) => [p.name, p.home]), [['Ann', 7], ['Bo', 6]]);
+
+  // Who wins: somebody who was there from Monday before any newcomer, then cats, grids played, and fewest lost on the way.
+  const run = (lost, home) => JSON.stringify({ ...N.newRun(), lost, home });
+  const rank = async (rows) => {
+    await sql`delete from litters where week = ${X}::date`;
+    for (const [who, first, lost, home] of rows) await sql`insert into litters (player_id, week, first, turn, done, home, run) values (${who.me.id}, ${X}::date, ${first}, 9, ${lost.filter((x) => x !== null).length}, ${home}, ${run(lost, home)}::jsonb)`;
+    return (await cats(a, '2027-04-19').state()).before.map((p) => `${p.place} ${p.name} ${p.home}`);
+  };
+  await sql`delete from strays where week = ${X}::date`;
+  assert.deepEqual(await rank([[a, 0, [0, 0, 1, 0, 0, 1, 2], 5], [b, 6, [null, null, null, null, null, null, 0], 9], [c, 0, [0, 0, 1, 0, 0, 1, 1], 5]]), ['1 Cy 5', '2 Ann 5', '3 Bo 9']);
+  assert.deepEqual(await rank([[a, 0, [0, 0, 1, 0, 0, 1, null], 9], [b, 0, [0, 0, 1, 0, 0, 1, 0], 7], [c, 0, [0, 0, 1, 0, 0, 1, 0], 7]]), ['1 Bo 7', '1 Cy 7', '3 Ann 7']);
+  assert.deepEqual(await rank([[a, 0, [2, null, null, null, null, null, null], 7], [b, 6, [null, null, null, null, null, null, 1], 8]]), ['1 Bo 8', '2 Ann 0'], 'unless nobody from Monday is left in it');
+  clock = was;
+});
+
+test('Nine Lives: free play', opts, async () => {
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code);
+  const code = 'EASY-PEBBLE';
+  const { days, cats: many } = N.RUNS[0];
+  const grids = days.map((_, i) => nineFor(`${code}/${i}`));
+  const whole = (seed, who) => {
+    let run = N.newRun(many, days.length);
+    const log = grids.map((grid, i) => {
+      const g = pretend(N.unpack(grid), run, who, rng(seed + i));
+      run = N.afterGrid(run, i, g, N.runSeed(code), days);
+      if (run.pick) run = N.afterPick(run, N.runSeed(code), 0, days);
+      return { moves: g.moves, pick: 0 };
+    });
+    return { log, home: N.home(run), lost: run.lost.reduce((x, y) => x + y, 0) };
+  };
+  const good = whole(5, { eye: 0.95, plan: 0.9 }); const bad = whole(6, { eye: 0.2, plan: 0, slip: 0.1 });
+  assert.equal((await call('POST', `nines/${code}`, { grids, log: bad.log.slice(1) }, a.token)).status, 400);
+  assert.equal((await call('POST', 'nines/easy-pebble', { grids, log: bad.log }, a.token)).status, 404);
+  assert.deepEqual(await call('POST', `nines/${code}`, { grids, log: bad.log }, a.token), { status: 200, saved: true, home: bad.home });
+  assert.equal((await call('POST', `nines/${code}`, { grids, log: good.log }, a.token)).saved, false, 'the first one counts');
+  await call('POST', `nines/${code}`, { grids, log: good.log }, b.token);
+  const { runs } = await call('GET', `nines/${code}?scope=club`, null, a.token);
+  assert.deepEqual(runs.map((r) => [r.name, r.home, r.lost, r.place]), [['Bo', good.home, good.lost, 1], ['Ann', bad.home, bad.lost, 2]]);
 });
