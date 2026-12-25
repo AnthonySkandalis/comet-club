@@ -24,8 +24,8 @@ const TRICK = {
   nosy: ['Nosy', (d) => `Write ${a(d)} to see who lives in the most urgent square.`, '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.6"/>'],
   copycat: ['Copycat', (d) => `Write ${a(d)} and another ${d} fills itself in.`, '<rect x="4" y="4" width="11" height="11" rx="3"/><path d="M19 9v8a3 3 0 0 1-3 3H8"/>'],
   fearless: ['Fearless', (d) => `Nothing scares your ${d}, and a vacuum that reaches its empty square breaks down.`, '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>'],
-  mum: ['Mum', (d) => `Your ${d} brings back the next cat that runs away. Only once.`, '<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-3 4.500 4.500 0 0 1 8 3c0 6-8 11-8 11z"/>'],
-  early: ['Early bird', (d) => `One ${d} is already there when a grid starts.`, '<path d="M3 18h18M6 18a6 6 0 0 1 12 0M12 4v4M4.500 9.500l2.500 2M19.500 9.500l-2.500 2"/>'],
+  mum: ['Mum', (d) => `Your ${d} brings back the next cat that runs away${d > 6 ? ' in a big grid' : ''}. Only once.`, '<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-3 4.500 4.500 0 0 1 8 3c0 6-8 11-8 11z"/>'],
+  early: ['Early bird', (d) => `One ${d} is already there when a ${d > 6 ? 'big ' : ''}grid starts.`, '<path d="M3 18h18M6 18a6 6 0 0 1 12 0M12 4v4M4.500 9.500l2.500 2M19.500 9.500l-2.500 2"/>'],
   box: ['Box cat', (d) => `Fill a whole box${d > 6 ? ' in a big grid' : ''}, and a cat that ran away in that grid comes back.`, '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>'],
   purr: ['Purr', (d) => `Write ${a(d)}, and vacuums don't scare the other cats in that box.`, '<path d="M5 9c1.500-2 3-2 4.500 0s3 2 4.500 0 3-2 5 0M5 15c1.500-2 3-2 4.500 0s3 2 4.500 0 3-2 5 0"/>'],
   pounce: ['Pounce', (d) => `Write ${a(d)} on a vacuum's line, ahead of it, to switch it off.`, '<path d="M12 3v9M7 6.500a8 8 0 1 0 10 0"/>'],
@@ -98,12 +98,9 @@ export function createNine(kit) {
   const waiting = () => store.get('outbox', []).some((x) => mail.test(x.path));
   const flat = (run) => JSON.stringify([run.turn, run.cats, run.lost, run.pick, Object.entries(run.tricks).sort()]);
   let asked = 0;
-  let heard = 0;
   /** The clubhouse is right, as long as it has heard everything this phone has to say. n: the so-manieth question this answers. */
   function adopt(c, d, n) {
-    if (n < heard) return; // a slow answer, from before the last one
-    heard = n;
-    if (waiting() || d.week !== c.id) return;
+    if (n < asked || waiting() || d.week !== c.id) return; // only the answer to the latest question still holds
     let news = false;
     keep(c, (s) => {
       if (flat(s.run) !== flat(d.run)) {
@@ -123,13 +120,15 @@ export function createNine(kit) {
     try { d = await api(...question); cut = false; } catch (e) { cut = Boolean(e.offline || e.status >= 500); throw e; }
     adopt(c, d, n);
   };
-  /** Catches up with the clubhouse, and lets in whoever was sent home. That only happens between two grids. */
+  /** Your own cats that were sent home and still wait outside. */
+  const outside = (s) => s.view?.mine.filter((x) => x.fate === 'home' && !x.back) || [];
+  /** Catches up with the clubhouse, and lets in whoever was sent home. That only happens between two grids, and not while there are cards on the table: they depend on who is home. */
   async function catchUp(c) {
     await flushOutbox();
     await ask(c, 'GET', `nine/${c.id}`);
     const s = saved(c);
-    const there = s.view?.mine.filter((x) => x.fate === 'home' && !x.back) || [];
-    if (!there.length || busy(s) || waiting()) return;
+    const there = outside(s);
+    if (!there.length || busy(s) || s.run.pick || waiting()) return;
     await ask(c, 'POST', `cats/${c.id}`, {});
     sfx.meow(there[0].cat);
     toast(`Your ${list(there.map((x) => x.cat))} ${there.length > 1 ? 'are' : 'is'} home again`);
@@ -142,7 +141,11 @@ export function createNine(kit) {
     // Without a club only this week is worth keeping.
     if (!signedIn()) store.set('outbox', store.get('outbox', []).filter((x) => !mail.test(x.path) || x.body.week === c.id));
     const n = ++asked;
-    send(path, { ...body, week: c.id, played: today() }).then((d) => { adopt(c, d, n); redraw?.(); }, (e) => { if (e.offline) return; toast(e.message); sync(c).then(() => redraw?.(), () => {}); });
+    send(path, { ...body, week: c.id, played: today() }).then((d) => {
+      adopt(c, d, n);
+      redraw?.();
+      if (!saved(c).run.pick && outside(saved(c)).length) sync(c).then(() => redraw?.(), () => {});
+    }, (e) => { if (e.offline) return; toast(e.message); sync(c).then(() => redraw?.(), () => {}); });
   };
   let redraw = null; // the page that is open, for when the clubhouse has something to say
 
@@ -247,16 +250,20 @@ export function createNine(kit) {
     const stage = h('div.stage.den-room', {}, h('div.hud', {}, back(c.page), h('div.title', {}, h('b', {}, c.code ?? 'Nine Lives'), h('span', {}, c.name(i))), h('div.count', {}, count, h('span', {}, 'at home'))),
       h('div.floor', {}, den.node), aloud, h('div.say', {}, who, say, help), tray);
 
+    /** What a cat can still do in this grid. */
+    const able = (d) => (run.tricks[d] || []).filter((t) => !g.used[t]?.includes(d));
     function paint(hold = []) {
       den.paint(g, { sel, same, who: store.get('nineWho', false), keep: hold });
       const fits = sel >= 0 ? (g.seen[sel] ? 1 << (g.sol[sel] - 1) : g.fits()[sel]) : 0;
       pusses.forEach((b, k) => {
         const d = k + 1;
         const here = g.cats[d] > 0;
+        const knows = able(d);
+        const key = `${here}/${knows}`;
         const left = g.at.filter((x) => x === d).length < puzzle.n;
-        if (b.dataset.here !== String(here)) {
-          b.dataset.here = String(here);
-          b.replaceChildren(h('span.up', {}, cat(d, 54, here ? 'big' : 'gone')), ...(here ? (run.tricks[d] || []).slice(0, 2).map((t) => badge(t, 18)) : []));
+        if (b.dataset.key !== key) {
+          b.dataset.key = key;
+          b.replaceChildren(h('span.up', {}, cat(d, 54, here ? 'big' : 'gone')), ...(here ? knows.slice(0, 2).map((t) => badge(t, 18)) : []));
         }
         b.classList.toggle('down', !left || (sel >= 0 && !(fits & (1 << k))));
         b.classList.toggle('full', !left);
@@ -285,7 +292,7 @@ export function createNine(kit) {
       sfx.tick();
       paint();
     }
-    const look = (d) => (g.cats[d] && run.tricks[d]?.length ? about(run, d) : `Every ${d}, and where the next one could live.`);
+    const look = (d) => (g.cats[d] && able(d).length ? about({ cats: g.cats, tricks: { [d]: able(d) } }, d) : `Every ${d}, and where the next one could live.`);
     const where = (a, b) => (g.s.row[a] === g.s.row[b] ? 'row' : g.s.col[a] === g.s.col[b] ? 'column' : 'box');
     function pick(d) {
       sound.unlock();
@@ -325,7 +332,7 @@ export function createNine(kit) {
         if (e.t === 'copy') { den.pop(e.c, 140); lines.push(`Copycat: another ${g.at[e.c]}.`); }
         if (e.t === 'peek') lines.push(`Nosy: that's where ${a(g.sol[e.c])} lives.`);
         if (e.t === 'pounce') lines.push('Pounce! That vacuum is off.');
-        if (e.t === 'zoom') lines.push('Zoomies! The vacuums stay put.');
+        if (e.t === 'zoom') lines.push(events.some((x) => x.t === 'drive') ? 'Zoomies! The vacuums only got the extra step from the hint.' : 'Zoomies! The vacuums stay put.');
         if (e.t === 'back') lines.push(`The box is full, and the ${e.d} came back.`);
         if (e.t === 'loaf') lines.push('There is a loaf in the way. That vacuum has to wait.');
         if (e.t === 'hint') lines.push(`${why(e.c)} The vacuums get one extra step.`);
@@ -465,7 +472,11 @@ export function createNine(kit) {
 
   const decide = (c, stray, keeping) => act(async () => {
     await flushOutbox();
-    try { await ask(c, 'POST', `door/${stray.id}`, { keep: keeping }); } catch (e) { if (!e.offline) await sync(c).catch(() => {}); redraw?.(); throw e; }
+    try {
+      if (waiting()) { cut = true; throw Object.assign(new Error("Can't reach the clubhouse. Check your connection."), { offline: true }); }
+      await ask(c, 'POST', `door/${stray.id}`, { keep: keeping });
+      if (saved(c).view.door.some((x) => x.id === stray.id)) await sync(c).catch(() => {}); // another answer came in between
+    } catch (e) { if (!e.offline) await sync(c).catch(() => {}); redraw?.(); throw e; }
     sfx.meow(stray.cat);
     toast(keeping ? `The ${stray.cat} lives with you now` : `The ${stray.cat} is on its way to ${stray.name}`);
     redraw?.();
@@ -488,7 +499,7 @@ export function createNine(kit) {
       if (!x.name) return `Your ${x.cat} is still out there. The next friend to finish ${DAY[dayOfWeek(x.day)]}'s grid will find it.`;
       if (x.fate === 'kept') return `${x.name} kept ${its}.`;
       if (!x.fate) return `Your ${x.cat} is at ${x.name}'s door.`;
-      return `${x.alone ? `Nobody opened the door, so ${its} walked home.` : `${x.name} sent ${its} home.`} ${x.back ? `It knows ${TRICK[strayTrick(x, c.seed)][0]}.` : 'It comes in after this grid.'}`;
+      return `${x.alone ? `Nobody opened the door, so ${its} walked home.` : `${x.name} sent ${its} home.`} ${x.back ? `It knows ${TRICK[strayTrick(x, c.seed)][0]}.` : s.run.pick ? 'It comes in once you have picked a trick.' : busy(s) ? 'It comes in after this grid.' : 'It comes in before your next grid.'}`;
     };
     return h('section.stack', {}, h('h2', {}, cards.length ? 'At your door' : 'Your runaways'), cards, mine.length > 0 && h('ul.list', {}, mine.map((x) => h('li', {}, cat(x.cat, 34, x.fate === 'home' ? 'big' : 'gone'), h('div.who', {}, word(x))))));
   }
