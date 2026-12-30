@@ -208,7 +208,7 @@ export const LEADERS = {
     ult: { name: 'Eviction', says: 'Hits everything on the road, and whoever it kills pays.', more: 'Hits twice as hard.' },
   },
   crook: {
-    name: 'Level 1 Crook', line: 'You have seen him in the ad.', start: null, s: { dmg: -0.25, grow: 0.12 }, says: 'Starts out 25% weaker. Every elite and boss makes him 12% better, for good.', plus: { s: { dmg: -0.15, grow: 0.16 }, says: 'Starts out 15% weaker. Every elite and boss makes him 16% better, for good.' },
+    name: 'Level 1 Crook', line: 'You have seen him in the ad.', start: null, s: { dmg: -0.15, grow: 0.12 }, says: 'You choose who starts with him. 15% weaker at first, but every elite and boss makes him 12% better.', plus: { s: { dmg: -0.05, grow: 0.16 }, says: 'You choose who starts with him. 5% weaker at first, but every elite and boss makes him 16% better.' },
     ult: { name: 'Do You Know Who I Am?', says: 'Ten zombies change sides.', more: 'Twenty zombies change sides.' },
   },
   oops: {
@@ -338,7 +338,7 @@ export const SCENES = {
   toll: { name: 'Toll road', says: 'Twice as many gates.', from: 0, odds: 2, gates: 1.9, foes: 1.05 },
   delivery: { name: 'Delivery day', says: 'Crates all over the road.', from: 0, odds: 2, crates: 2.2 },
   petrol: { name: 'Petrol spill', says: 'Red barrels everywhere. They go off.', from: 0, odds: 2, barrels: 7, foes: 1.15 },
-  jam: { name: 'Traffic jam', says: 'Wrecks in the way. Bullets don\u2019t go through cars.', from: 0, odds: 2, wrecks: 7 },
+  jam: { name: 'Traffic jam', says: 'Wrecks in the way. Go round, or shoot until they blow up.', from: 0, odds: 2, wrecks: 7 },
   mines: { name: 'Minefield', says: 'Watch where you walk.', from: 1, odds: 1.6, mines: 16 },
   gym: { name: 'Gym night', says: 'Fewer of them, but all of them big.', from: 1, odds: 1.6, only: { big: 5, shambler: 4, bloater: 2, charger: 2, bucket: 3 }, foes: 1.1 },
   fog: { name: 'Fog', says: 'You see them late.', from: 1, odds: 1.4, fog: 1, foes: 0.95 },
@@ -370,20 +370,20 @@ export const HIDEOUT = {
   flares: { name: 'Flare Gun', says: 'Once per run, your leader gets up again.', top: 2, cost: 800, more: 3.2, s: { lives: 1 } },
 };
 
-/** Harder and harder, one rule at a time. All the rules up to the level you play at count together. */
+/** Harder and harder, one rule at a time. All the rules up to the level you play at count together, and every level makes zombies tougher too: see statsOf. */
 export const THREATS = [
-  { says: 'Zombies have 10% more health.', s: { foe: 0.1 } },
+  { says: 'There are 8% more zombies.', s: { more: 0.08 } },
   { says: 'You start with four people fewer.', s: { start: -4 } },
   { says: 'Zombies are 6% faster.', s: { slow: -0.06 } },
   { says: 'Elites have two traits.', s: { traits: 1 } },
   { says: 'Something else is waiting at the end of the road.', s: { hand: 1 } },
   { says: 'Shops charge 25% more.', s: { shop: 0.25 } },
-  { says: 'There are 10% more zombies.', s: { more: 0.1 } },
+  { says: 'There are another 10% more zombies.', s: { more: 0.1 } },
   { says: 'Camps bring in a third fewer people.', s: { campX: -0.34 } },
   { says: 'Red gates start lower, and are harder to talk round.', s: { red: 0.5 } },
   { says: 'Bosses have 20% more health.', s: { bossX: 0.2 } },
   { says: 'Attacks give 15% less warning.', s: { warn: -0.15 } },
-  { says: 'Zombies have another 12% more health.', s: { foe: 0.12 } },
+  { says: 'Attacks take 20% more people.', s: { hazard: 0.2 } },
   { says: 'Big zombies take one more person with every bite.', s: { bite: 1 } },
   { says: 'You need 12% more experience for every level.', s: { xp: -0.12 } },
   { says: 'The last boss doesn\u2019t come alone.', s: { duel: 1 } },

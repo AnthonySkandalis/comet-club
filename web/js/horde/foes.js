@@ -10,7 +10,7 @@ const ELITE = { hp: 0, v: 3.4, r: 1.05, cost: 14, heavy: 1, bite: 4 };
 
 export function spawn(f, k, x, y, o = {}) {
   const def = ZOMBIES[k] || ELITE;
-  const hp = (def.hp ? def.hp * f.tough : f.might * 11) * (o.hp || 1) * (1 + f.s.foe);
+  const hp = (def.hp ? def.hp * f.tough : f.might * 11) * (o.hp || 1) * f.foe;
   const q = {
     i: ++f.id, k, x: clamp(x, -4.6, 4.6), y, r: def.r * (o.size || 1), hp, max: hp, c: o.c ?? def.cost, ph: f.dice.next() * 6.28, t: 0,
     v: def.v * (o.v || 1) * f.dice.range(0.88, 1.12) * (1 + 0.05 * Math.min(4, f.world)), b: (def.bite || 1) + (def.heavy ? f.s.bite : 0),

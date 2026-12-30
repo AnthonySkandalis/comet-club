@@ -6,7 +6,7 @@ import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, 
 import { DEEDS, keyTo } from './save.js';
 import { costOf, HORDE_EPOCH } from './rules.js';
 import { advert } from './play.js';
-import { prize } from './trip.js';
+import { goal, nearest } from './trip.js';
 
 const sheetButton = (label, fn, cls = '.btn.line') => h(`button${cls}`, { type: 'button', onclick: fn }, label);
 const page = (app, name, title, text, to, ...nodes) => app.kit.show(h(`div.page.horde.${name}`, {}, h('header.top', {}, h('div', {}, h('h1', {}, title), text && h('p', {}, text)), app.kit.back(to)), ...nodes), app.kit.tabs('today'));
@@ -212,11 +212,8 @@ export function book(app, which = 'people') {
       }))),
       h('section', {}, h('h2', {}, 'Traits'), h('p', {}, 'What an elite can have. Usually one, sometimes two.'), h('dl.traits', {}, Object.values(TRAITS).map((t) => [h('dt', {}, t.name), h('dd', {}, t.says)])))],
     deeds: () => {
-      const far = (id) => (meta.deeds[id] ? -1 : Math.min(1, DEEDS[id].get(T) / DEEDS[id].of)), ids = Object.keys(DEEDS).sort((a, b) => far(b) - far(a));
-      return [h('p', {}, `${Object.keys(meta.deeds).length} of ${ids.length} done. Each one brings somebody in, or tins.`), h('ul.deeds', {}, ids.map((id) => {
-        const d = DEEDS[id], done = meta.deeds[id], [art, text] = prize(id), hidden = !done && !d.gives.tins;
-        return h(done ? 'li.done' : 'li', {}, hidden ? face(d.gives.sp ? 'sp' : d.gives.leader ? 'leader' : 'relic', d.gives.sp || d.gives.leader || d.gives.relic, 56, SHADE) : art, h('div', {}, h('b', {}, d.name), h('span', {}, d.says), done ? h('small', {}, text) : [bar(d.get(T) / d.of), h('small', {}, `${id.startsWith('threat') ? (d.get(T) ? `Threat ${d.get(T) - 1} so far` : 'No win yet') : `${num(Math.min(d.of, d.get(T)))} of ${num(d.of)}`}. ${hidden ? (d.gives.sp ? 'Somebody new' : d.gives.leader ? 'A new leader' : 'A new souvenir') : text}`)]), done && icon('tick'));
-      }))];
+      const ids = nearest(app);
+      return [h('p', {}, `${Object.keys(meta.deeds).length} of ${ids.length} done. Each one brings somebody in, or tins.`), h('ul.deeds', {}, ids.map((id) => goal(app, id)))];
     },
     numbers: () => {
       const { n, best } = T, time = (s) => (s < 3600 ? `${Math.round(s / 60)} minutes` : `${(s / 3600).toFixed(1)} hours`);

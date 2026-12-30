@@ -319,8 +319,11 @@ export class View {
       if (o.k === 'wreck') {
         const drop = o.look === 4 ? Math.max(0, 1 - (f.t - o.t) / 26) : 0;
         if (o.look === 4 && !drop && !this.notes.has(o)) { this.notes.set(o, 1); this.smoke(8, o.x, y, 0.3, SMOKE, 3, 0.7); this.shake(0.35); }
-        this.put('wreck' + o.look, o.x, y, drop * drop * 16, o.look === 4 ? 0 : 0.5 - roll(o.x * 9) * 1.1);
-        if (o.look !== 4 && rnd() < 0.05) this.puff(4, o.x, y + 1.2, 1.2, rnd(-0.2, 0.2), 0, 1.5, 0.3, 1.1, [0.45, 0.42, 0.52], { grow: 1, e: rnd(9) });
+        this.put('wreck' + o.look, o.x, y, drop * drop * 16, o.look === 4 ? 0 : 0.5 - roll(o.x * 9) * 1.1, 1, WHITE, 0, 0, 0, hit * 0.5, hit * 0.03);
+        if (!drop) stage.text(short(o.hp), o.x, o.look === 4 ? 2.75 : 2.45, -y, 0.62 * (1 + hit * 0.15), 1, 1, 1);
+        const bad = 1 - o.hp / o.max; // the worse it looks, the better
+        if (bad > 0.5 && rnd() < bad * 0.3) this.puff(7, o.x + rnd(-0.6, 0.6), y - 0.3, 1.1, 0, 0, 1.7, 0.45, 0.4, rnd() < 0.5 ? ORANGE : YELLOW, { e: rnd(9), tall: 1.4, stay: 1 });
+        if (o.look !== 4 && rnd() < 0.05 + bad * 0.2) this.puff(4, o.x, y + 1.2, 1.2, rnd(-0.2, 0.2), 0, 1.5, 0.3, 1.1, [0.45, 0.42, 0.52], { grow: 1, e: rnd(9) });
       }
       if (o.k === 'ad') { this.put('ad', 0, y, 0.2 + Math.sin(t * 2) * 0.05); stage.text('CAN YOU DO', 0, 3.5, -y + 0.4, 0.85, 1, 1, 1, 1); stage.text('BETTER?', 0, 2.5, -y + 0.4, 1.15, 1, 0.9, 0.3, 1); stage.text('PLAY NOW', 0, 1.25, -y + 0.4, 0.62 + 0.05 * Math.sin(t * 6), 0.72, 0.95, 0.2, 1); }
       if (o.k === 'cross') { this.put('cross', o.x, y, 2.3, 0, 1 + 0.06 * Math.sin(t * 8), WHITE, 0, 0, 0, hit); this.bar(o.x, y, 5, 0.6, o.hp / o.max, RED); }
@@ -574,6 +577,7 @@ const HEAR = {
     v.shake(0.12);
     if (e.what === 'xp') v.say('+' + e.n + ' XP', e.x, e.y, 1.8, 0.8, ICE);
   },
+  wrecked(v, e) { v.chips(16, e.x, e.y, 0.9, [rgb(['#3E9BD9', '#E8B53D', '#D94B7A', '#EDEAF2', '#E8702B'][e.look] || '#E8702B'), rgb('#2A3A5E'), WHITE], 8, 0.24); v.smoke(6, e.x, e.y, 0.7, SMOKE, 2.6, 0.8); v.shake(0.4); },
   smash(v, e) { v.chips(12, e.x, e.y, 0.6, [rgb('#D08A4A'), rgb('#A8623A')], 5, 0.18); v.smoke(4, e.x, e.y, 0.4, SMOKE); },
   power(v) { v.puff(8, v.x, 0, 1, 0, 0, 0, 5, 0.5, YELLOW, { stay: 1 }); v.mark(5, v.x, 0, 5, 0.5, YELLOW, { ring: 1, fix: 1 }); },
   dead(v, e) {

@@ -111,6 +111,7 @@ export function createAudio() {
     gate: (e) => { const good = !(e.g === 'crowd' || (e.g === 'people' && e.v < 0)); hiss(good ? 900 : 500, good ? 4000 : 90, 0.24, 0.13); if (good) chord([64, 67, 71, 76], 0.045, 0.28, 0.11); else { tone(150, 70, 0.4, 0.24, 'sawtooth'); tone(158, 74, 0.4, 0.16, 'square'); } },
     open: (e) => { crack(); if (e.what !== 'cross') chord([72, 76, 79], 0.05, 0.22, 0.1, 'triangle', 0.05); },
     smash: crack,
+    wrecked: () => { boom(4, 0.9); tone(620, 210, 0.3, 0.1, 'square'); hiss(2600, 900, 0.35, 0.14, 'bandpass', 0.04, 3); },
     power: () => chord([60, 64, 67, 72, 76, 79], 0.045, 0.24, 0.12, 'square'),
     spent: () => { tone(500, 160, 0.22, 0.1, 'square'); },
     taught: () => chord([67, 71, 74, 79], 0.06, 0.3, 0.12),

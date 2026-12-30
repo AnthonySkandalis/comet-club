@@ -25,7 +25,7 @@ const HABITS = {
 
 export function arrive(f, id, share = 1) {
   const def = BOSSES[id];
-  const hp = Math.round(f.might * TUNE.boss * def.hp * share * (1 + f.s.bossX) * (1 + f.s.foe));
+  const hp = Math.round(f.might * TUNE.boss * def.hp * share * (1 + f.s.bossX) * f.foe);
   const body = (o) => {
     const q = { i: ++f.id, k: 'boss', boss: id, x: 0, y: FAR + 1, h: 1, b: 0, v: 0, c: 0, ph: 0, t: 0, ...BODY[id], act: '', a: 0, wait: 150, turn: 0, stage: 0, dx: 0, dy: 0, ...o };
     q.max = q.hp;
@@ -110,7 +110,7 @@ const ACTS = {
   },
   cargo(f, q, a) {
     go(q, 0, AWAY);
-    if (a === 0) { const free = f.dice.int(0, 2); LANES.forEach((x, i) => { if (i !== free) f.things.push({ k: 'wreck', x, y: 36 + i * 3, w: 1.3, look: 4, t: f.t }); }); f.say('cargo', {}); }
+    if (a === 0) { const free = f.dice.int(0, 2); LANES.forEach((x, i) => { if (i !== free) f.things.push({ k: 'wreck', x, y: 36 + i * 3, w: 1.3, look: 4, t: f.t, ...f.box(2.4) }); }); f.say('cargo', {}); }
     return a > 40;
   },
   crew(f, q, a) {
@@ -168,7 +168,7 @@ const ACTS = {
   lobs(f, q, a) {
     go(q, Math.sin(q.t * 0.017) * 2.8, AWAY - 1);
     const n = 3 + q.stage;
-    if (a % 34 === 0 && a / 34 < n) drop(f, q, a % 68 ? f.x + f.dice.range(-2.4, 2.4) : f.x, { r: 1.3, T: 1.3, bite: 3, look: 'spit', pool: 'acid', stay: 3.4 });
+    if (a % 34 === 0 && a / 34 < n) drop(f, q, a % 68 ? f.x + f.dice.range(-2.4, 2.4) : f.x, { r: 1.3, T: 1.3, bite: 3, look: 'spit', pool: 'acid', stay: 2.4 });
     return a > n * 34;
   },
   rise(f, q, a) {

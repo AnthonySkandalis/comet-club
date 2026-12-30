@@ -178,7 +178,7 @@ export function trip(app, slot) {
   function draw() {
     if (st.now.k === 'road') { fight(); return; }
     app.audio.mood(st.now.k === 'end' ? 'end' : 'map', st.world);
-    if (st.cards) { page(table(app, run, () => (st.mode === 'daily' && st.row < 0 && !st.world ? 'Before you go' : st.now.k === 'deal' && st.rare ? 'A good one' : 'Pick a card'), () => { app.save(); draw(); })); return; }
+    if (st.cards) { page(table(app, run, () => (!run.b.sp.length ? 'Who comes along?' : st.row < 0 && !st.world ? 'Before you go' : st.now.k === 'deal' && st.rare ? 'A good one' : 'Pick a card'), () => { app.save(); draw(); })); return; }
     PAGES[st.now.k]();
   }
   draw();
@@ -206,6 +206,18 @@ export function prize(id) {
   if (gives.relic) return [face('relic', gives.relic, 56), `${RELICS[gives.relic].name} can now turn up`];
   return [h('i.round', {}, icon('tins')), `${num(gives.tins)} tins`];
 }
+/** All the deeds there are, the ones you are closest to first and the ones you have done last. */
+export function nearest(app) {
+  const T = app.tale, far = (id) => (app.meta.deeds[id] ? -1 : Math.min(1, DEEDS[id].get(T) / DEEDS[id].of));
+  return Object.keys(DEEDS).sort((a, b) => far(b) - far(a));
+}
+/** One deed, and how far along you are. */
+export function goal(app, id) {
+  const d = DEEDS[id], { gives } = d, n = d.get(app.tale), done = app.meta.deeds[id], hidden = !done && !gives.tins, [art, text] = prize(id);
+  const far = id.startsWith('threat') ? (n ? `Threat ${n - 1} so far` : 'No win yet') : `${num(Math.min(d.of, n))} of ${num(d.of)}`;
+  return h(done ? 'li.done' : 'li', {}, hidden ? face(gives.sp ? 'sp' : gives.leader ? 'leader' : 'relic', gives.sp || gives.leader || gives.relic, 56, { dark: '#1A0F30' }) : art,
+    h('div', {}, h('b', {}, d.name), h('span', {}, d.says), done ? h('small', {}, text) : [bar(n / d.of), h('small', {}, `${far}. ${hidden ? (gives.sp ? 'Somebody new' : gives.leader ? 'A new leader' : 'A new souvenir') : text}`)]), done && icon('tick'));
+}
 function ending(app, slot, run) {
   const { st, b } = run, { stats } = st, { kit } = app;
   const { books, fresh } = app.settle(slot), won = Boolean(stats.wins), L = LEADERS[b.leader], fair = st.mode !== 'free';
@@ -213,7 +225,8 @@ function ending(app, slot, run) {
   const score = h(`b.big${st.score >= 1e5 ? '.long' : ''}`, {}, num(st.score)), tins = h('b');
   const where = st.world > 2 || stats.endless || st.mode === 'daily' ? `Stop ${st.been.length}, ${place(st.world)}.` : won ? 'All three worlds.' : `Stop ${st.been.length} of ${run.rows * 3}, ${place(st.world)}.`;
   const up = books.after > books.before;
-  const points = app.points(b.leader), rank = app.rank(b.leader);
+  const points = app.points(b.leader), rank = app.rank(b.leader), T = app.tale;
+  const near = nearest(app).filter((id) => !app.meta.deeds[id] && DEEDS[id].of > 1 && DEEDS[id].get(T) / DEEDS[id].of > 0.3).slice(0, 3);
   const page = h(`div.page.horde.ending.w${st.world % 3}`, {}, h('header.top', {}, h('div', {}, h('h1', {}, won ? 'As advertised' : dice('over', st.seed, st.been.length).pick(OVER)), h('p', {}, st.quit && !won ? `You went home. ${where}` : where)), kit.back('horde')),
     h('div.total', {}, score, h('span', {}, 'points', app.isBest(slot) && h('em', {}, 'Your best'))),
     h('div.sum', {}, h('div', {}, h('b', {}, num(stats.kills)), 'zombies'), h('div', {}, h('b', {}, num(stats.most)), 'people at most'), h('div', {}, h('b', {}, String(b.level)), 'levels'), h('div', {}, h('b', {}, `${Math.max(1, Math.round(stats.ticks / 3600))} min`), 'of fighting')),
@@ -222,6 +235,7 @@ function ending(app, slot, run) {
     books.deeds.length > 0 && h('section', {}, h('h2', {}, 'New'), h('ul.news', {}, books.deeds.map((id) => { const [art, text] = prize(id); return h('li', {}, art, h('span', {}, h('b', {}, text), h('small', {}, `${DEEDS[id].name}: ${DEEDS[id].says}`))); }))),
     h('div.stack', {}, fair ? h('button.btn.hot', { type: 'button', onclick: () => kit.go(app.pageOf(slot)) }, 'Leaderboard') : h('button.btn.hot', { type: 'button', onclick: () => kit.go('horde/new') }, 'Again'),
       h('div.pair', {}, h('button.btn.line', { type: 'button', onclick: () => kit.go('horde/home') }, 'Hideout'), h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'))),
+    near.length > 0 && h('section', {}, h('h2', {}, 'Nearly there'), h('ul.deeds', {}, near.map((id) => goal(app, id)))),
     Object.keys(stats.tally).length > 0 && h('section', {}, h('h2', {}, 'Who did the work'), tally(stats.tally, 8)),
     h('button.text', { type: 'button', onclick: () => crewSheet(run) }, 'Look at the crew once more'));
   applyTheme(THEMES[st.world % 3]);

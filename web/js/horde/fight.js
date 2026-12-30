@@ -101,6 +101,7 @@ export class Fight {
     for (const id in this.w) if (!this.kits[id]) delete this.w[id];
     this.duo = new Set(b.duos);
     this.reach = 1 + this.s.range;
+    this.foe = 1 + this.s.foe * Math.min(1, 0.4 + 0.6 * (this.spec.depth / 7)); // nobody has much to answer with on the first few roads
   }
   /** What depends on the moment. */
   tune() {
@@ -387,6 +388,7 @@ export class Fight {
     if (o.hp > 0) return;
     o.gone = 1;
     if (o.k === 'barrel') { this.boom(o.x, o.y, 2.7, 95 * this.tough + this.might * 0.12, 'other', 1); return; }
+    if (o.k === 'wreck') { this.say('wrecked', { x: o.x, y: o.y, look: o.look }); this.boom(o.x, o.y, 3.4, 120 * this.tough + this.might * 0.15, 'other', 1); return; }
     if (o.k === 'cross') { this.say('open', { x: o.x, y: o.y, what: 'cross', n: 1 }); return; }
     this.say('open', { x: o.x, y: o.y, what: o.what, n: o.n });
     this.give(o.what, o.n, o.x, o.y);
@@ -602,7 +604,7 @@ export class Fight {
       if (o.k === 'mine') { if (Math.hypot(o.x - this.x, o.y) < near * 0.9 + 0.3) { o.gone = 1; this.say('boom', { x: o.x, y: o.y, r: 1.4, who: 'mine' }); this.lose(this.harm(2), o.x, o.y, 'mine'); } continue; }
       if (Math.abs(o.x - this.x) > near * 0.85 + o.w * 0.8) continue;
       if (o.k === 'barrel') { o.gone = 1; this.say('boom', { x: o.x, y: o.y, r: 2.2, who: 'barrel' }); this.lose(this.harm(3), o.x, o.y, 'barrel'); }
-      if (o.k === 'wreck' && this.t % 14 === 0 && (o.took = (o.took || 0) + 1) <= 5) this.lose(1, o.x, Math.max(0, o.y), 'wreck');
+      if (o.k === 'wreck' && this.t % 14 === 0 && !(o.took > 2) && this.caught({ shape: 'disc', x: o.x, y: o.y, r: o.w })) { o.took = (o.took || 0) + 1; this.lose(1, o.x, Math.max(0, o.y), 'wreck'); }
       if (o.k === 'crate' && o.y < near * 0.7) { o.gone = 1; this.say('smash', { x: o.x, y: o.y }); }
     }
     this.things = this.things.filter((o) => !o.gone && o.y > -9);
@@ -617,7 +619,7 @@ export class Fight {
     if (i.k === 'gate') this.things.push({ k: 'gate', y: FAR, mid: i.mid, a: this.dress(i.a), b: this.dress(i.b) });
     if (i.k === 'crate') this.things.push({ k: 'crate', x: i.x, y: FAR, w: 0.85, what: i.what, n: i.n, ...this.box(i.hp * 0.9 * (1 + this.s.crate)) });
     if (i.k === 'barrel') this.things.push({ k: 'barrel', x: i.x, y: FAR, w: 0.5, ...this.box(0.16) });
-    if (i.k === 'wreck') this.things.push({ k: 'wreck', x: i.x, y: FAR, w: 1.15, look: i.look });
+    if (i.k === 'wreck') this.things.push({ k: 'wreck', x: i.x, y: FAR, w: 1.15, look: i.look, ...this.box(1.9) });
     if (i.k === 'mine') this.things.push({ k: 'mine', x: i.x, y: FAR, w: 0.4 });
     if (i.k === 'elite') {
       const q = spawn(this, 'elite', 0, FAR, { look: i.look, traits: i.traits, name: i.name });
@@ -688,10 +690,11 @@ export class Fight {
     }
     this.zones = this.zones.filter((o) => o.t > 0);
     // Puddles: some of them for zombies, some of them for you.
+    let wet = this.t % 24; // however many of them you're standing in, it's one person at a time
     for (const o of this.pools) {
       o.t--;
       if (!o.still) o.y -= this.pace * DT;
-      if ((o.k === 'acid' || o.k === 'blaze') && this.t % 24 === 0 && Math.hypot(o.x - this.x, o.y) < o.r + this.rad * 0.75) this.lose(this.harm(1), o.x, Math.max(0, o.y), o.k);
+      if (!wet && (o.k === 'acid' || o.k === 'blaze') && Math.hypot(o.x - this.x, o.y) < o.r + this.rad * 0.7) { wet = 1; this.lose(this.harm(1), o.x, Math.max(0, o.y), o.k); }
     }
     this.pools = this.pools.filter((o) => o.t > 0 && o.y > -9);
     if (this.later.length) {

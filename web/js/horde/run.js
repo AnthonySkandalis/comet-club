@@ -101,11 +101,11 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   const run = new Run(st);
   const start = LEADERS[leader].start;
   const id = start === '?' ? run.d('start').pick(st.open.sp) : start;
-  if (id) b.sp.push({ id, lv: rank >= 9 ? 3 : rank >= 3 ? 2 : 1, evo: 0 });
+  if (id) b.sp.push({ id, lv: rank >= 9 ? 3 : rank >= 3 ? 2 : 1, evo: 0 }); else st.picks++;
   if (mode === 'daily') {
     // Straight in at the deep end, with something to swim with.
     b.crew += 12;
-    st.picks = 5;
+    st.picks += 5;
     b.cash += 25;
   }
   st.map = chart(seed, 0, run.rows, s.hand);
@@ -285,7 +285,9 @@ export class Run {
     const offers = [];
     for (const m of b.sp) if (offers.length < n && canEvolve(b, m)) offers.push({ k: 'evo', id: m.id, rare: 3 });
     for (const id of openDuos(b)) if (offers.length < n - 1 && !b.banned.includes(id) && (!offers.some((o) => o.k === 'duo') || d.chance(0.3))) offers.push({ k: 'duo', id, rare: 3 });
-    const deck = this.deck(), { luck } = this.s;
+    const { luck } = this.s;
+    let deck = this.deck();
+    if (!b.sp.length) deck = deck.filter(([, o]) => o.k === 'sp'); // nobody goes alone
     while (offers.length < n && deck.length) {
       let at = d.next() * deck.reduce((a, c) => a + c[0], 0), i = 0;
       while (i < deck.length - 1 && (at -= deck[i][0]) >= 0) i++;

@@ -42,7 +42,8 @@ export class Bot {
         if (o.k === 'crate' && o.y < 27) v += d < f.rad * 0.7 + 0.5 ? 1.5 * ({ cage: Math.min(1, (f.s.cap - f.b.crew) / 5 + 0.3), power: 1.1, level: 2, cash: 0.6, xp: 0.6 }[o.what] || 0.5) : 0;
         if (o.k === 'cross') v += d < f.rad * 0.5 ? 5 : -d * 0.5;
         if (o.k === 'barrel' && o.y < 24) v += o.y > 5 ? (d < f.rad * 0.6 ? 0.5 : 0) : d < f.rad + 0.6 ? -2 : 0;
-        if (o.k === 'wreck' && o.y < 9) v -= d < f.rad * 0.9 + 1.2 ? 4 : 0;
+        // Round it if there is room. If there isn't, straight at it with everything there is.
+        if (o.k === 'wreck' && o.y < 24) v += o.y < 14 && d < f.rad * 0.9 + 1.2 ? -5 + Math.max(0, 2 - d) : Math.abs(o.x) < 1.5 && f.rad > 2 && d < 1.2 ? 1.2 : 0;
         if (o.k === 'mine' && o.y < 9) v -= d < f.rad * 0.9 + 0.4 ? 2 : 0;
       }
       for (const o of f.pools) if ((o.k === 'acid' || o.k === 'blaze') && Math.abs(o.x - x) < o.r + f.rad * 0.7) v -= 1.5;
@@ -90,7 +91,7 @@ export function pickCard(run, d, sense = 0.7) {
   run.take(best);
 }
 /** Plays a run to the end. `sense` is how well it chooses, `skill` how well it steers. */
-export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, log, only } = {}) {
+export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, roads = 1e9, log, only } = {}) {
   const run = new Run(begin(opts));
   const d = new Dice(opts.seed + 5);
   if (only) { run.st.open.sp = [...only]; run.b.sp = [{ id: only[0], lv: 1, evo: 0 }]; }
@@ -108,6 +109,7 @@ export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, log, only 
       if (log) console.log(String(run.depth).padStart(2), st.road.kind.padEnd(6), (st.road.boss || st.road.scene).padEnd(9), f.over.padEnd(4), (f.t / 60).toFixed(0).padStart(3) + 's', 'crew', String(b.crew).padStart(3), 'lost', String(f.count.lost).padStart(3), 'joined', String(f.count.joined).padStart(3), 'lvl', String(b.level).padStart(2), '$' + String(Math.round(b.cash)).padEnd(4), b.sp.map((m) => m.id.slice(0, 6) + (m.evo ? '*' : m.lv)).join(' '), '|', Object.entries(b.perks).map(([k, v]) => k + v).join(' '));
       if (!f.over) { run.giveUp(); break; }
       run.after(f);
+      if (trail.length >= roads) break;
     } else if (now.k === 'camp') run.camp(b.crew < run.s.cap * 0.6 || !run.teachable ? 'rest' : 'train');
     else if (now.k === 'teach') run.teach([...b.sp].filter((m) => m.lv < 5).sort((p, q) => q.lv - p.lv)[0].id);
     else if (now.k === 'drill') run.drill(Object.keys(b.perks).find((p) => b.perks[p] < 5));
