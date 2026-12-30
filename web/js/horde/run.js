@@ -1,7 +1,7 @@
 // A run: the map, the cards, the camps and shops, the strange people by the side of the road, and what you walk away
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
-import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP } from './data.js';
+import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
 import { dice, statsOf, clamp, canEvolve, openDuos, PERK_SLOTS } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
@@ -488,7 +488,7 @@ export class Run {
     p.lv = Math.min(TOP, p.lv + q.lv);
     b.sp = b.sp.filter((m) => m !== q);
     b.duos = b.duos.filter((d) => !DUOS[d].of.includes(two));
-    st.queue.unshift({ k: 'told', title: 'Merge', text: SPECIALISTS[one].name + ' comes out at level ' + p.lv + ', and slightly larger. Nobody asks about ' + SPECIALISTS[two].name + '.' });
+    st.queue.unshift({ k: 'told', title: 'Merge', text: SPECIALISTS[one].name + ' comes out at level ' + p.lv + ', and slightly larger. Nobody asks about ' + mid(SPECIALISTS[two].name) + '.' });
     this.next();
   }
 }

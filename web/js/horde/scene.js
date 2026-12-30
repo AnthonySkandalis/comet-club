@@ -687,9 +687,9 @@ export function portrait(name, o = {}, c = document.createElement('canvas')) {
     s.size(wide, size);
     s.begin();
     const tall = o.tall || 1.36, mid = o.face ? tall * 0.74 : tall * 0.5, r = (o.face ? tall * 0.36 : tall * 0.62) / (o.scale || 1), d = r / Math.tan((14 * Math.PI) / 180), yaw = Math.PI + (o.yaw ?? 0.42);
-    for (const [m, x = 0, y = 0, turn = 0, big = 1, tint] of cast) {
+    for (const [m, x = 0, y = 0, turn = 0, big = 1, tint, gold = o.gold] of cast) {
       if (!s.has(m)) s.mesh(m, model(m));
-      s.put(m, x, 0, -y, yaw + turn, big, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(tint || o.tint || '#7F92BD'), 0, 0, o.gold ? -0.75 : 0, 0, 1);
+      s.put(m, x, 0, -y, yaw + turn, big, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(tint || o.tint || '#7F92BD'), 0, 0, gold ? -0.75 : 0, 0, 1);
     }
     s.look([0, mid + d * 0.2, d * 0.98], [0, mid, 0], 28, { near: 0.1, far: 60 });
     s.paint({ ...LOOKS[0], sun: norm([-0.5, 0.75, 0.6]), fog: [500, 1], line: Math.max(1.6, 110 / (o.size || 72)) * (844 / size) * ratio }, { floor: false, shadows: false });

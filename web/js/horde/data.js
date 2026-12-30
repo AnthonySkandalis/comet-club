@@ -18,6 +18,11 @@ export const GUNS = {
 // ---- Specialists: ordinary people who are very good at one thing. Five levels, and one last step (evo) for whoever
 // ---- is at level five while the crew also knows the perk in `with`.
 
+/** A name in the middle of a sentence. */
+export const mid = (name) => name.replace(/^The /, 'the ');
+/** Two of them, or more. */
+export const both = (names) => names.map((n, i) => (i ? mid(n) : n)).join(' and ');
+
 export const SPECIALISTS = {
   bouncer: {
     name: 'The Bouncer', gun: 'Minigun', with: 'rate', kit: { dmg: 32, rate: 10, on: 2.4, off: 1.2, range: 25 },

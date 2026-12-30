@@ -2,7 +2,7 @@
 import { h, toast } from '../ui.js';
 import { api } from '../store.js';
 import { icon, num, count, option, pips, bar, face, beast, bossPic, pic, note, toRank } from './base.js';
-import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, ZOMBIES, TRAITS, BOSSES, WORLDS } from './data.js';
+import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, ZOMBIES, TRAITS, BOSSES, WORLDS, mid, both } from './data.js';
 import { DEEDS, keyTo } from './save.js';
 import { costOf, HORDE_EPOCH } from './rules.js';
 import { advert } from './play.js';
@@ -78,7 +78,7 @@ export function setOut(app) {
   const draw = () => {
     const L = LEADERS[who], open = leaders.includes(who), rank = app.rank(who), S = SPECIALISTS[L.start], plus = rank >= 5 ? L.plus : L;
     const d = DEEDS[keyTo('leader', who)];
-    big.replaceChildren(h('div.stand', {}, open ? pic([[who, S ? -0.35 : 0, 0, 0, 1.15], S && [L.start, 0.75, 0.45, -0.1, 0.9]].filter(Boolean), { size: 200, wide: 1.8, tall: 1.42, yaw: 0.25, gold: rank >= 10 ? 1 : 0 }, true) : pic(who, { size: 200, wide: 1.8, tall: 1.6, yaw: 0.25, dark: '#1A0F30' }, true)),
+    big.replaceChildren(h('div.stand', {}, open ? pic([[who, S ? -0.35 : 0, 0, 0, 1.15, '', rank >= 10 ? 1 : 0], S && [L.start, 0.75, 0.45, -0.1, 0.9]].filter(Boolean), { size: 200, wide: 1.8, tall: 1.42, yaw: 0.25 }, true) : pic(who, { size: 200, wide: 1.8, tall: 1.6, yaw: 0.25, dark: '#1A0F30' }, true)),
       h('h2', {}, open ? L.name : 'Somebody new'),
       ...(open ? [h('p', {}, L.line), h('ul.facts', {}, h('li', {}, icon('star'), h('span', {}, plus.says)), h('li', {}, icon('ult'), h('span', {}, h('b', {}, `${L.ult.name}. `), L.ult.says, rank >= 7 && ` ${L.ult.more}`)), h('li', {}, icon('people'), h('span', {}, S ? `Brings ${S.name.match(/^The /) ? S.name.toLowerCase() : `the ${S.name}`.toLowerCase().replace('the dj', 'the DJ')}.` : 'Brings somebody different every time.'))),
         h('div.rank', {}, h('b', {}, `Rank ${rank}`), bar(toRank(app.points(who), rank)), rank < RANKS.length && h('small', {}, `Next: ${lower(RANK_SAYS[rank + 1])}`))]
@@ -192,13 +192,13 @@ export function book(app, which = 'people') {
     people: () => [h('p', {}, `${count(T.seen('s'), 'specialist')} of ${Object.keys(SPECIALISTS).length} have walked with you.`), h('div.album', {}, Object.keys(SPECIALISTS).map((id) => {
       const d = SPECIALISTS[id], gold = saw('l.' + id);
       if (!saw('s.' + id)) return stamp(face('sp', id, 72, SHADE), open.sp.includes(id) ? '?' : 'Not here yet', shut('sp', id, pic(id, { size: 150, tall: 1.6, ...SHADE }, true)), '.dim');
-      return stamp(face('sp', id, 72, gold ? { gold: 1 } : {}), d.name, () => note(d.name, h('div.stand', {}, pic(gold ? [[id, -0.6], [id, 0.7, 0.2, -0.2, 1.05]] : id, { size: 160, wide: 1.8, tall: 1.6 }, true)), h('p', {}, d.gun),
+      return stamp(face('sp', id, 72, gold ? { gold: 1 } : {}), d.name, () => note(d.name, h('div.stand', {}, pic(gold ? [[id, -0.6], [id, 0.7, 0.2, -0.2, 1.05, '', 1]] : id, { size: 160, wide: 1.8, tall: 1.6 }, true)), h('p', {}, d.gun),
         h('ol.ladder', {}, d.says.map((t, i) => h('li.on', { value: i + 1 }, h('b', {}, String(i + 1)), h('span', {}, t))), h(gold ? 'li.on' : 'li', {}, icon('star'), h('span', {}, h('b', {}, `${d.evo.name}: `), gold ? d.evo.says : `at level five, with ${PERKS[d.with].name}.`))),
-        h('p.small', {}, `Goes well with ${Object.values(DUOS).filter((x) => x.of.includes(id)).map((x) => SPECIALISTS[x.of.find((y) => y !== id)].name).join(' and ')}.`)));
+        h('p.small', {}, `Goes well with ${Object.values(DUOS).filter((x) => x.of.includes(id)).map((x) => mid(SPECIALISTS[x.of.find((y) => y !== id)].name)).join(' and ')}.`)));
     }))],
     duos: () => [h('p', {}, 'Two specialists at level three can learn something together. It turns up as a card.'), h('div.offers', {}, Object.keys(DUOS).map((id) => {
       const d = DUOS[id], known = saw('d.' + id), pals = d.of.map((x) => face('sp', x, 52, saw('s.' + x) || known ? {} : SHADE));
-      return h(`div.offer.two${known ? '' : '.shut'}`, {}, h('span.art', {}, pals), h('span.what', {}, h('b', {}, known ? d.name : '?'), h('span', {}, known ? d.says : d.of.map((x) => (saw('s.' + x) ? SPECIALISTS[x].name : 'Somebody')).join(' and '))));
+      return h(`div.offer.two${known ? '' : '.shut'}`, {}, h('span.art', {}, pals), h('span.what', {}, h('b', {}, known ? d.name : '?'), h('span', {}, known ? d.says : both(d.of.map((x) => (saw('s.' + x) ? SPECIALISTS[x].name : 'Somebody'))))));
     }))],
     things: () => [h('p', {}, `${T.seen('r')} of ${Object.keys(RELICS).length} picked up.`), ...['By the side of the road', 'Rare', 'From a boss'].map((title, tier) => h('section', {}, h('h2', {}, title), h('div.album', {}, Object.keys(RELICS).filter((id) => RELICS[id].tier === tier).map((id) => {
       const d = RELICS[id];
@@ -208,7 +208,7 @@ export function book(app, which = 'people') {
     zombies: () => [h('div.album', {}, Object.keys(ZOMBIES).map((id) => (saw('z.' + id) ? stamp(beast(id, 72), ZOMBIES[id].name, () => note(ZOMBIES[id].name, h('div.stand', {}, beast(id, 150)), h('p', {}, ZOMBIES[id].says))) : stamp(beast(id, 72, SHADE), '?', () => note('Not seen yet', h('p', {}, 'You\u2019ll know when you do.')), '.dim')))),
       h('section', {}, h('h2', {}, 'Bosses'), h('div.album.wide2', {}, Object.keys(BOSSES).map((id) => {
         const d = BOSSES[id], beaten = saw('b.' + id), met = beaten || app.knows('b.' + id);
-        return met ? stamp(bossPic(id, 100), d.name, () => note(d.name, h('div.stand', {}, bossPic(id, 170)), h('p', {}, h('b', {}, d.line)), h('p', {}, d.says), h('p.small', {}, beaten ? 'Beaten.' : 'Not beaten yet.'))) : stamp(bossPic(id, 100, SHADE), '?', () => note('Not seen yet', h('p', {}, id === 'hand' ? 'From threat level five on, something else is waiting.' : `Lives in ${WORLDS[d.world]?.name || 'one of the worlds'}.`)), '.dim');
+        return met ? stamp(bossPic(id, 100), d.name, () => note(d.name, h('div.stand', {}, bossPic(id, 170)), h('p', {}, h('b', {}, d.line)), h('p', {}, d.says), h('p.small', {}, beaten ? 'Beaten.' : 'Not beaten yet.'))) : stamp(bossPic(id, 100, SHADE), '?', () => note('Not seen yet', h('p', {}, id === 'hand' ? 'From threat level five on, something else is waiting.' : `Lives in ${mid(WORLDS[d.world]?.name || 'one of the worlds')}.`)), '.dim');
       }))),
       h('section', {}, h('h2', {}, 'Traits'), h('p', {}, 'What an elite can have. Usually one, sometimes two.'), h('dl.traits', {}, Object.values(TRAITS).map((t) => [h('dt', {}, t.name), h('dd', {}, t.says)])))],
     deeds: () => {
@@ -243,7 +243,7 @@ export function road(app, what) {
   }, { empty: 'Nobody has finished this one yet.', num: (p) => num(p.score), note: (p) => `${p.won ? 'Won it' : `Stop ${p.stops}`}, ${count(p.kills, 'zombie')}` });
   page(app, 'day2', day ? (old ? kit.nice(day, { day: 'numeric', month: 'long' }) : 'Today\u2019s road') : code, day ? (old ? 'A road from before.' : `${kit.nice(day)}. How far do you get?`) : ['Easy. Just as it comes.', 'Medium. Threat level five.', 'Hard. Threat level ten.'][threat / 5], 'horde',
     h('div.stand', {}, pic([[leader, 0, 0, 0, 1.2], ...(SPECIALISTS[L.start] ? [[L.start, 1.05, 0.4, -0.2, 0.95]] : [])], { size: 180, wide: 1.8, tall: 1.75, yaw: 0.25 }, true)),
-    r ? h('div.total', {}, h(`b.big${r.score >= 1e5 ? '.long' : ''}`, {}, num(r.score)), h('span', {}, 'points')) : h('p', {}, `${L.name} leads, at rank five, and the hideout is the same for everybody. ${day ? 'It starts hard and gets harder. ' : 'Three worlds, and a boss at the end of each. '}One go each.`),
+    r ? h('div.total', {}, h(`b.big${r.score >= 1e5 ? '.long' : ''}`, {}, num(r.score)), h('span', {}, 'points')) : h('p', {}, `${L.name} leads, at rank five, and the hideout is the same for everybody. ${day ? 'You get cards before you go, and it doesn\u2019t stop until you do. ' : 'Three worlds, and a boss at the end of each. '}One go each.`),
     r && h('p', {}, r.elsewhere ? 'You took this one on another device.' : `${L.name} got ${r.won ? 'all the way' : `to stop ${r.stops}`}, with ${count(r.most, 'person', 'people')} at most. ${count(r.kills, 'zombie')} didn\u2019t.`),
     h('div.stack', {}, half ? play('Carry on') : !r && !old && play(day ? 'Take the road' : 'Start'), r && slot.st && h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'), code && h('button.btn.line', { type: 'button', onclick: () => app.dare(code) }, 'Dare a friend')),
     board, day && h('div.days', {}, step(-1, 'Day before'), step(1, 'Day after')));

@@ -169,7 +169,7 @@ export function settle(m, st) {
   for (const k in add) if (add[k]) mine.n[k] = (mine.n[k] || 0) + Math.round(add[k]);
   const stops = st.been.length;
   const pets = ['gamer', 'dogwalker', 'beekeeper'].every((id) => b.sp.some((x) => x.id === id));
-  // The daily road starts halfway up the mountain, so how far you got there doesn't count for this.
+  // The road of the day has shorter worlds and gets steep sooner, so how far you got there doesn't count for this.
   m.best = most(m.best, {
     most: s.most, level: s.level, held: s.held || 0, elites: s.elites, evo: s.evo, duo: s.duo, alone: s.alone || 0, pets: pets ? 1 : 0, roads: s.roads,
     ...(st.mode === 'daily' ? { daily: st.score } : { stops, score: st.score }), ...(s.wins && !fair ? { threat: st.threat + 1 } : {}), ...(s.wins && b.gun === 'pistol' ? { pistols: 1 } : {}),

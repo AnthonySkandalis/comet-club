@@ -2,7 +2,7 @@
 import { h, sheet } from '../ui.js';
 import { icon, has } from './icons.js';
 import { portrait } from './scene.js';
-import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, TOP, RANKS } from './data.js';
+import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, TOP, RANKS, mid, both } from './data.js';
 import { statsOf, kitOf, needOf } from './rules.js';
 
 /** A sheet that knows which game it belongs to. */
@@ -67,11 +67,11 @@ function hint(b, o) {
   const mine = (id) => b.sp.find((m) => m.id === id);
   if (o.k === 'perk') {
     const who = b.sp.filter((m) => !m.evo && SPECIALISTS[m.id].with === o.id).map((m) => SPECIALISTS[m.id].name);
-    return who.length ? [icon('star'), `${who.join(' and ')} ${who.length > 1 ? 'need' : 'needs'} this for the last step`] : null;
+    return who.length ? [icon('star'), `${both(who)} ${who.length > 1 ? 'need' : 'needs'} this for the last step`] : null;
   }
   if (o.k !== 'sp') return null;
   const pair = Object.values(DUOS).find((d) => d.of.includes(o.id) && d.of.every((x) => x === o.id || mine(x)));
-  if (pair && (!o.lv || (o.lv < 3 && o.to >= 3))) return [icon('people'), `Goes well with ${SPECIALISTS[pair.of.find((x) => x !== o.id)].name}: ${pair.name}`];
+  if (pair && (!o.lv || (o.lv < 3 && o.to >= 3))) return [icon('people'), `Goes well with ${mid(SPECIALISTS[pair.of.find((x) => x !== o.id)].name)}: ${pair.name}`];
   const need = SPECIALISTS[o.id].with;
   if (o.to >= 3 || b.perks[need]) return [icon(b.perks[need] ? 'tick' : 'star'), `Last step with ${PERKS[need].name}`];
   return null;
@@ -85,7 +85,7 @@ export function reading(b, o) {
   }
   if (o.k === 'perk') { const d = PERKS[o.id]; return { art: icon(o.id), name: d.name, tag: o.lv ? `Rank ${o.to}${more > 1 ? `, ${more} at once` : ''}` : `New perk${more > 1 ? `, rank ${o.to}` : ''}`, text: d.says + (more > 1 ? ` Times ${['', '', 'two', 'three'][more]}.` : ''), foot: [pips(o.lv, o.to), hint(b, o)] }; }
   if (o.k === 'evo') { const d = SPECIALISTS[o.id]; return { art: face('sp', o.id, 76, { gold: 1 }), name: d.evo.name, tag: `${d.name}: the last step`, text: d.evo.says }; }
-  if (o.k === 'duo') { const d = DUOS[o.id]; return { art: [face('sp', d.of[0], 52), face('sp', d.of[1], 52)], name: d.name, tag: d.of.map((x) => SPECIALISTS[x].name).join(' and '), text: d.says }; }
+  if (o.k === 'duo') { const d = DUOS[o.id]; return { art: [face('sp', d.of[0], 52), face('sp', d.of[1], 52)], name: d.name, tag: both(d.of.map((x) => SPECIALISTS[x].name)), text: d.says }; }
   if (o.k === 'people') return { art: icon('people'), name: `${o.n} people`, tag: 'Nothing left to learn', text: 'They were just walking by.' };
   return { art: icon('cash'), name: `$${o.n}`, tag: 'Nothing left to learn', text: 'Somebody has to pay for all this.' };
 }
