@@ -1,0 +1,413 @@
+// As Advertised: everything there is to find in it. Only words and numbers here; fight.js and run.js make them do
+// something. In a `kit`, plain numbers are where somebody starts. In `up`, '*1.4' multiplies and '+2' adds.
+
+// ---- The crowd's guns: the same one for everybody. A new one after every boss.
+
+export const GUNS = {
+  pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing.', dmg: 10, rate: 2.2, range: 23 },
+  smg: { name: 'Submachine guns', tier: 1, says: 'Fast and not very careful.', dmg: 8.5, rate: 5, range: 20, wild: 0.075 },
+  rifle: { name: 'Hunting rifles', tier: 1, says: 'Slow and far. Goes through one zombie and into the next.', dmg: 28, rate: 1.55, range: 32, pierce: 1 },
+  sawnoff: { name: 'Sawn-offs', tier: 1, says: 'Three pellets, up close, with a push.', dmg: 13, rate: 1.5, range: 14, n: 3, wild: 0.16, push: 0.5 },
+  nailgun: { name: 'Nail guns', tier: 1, says: 'Every nail slows them down a little.', dmg: 9, rate: 4, range: 19, wild: 0.03, chill: 0.04 },
+  assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight.', dmg: 21, rate: 4.4, range: 26, wild: 0.03 },
+  crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies.', dmg: 78, rate: 1.1, range: 33, pierce: 4 },
+  flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whatever it hits.', dmg: 42, rate: 1.5, range: 24, burn: 26 },
+  potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why.', dmg: 40, rate: 1.05, range: 23, blast: 1.1 },
+};
+
+// ---- Specialists: ordinary people who are very good at one thing. Five levels, and one last step (evo) for whoever
+// ---- is at level five while the crew also knows the perk in `with`.
+
+export const SPECIALISTS = {
+  bouncer: {
+    name: 'The Bouncer', gun: 'Minigun', with: 'rate', kit: { dmg: 32, rate: 10, on: 2.4, off: 1.2, range: 25 },
+    up: [{ dmg: '*1.35' }, { on: '+1.2' }, { dmg: '*1.35' }, { rate: '*1.4' }],
+    says: ['Long bursts, straight down the road.', '35% more damage.', 'Bursts last half as long again.', '35% more damage.', 'Fires 40% faster.'],
+    evo: { name: 'The Guest List', says: 'Never stops firing. Nobody gets in.', up: { off: '*0', rate: '*1.4', dmg: '*1.4' } },
+  },
+  farmer: {
+    name: 'The Farmer', gun: 'Shotgun', with: 'push', kit: { dmg: 48, n: 6, cd: 1, range: 12.5, fan: 0.3, push: 2.4, pierce: 0 },
+    up: [{ n: '+2' }, { dmg: '*1.4' }, { cd: '*.8' }, { n: '+3', push: '*1.4' }],
+    says: ['Blasts whatever comes close, and pushes it back.', 'Two more pellets.', '40% more damage.', 'Reloads 20% faster.', 'Three more pellets and a harder push.'],
+    evo: { name: 'Both Barrels', says: 'Twice as wide, and the pellets go through.', up: { n: '*1.6', fan: '*1.8', pierce: '+2', range: '*1.25' } },
+  },
+  birdwatcher: {
+    name: 'The Birdwatcher', gun: 'Long rifle', with: 'crit', kit: { dmg: 90, cd: 1.6, n: 1, crit: 0.1, critX: 0 },
+    up: [{ dmg: '*1.5' }, { crit: '+.2' }, { cd: '*.75' }, { dmg: '*1.6' }],
+    says: ['Picks the toughest one. The shot goes through everything on the way.', '50% more damage.', '20% more critical hits.', 'Reloads 25% faster.', '60% more damage.'],
+    evo: { name: 'The Rare Bird', says: 'Three shots at once, and critical hits that count.', up: { n: '+2', critX: '+1', dmg: '*.7' } },
+  },
+  pitcher: {
+    name: 'The Pitcher', gun: 'Grenades', with: 'blast', kit: { dmg: 95, r: 1.6, cd: 1.7, n: 1, bits: 0 },
+    up: [{ r: '*1.25' }, { n: '+1' }, { dmg: '*1.5' }, { n: '+1' }],
+    says: ['Throws grenades where it is busiest.', 'Bigger explosions.', 'Two at a time.', '50% more damage.', 'Three at a time.'],
+    evo: { name: 'The Grand Slam', says: 'Every grenade breaks up into four more.', up: { bits: '+4', dmg: '*1.15' } },
+  },
+  chef: {
+    name: 'The Chef', gun: 'Flamethrower', with: 'fire', kit: { dmg: 6, len: 8.5, fan: 0.26, burn: 12.5, on: 2.4, off: 1, trail: 0 },
+    up: [{ len: '*1.25' }, { burn: '*1.6' }, { fan: '*1.4', dmg: '*1.25' }, { off: '*0', dmg: '*1.2' }],
+    says: ['A short, hot flame. They keep burning afterwards.', 'Reaches 25% further.', 'Burns 60% hotter.', 'A wider flame that does more damage.', 'Never turns the gas off.'],
+    evo: { name: 'Flambé', says: 'Twice the reach, and it sets fire to the road.', up: { len: '*1.7', dmg: '*1.6', burn: '*1.5', trail: '+1' } },
+  },
+  nurse: {
+    name: 'The Nurse', gun: 'Darts', with: 'armour', kit: { every: 3.3, n: 1, dmg: 66, cd: 0.8, cure: 0 },
+    up: [{ every: '*.8' }, { dmg: '*2' }, { every: '*.8' }, { n: '+1' }],
+    says: ['Gets somebody who was bitten back on their feet every three seconds.', '20% quicker.', 'Her darts do twice the damage.', '20% quicker.', 'Two people at a time.'],
+    evo: { name: 'The Miracle Cure', says: 'Every twentieth zombie turns out to be curable, and joins you.', up: { cure: '+20', dmg: '*1.5', every: '*.8' } },
+  },
+  electrician: {
+    name: 'The Electrician', gun: 'Live wires', with: 'shock', kit: { dmg: 60, jumps: 4, cd: 1.15, reach: 3.4, strike: 0 },
+    up: [{ jumps: '+2' }, { dmg: '*1.4' }, { cd: '*.8' }, { jumps: '+3', dmg: '*1.2' }],
+    says: ['Lightning that jumps from one zombie to the next.', 'Two more jumps.', '40% more damage.', 'Strikes 20% more often.', 'Three more jumps, and it hits harder.'],
+    evo: { name: 'The Power Cut', says: 'Whatever it hits three times gets a bolt from above.', up: { strike: '+3', dmg: '*1.25', jumps: '+3' } },
+  },
+  gamer: {
+    name: 'The Gamer', gun: 'Drones', with: 'skill', kit: { n: 2, dmg: 36, rate: 3.2, bombs: 0 },
+    up: [{ n: '+1' }, { dmg: '*1.4' }, { n: '+1' }, { n: '+1', rate: '*1.2' }],
+    says: ['Two drones that fly ahead and do their own aiming.', 'Another drone.', '40% more damage.', 'Another drone.', 'Another drone, and they all fire faster.'],
+    evo: { name: 'The Raid', says: 'Eight drones, and they have bombs now.', up: { n: '+3', bombs: '+1', dmg: '*1.15' } },
+  },
+  dogwalker: {
+    name: 'The Dog Walker', gun: 'Good dogs', with: 'ult', kit: { n: 2, dmg: 38, rate: 2.6, v: 12, big: 0, frenzy: 0 },
+    up: [{ n: '+1' }, { dmg: '*1.4' }, { n: '+1' }, { big: '+.6', v: '*1.25' }],
+    says: ['Two dogs that run ahead and hold on.', 'Another dog.', 'They bite 40% harder.', 'Another dog.', 'Faster, and not afraid of the big ones.'],
+    evo: { name: 'The Whole Pack', says: 'Seven dogs, and every catch makes them faster.', up: { n: '+3', frenzy: '+1', dmg: '*.85' } },
+  },
+  icecream: {
+    name: 'The Ice Cream Man', gun: 'Soft serve', with: 'cold', kit: { dmg: 4, len: 9.5, fan: 0.32, chill: 0.05, brittle: 0, wave: 0 },
+    up: [{ len: '*1.2' }, { chill: '*1.5' }, { dmg: '*2' }, { brittle: '+.5' }],
+    says: ['Slows them down, then freezes them solid.', 'Reaches 20% further.', 'Freezes 50% faster.', 'Twice the damage.', 'Frozen zombies take half as much damage again.'],
+    evo: { name: 'The Ice Age', says: 'Every five seconds, everything on the road freezes.', up: { wave: '+5', dmg: '*1.6', len: '*1.2' } },
+  },
+  carpenter: {
+    name: 'The Carpenter', gun: 'Saw blades', with: 'bounce', kit: { dmg: 31, r: 0.55, cd: 1.9, n: 1, back: 0 },
+    up: [{ n: '+1' }, { dmg: '*1.4' }, { r: '*1.4' }, { n: '+1' }],
+    says: ['Blades that bounce off the kerb and never get stuck.', 'Two at a time.', '40% more damage.', 'Bigger blades.', 'Three at a time.'],
+    evo: { name: 'The Sawmill', says: 'Huge blades, and they come back.', up: { r: '*1.6', dmg: '*1.5', back: '+1' } },
+  },
+  coach: {
+    name: 'The PE Teacher', gun: 'Dodgeballs', with: 'pierce', kit: { dmg: 64, hops: 4, cd: 1.5, n: 1, grow: 0, split: 0 },
+    up: [{ hops: '+2' }, { dmg: '*1.4' }, { n: '+1' }, { hops: '+2' }],
+    says: ['A ball that bounces from head to head.', 'Two more heads.', '40% more damage.', 'Two balls.', 'Two more heads.'],
+    evo: { name: 'Dodge This', says: 'Splits in two on the first head, and hits harder with every bounce.', up: { grow: '+.04', split: '+1' } },
+  },
+  dj: {
+    name: 'The DJ', gun: 'Sound system', with: 'recruit', kit: { dmg: 78, r: 8, cd: 2.4, push: 2.6, echo: 0, drop: 0 },
+    up: [{ r: '*1.2' }, { dmg: '*1.4' }, { cd: '*.78' }, { echo: '+1' }],
+    says: ['A beat that hits everything nearby and pushes it back.', 'Louder: reaches 20% further.', '40% more damage.', 'A faster beat.', 'Every beat has an echo.'],
+    evo: { name: 'Drop the Bass', says: 'Every fourth beat hits the whole road and stuns it.', up: { drop: '+4', dmg: '*1.3' } },
+  },
+  fireworks: {
+    name: 'The Fireworks Man', gun: 'Rockets', with: 'range', kit: { dmg: 50, r: 1.4, cd: 2.1, n: 2, stars: 0 },
+    up: [{ n: '+1' }, { dmg: '*1.4' }, { n: '+1' }, { r: '*1.3', n: '+1' }],
+    says: ['Two rockets that find somebody by themselves.', 'Another rocket.', '40% more damage.', 'Another rocket.', 'Another rocket, and bigger bangs.'],
+    evo: { name: 'The Grand Finale', says: 'Eight rockets that burst into stars.', up: { n: '+3', stars: '+1' } },
+  },
+  plumber: {
+    name: 'The Plumber', gun: 'Pipe bombs', with: 'cash', kit: { dmg: 106, r: 1.7, cd: 1.4, n: 1, geyser: 0 },
+    up: [{ n: '+1' }, { dmg: '*1.4' }, { r: '*1.3' }, { n: '+1' }],
+    says: ['Leaves pipe bombs in their way.', 'Two at a time.', '40% more damage.', 'Bigger explosions.', 'Three at a time.'],
+    evo: { name: 'The Burst Main', says: 'Every bomb hits the water main, and the jet throws them back.', up: { geyser: '+1', dmg: '*1.35' } },
+  },
+  beekeeper: {
+    name: 'The Beekeeper', gun: 'Bees', with: 'dmg', kit: { n: 6, dmg: 18, rate: 1.7, hatch: 0 },
+    up: [{ n: '+3' }, { dmg: '*1.4' }, { n: '+4' }, { rate: '*1.4' }],
+    says: ['Six bees with nothing to lose.', 'Three more bees.', 'They sting 40% harder.', 'Four more bees.', 'They sting 40% faster.'],
+    evo: { name: 'The Queen', says: 'Whatever the bees kill turns into more bees.', up: { hatch: '+1', n: '+4', dmg: '*1.4' } },
+  },
+  lecturer: {
+    name: 'The Lecturer', gun: 'Laser pointer', with: 'xp', kit: { dmg: 92, ramp: 0.6, top: 4, n: 1, range: 31, through: 0 },
+    up: [{ dmg: '*1.4' }, { ramp: '*1.6' }, { through: '+1' }, { top: '+2.5' }],
+    says: ['Points at the toughest one, and it gets hotter the longer that takes.', '40% more damage.', 'Heats up faster.', 'Also burns whoever stands in between.', 'Gets much hotter in the end.'],
+    evo: { name: 'The Last Slide', says: 'Four lasers at once. Any questions?', up: { n: '+3', dmg: '*.6' } },
+  },
+  roadworker: {
+    name: 'The Road Worker', gun: 'Tar', with: 'hivis', kit: { dmg: 34, r: 2.1, slow: 0.45, life: 5, cd: 2.6, n: 1, roller: 0 },
+    up: [{ r: '*1.2' }, { slow: '+.15' }, { dmg: '*1.6' }, { n: '+1' }],
+    says: ['Tar on the road: slow, sticky and hot.', 'Bigger puddles.', 'Stickier.', '60% more damage.', 'Two puddles at a time.'],
+    evo: { name: 'The Steamroller', says: 'Every six seconds, a steamroller goes up the road.', up: { roller: '+6', dmg: '*1.2' } },
+  },
+};
+
+// ---- What two specialists of level three or more can learn from each other.
+
+export const DUOS = {
+  honey: { of: ['chef', 'beekeeper'], name: 'Smoked Honey', says: 'Whoever burns to death lets out a bee.' },
+  hottar: { of: ['chef', 'roadworker'], name: 'Hot Tar', says: 'Tar sets fire to whoever walks in it.' },
+  alaska: { of: ['chef', 'icecream'], name: 'Baked Alaska', says: 'Frozen zombies that catch fire explode.' },
+  cuts: { of: ['icecream', 'carpenter'], name: 'Cold Cuts', says: 'Saws do double damage to anything chilled.' },
+  overclock: { of: ['electrician', 'gamer'], name: 'Overclocked', says: 'Every fourth drone shot is lightning.' },
+  wetfloor: { of: ['electrician', 'plumber'], name: 'Wet Floor', says: 'Pipe bombs also give everybody nearby a shock.' },
+  lan: { of: ['gamer', 'dj'], name: 'LAN Party', says: 'On every beat, all the drones fire a volley.' },
+  beagles: { of: ['dogwalker', 'beekeeper'], name: 'Beagles', says: 'Two bees for every dog, and all of them hit 25% harder.' },
+  fetch: { of: ['dogwalker', 'coach'], name: 'Fetch', says: 'The dogs bring the ball back: it is thrown 40% more often.' },
+  innings: { of: ['pitcher', 'coach'], name: 'Extra Innings', says: 'One throw in three counts twice.' },
+  control: { of: ['farmer', 'bouncer'], name: 'Crowd Control', says: 'Zombies close by take 25% more damage from everybody.' },
+  point: { of: ['birdwatcher', 'lecturer'], name: 'Point It Out', says: 'Whatever the laser is on takes 40% more damage from everybody.' },
+  safety: { of: ['pitcher', 'fireworks'], name: 'Health and Safety', says: 'Every one of their explosions is followed by a smaller one.' },
+  firstaid: { of: ['nurse', 'dj'], name: 'First Aid Tent', says: 'Every second beat gets somebody back on their feet.' },
+  roadworks: { of: ['plumber', 'roadworker'], name: 'Roadworks', says: 'Pipe bombs land in the tar, and hit twice as hard there.' },
+  clubnight: { of: ['bouncer', 'dj'], name: 'Club Night', says: 'After every beat, the whole crowd shoots 50% faster for a second.' },
+  vet: { of: ['nurse', 'dogwalker'], name: 'The Vet', says: 'Every fifteenth zombie the dogs catch turns out to be fine, and joins you.' },
+  silver: { of: ['farmer', 'birdwatcher'], name: 'Countryside Code', says: 'Critical hits push them back and count half as much again.' },
+};
+
+// ---- Perks: everybody gets better at something. Five ranks. `per` is what one rank adds.
+
+export const PERKS = {
+  rate: { name: 'Trigger Finger', says: 'Everybody shoots 8% faster.', per: { rate: 0.08 } },
+  dmg: { name: 'Sugar Rush', says: 'Everybody does 9% more damage.', per: { dmg: 0.09 } },
+  crit: { name: 'Keen Eye', says: '5% more critical hits, and they hurt more.', per: { crit: 0.05, critX: 0.12 } },
+  pierce: { name: 'Follow-Through', says: '25% more of the crowd\u2019s bullets go through and hit the next one.', per: { pierce: 0.25 } },
+  bounce: { name: 'Ricochet', says: '15% more of the crowd\u2019s bullets bounce to somebody else.', per: { bounce: 0.15 } },
+  blast: { name: 'Extra Powder', says: 'Explosions are 8% bigger and 12% stronger.', per: { area: 0.08, blast: 0.12 } },
+  fire: { name: 'Hot Sauce', says: 'Bullets start more fires (5%), and fire burns 14% hotter.', per: { fire: 0.05, fireX: 0.14 } },
+  cold: { name: 'Brain Freeze', says: 'Bullets chill more often (6%), and it lasts 12% longer.', per: { cold: 0.06, coldX: 0.12 } },
+  shock: { name: 'Loose Wiring', says: 'Bullets spark more often (4%), and sparks hurt 14% more.', per: { shock: 0.04, shockX: 0.14 } },
+  push: { name: 'Steel Toes', says: 'Bullets push harder, and hurt 9% more up close.', per: { push: 0.12, near: 0.09 } },
+  armour: { name: 'Thick Coats', says: 'One bite in fourteen doesn\u2019t get through.', per: { armour: 0.07 } },
+  range: { name: 'Long Barrels', says: 'Everybody shoots 9% further and does 3% more damage.', per: { range: 0.09, dmg: 0.03 } },
+  skill: { name: 'Overtime', says: 'Specialists do 10% more damage.', per: { skill: 0.1 } },
+  recruit: { name: 'Word of Mouth', says: 'The more zombies you kill, the more people turn up.', per: { recruit: 1 } },
+  xp: { name: 'Quick Learners', says: '9% more experience.', per: { xp: 0.09 } },
+  cash: { name: 'Deep Pockets', says: '20% more cash, and 2% more damage.', per: { cash: 0.2, dmg: 0.02 } },
+  ult: { name: 'Loud Whistle', says: 'Your leader\u2019s trick charges 13% faster.', per: { ult: 0.13 } },
+  hivis: { name: 'High Visibility', says: 'Attacks give more warning and take 12% fewer people.', per: { hazard: -0.12, warn: 0.1, speed: 0.05 } },
+};
+export const TOP = 5; // levels a specialist has, and ranks a perk has
+
+// ---- Leaders. `plus` replaces the passive from rank five, and rank seven does the same for the trick.
+
+export const LEADERS = {
+  sarge: {
+    name: 'Sarge', line: 'Retired twice. Didn\u2019t enjoy it.', start: 'bouncer', s: { crowd: 0.15 }, says: 'The crowd does 15% more damage.', plus: { s: { crowd: 0.3 }, says: 'The crowd does 30% more damage.' },
+    ult: { name: 'Air Support', says: 'Bombs, all the way up the road.', more: 'Twice as many bombs.' },
+  },
+  nana: {
+    name: 'Nana', line: 'Eighty-one, and not finished.', start: 'pitcher', s: { after: 4 }, says: 'Four people join after every road.', plus: { s: { after: 8 }, says: 'Eight people join after every road.' },
+    ult: { name: 'Tea Time', says: 'Nobody can be bitten for five seconds, and five people join.', more: 'Eight seconds, and ten people.' },
+  },
+  kiki: {
+    name: 'Kiki', line: 'Two million followers. Some of them real.', start: 'dj', s: { gate: 0.4 }, says: 'Blue gates give 40% more people.', plus: { s: { gate: 0.7 }, says: 'Blue gates give 70% more people.' },
+    ult: { name: 'Going Live', says: 'Twelve followers turn up.', more: 'Twenty followers, and they shoot faster for a while.' },
+  },
+  tim: {
+    name: 'Tim the Intern', line: 'Unpaid. Learns fast.', start: 'gamer', s: { xp: 0.25, start: -4 }, says: '25% more experience, but four people fewer to start with.', plus: { s: { xp: 0.4, start: 0 }, says: '40% more experience.' },
+    ult: { name: 'Coffee Run', says: 'Everybody shoots twice as fast for six seconds.', more: 'Nine seconds.' },
+  },
+  lolly: {
+    name: 'The Lollipop Lady', line: 'Traffic has always stopped for her.', start: 'icecream', s: { slow: 0.1 }, says: 'Zombies are 10% slower.', plus: { s: { slow: 0.2 }, says: 'Zombies are 20% slower.' },
+    ult: { name: 'STOP', says: 'Everything on the road stands still for four seconds.', more: 'Six seconds, and they take half as much damage again.' },
+  },
+  rocco: {
+    name: 'Rocco', line: 'Does his own stunts. Other people\u2019s too.', start: 'fireworks', s: { speed: 0.25, giant: 0.2 }, says: 'Moves faster, and big zombies and bosses take 20% more damage.', plus: { s: { speed: 0.35, giant: 0.4 }, says: 'Moves much faster, and big ones take 40% more damage.' },
+    ult: { name: 'Motorbike', says: 'Rides up the road and back, through everything.', more: 'Leaves a trail of fire.' },
+  },
+  baron: {
+    name: 'The Landlord', line: 'Technically, this is his road.', start: 'plumber', s: { rent: 0.08, cash: 0.2 }, says: '8% interest after every road, and 1% more damage for every $15 you hold, up to 30%.', plus: { s: { rent: 0.12, cash: 0.4 }, says: '12% interest after every road, and 1% more damage for every $15 you hold, up to 60%.' },
+    ult: { name: 'Eviction', says: 'Hits everything on the road, and whoever it kills pays.', more: 'Hits twice as hard.' },
+  },
+  crook: {
+    name: 'Level 1 Crook', line: 'You have seen him in the ad.', start: null, s: { dmg: -0.25, grow: 0.12 }, says: 'Starts out 25% weaker. Every elite and boss makes him 12% better, for good.', plus: { s: { dmg: -0.15, grow: 0.16 }, says: 'Starts out 15% weaker. Every elite and boss makes him 16% better, for good.' },
+    ult: { name: 'Do You Know Who I Am?', says: 'Ten zombies change sides.', more: 'Twenty zombies change sides.' },
+  },
+  oops: {
+    name: 'Doctor Oops', line: 'Her licence was a printout.', start: '?', s: { luck: 0.15, ult: 0.4 }, says: 'Starts with somebody at random. Better cards, and her trick charges 40% faster.', plus: { s: { luck: 0.3, ult: 0.7 }, says: 'Starts with somebody at random. Much better cards, and her trick charges 70% faster.' },
+    ult: { name: 'Side Effects', says: 'Somebody else\u2019s trick, at random.', more: 'Always the stronger version.' },
+  },
+  keith: {
+    name: 'Keith', line: 'Got bitten. Still comes to work.', start: 'nurse', s: { turn: 0.1 }, says: 'One zombie in ten gets up again on your side.', plus: { s: { turn: 0.18 }, says: 'One zombie in six gets up again on your side.' },
+    ult: { name: 'Rise and Shine', says: 'Twelve zombies get up on your side.', more: 'Twenty-four zombies.' },
+  },
+};
+export const RANKS = [0, 300, 800, 1600, 2800, 4400, 6500, 9200, 12500, 17000]; // points for ranks one to ten
+export const RANK_SAYS = ['', '', '2% more damage for every rank.', 'Starts with a level two specialist.', '2% more damage for every rank.', 'A stronger talent.', 'Starts with six more people.', 'A stronger trick.', 'Starts with $60.', 'Starts with a level three specialist.', 'A golden outfit, and the trick is ready when a road starts.'];
+
+// ---- Souvenirs: things from the side of the road. `s` changes numbers, everything else is looked up by name in the
+// ---- fight. tier 0 is common, 1 is rare, and 2 only comes from bosses and has a catch.
+
+export const RELICS = {
+  socks: { name: 'Lucky Socks', tier: 0, says: 'Better cards.', s: { luck: 0.18 } },
+  thermos: { name: 'Thermos', tier: 0, says: 'Camps bring in eight more people.', s: { camp: 8 } },
+  tape: { name: 'Duct Tape', tier: 0, says: 'Crates and cages break 25% sooner.', s: { crate: -0.25 } },
+  hailer: { name: 'Megaphone', tier: 0, says: 'Start every road with the trick half charged.', s: { ready: 0.5 } },
+  boots: { name: 'Good Boots', tier: 0, says: 'The crew moves 25% faster.', s: { speed: 0.25 } },
+  sandwich: { name: 'Suspicious Sandwich', tier: 0, says: 'Twelve people join right now, and there is room for eight more.', s: { cap: 8 }, now: { crew: 12 } },
+  magnet: { name: 'Fridge Magnet', tier: 0, says: '15% more experience.', s: { xp: 0.15 } },
+  piggy: { name: 'Piggy Bank', tier: 0, says: '30% more cash.', s: { cash: 0.3 } },
+  cone: { name: 'Traffic Cone', tier: 0, says: 'The first six bites on every road do nothing.', s: { free: 6 } },
+  umbrella: { name: 'Umbrella', tier: 0, says: 'Attacks from above take 40% fewer people.', s: { hazard: -0.4 } },
+  lighter: { name: 'Lighter', tier: 0, says: 'Bullets start 8% more fires.', s: { fire: 0.08, fireX: 0.1 } },
+  coolbox: { name: 'Cool Box', tier: 0, says: 'Bullets chill 10% more often.', s: { cold: 0.1, coldX: 0.1 } },
+  battery: { name: 'Car Battery', tier: 0, says: 'Bullets spark 7% more often.', s: { shock: 0.07, shockX: 0.1 } },
+  spring: { name: 'Mattress Spring', tier: 0, says: '20% more bullets bounce.', s: { bounce: 0.2 } },
+  dumbbell: { name: 'Dumbbells', tier: 0, says: 'The crowd does 16% more damage.', s: { crowd: 0.16 } },
+  trophy: { name: 'Somebody\u2019s Trophy', tier: 0, says: 'Specialists do 16% more damage.', s: { skill: 0.16 } },
+  glasses: { name: 'Reading Glasses', tier: 0, says: '9% more critical hits.', s: { crit: 0.09 } },
+  doorbell: { name: 'Doorbell', tier: 0, says: 'Blue gates start four higher.', s: { door: 4 } },
+  coupons: { name: 'Coupon Book', tier: 0, says: 'Shops are 30% cheaper.', s: { shop: -0.3 } },
+  flour: { name: 'Bag of Flour', tier: 0, says: 'Explosions are 18% bigger and 10% stronger.', s: { area: 0.18, blast: 0.1 } },
+  jar: { name: 'Swear Jar', tier: 0, says: '$2 every time somebody is lost.', s: { swear: 2 } },
+  banana: { name: 'Banana Skins', tier: 0, says: 'One zombie in eight slips on the way.', s: { slip: 0.125 } },
+  tin: { name: 'Tin Opener', tier: 0, says: '25% more tins at the end of the run.', s: { tins: 0.25 } },
+  photo: { name: 'Group Photo', tier: 1, says: '1% more damage for every three people in the crew.', s: { photo: 1 } },
+  walkman: { name: 'Walkman', tier: 1, says: 'With fewer than 20 people, everybody does 60% more damage.', s: { lonely: 0.6 } },
+  mirror: { name: 'Wing Mirror', tier: 1, says: 'One shot in five is fired twice.', s: { twice: 0.2 } },
+  candle: { name: 'Birthday Candle', tier: 1, says: 'One more card at every level.', s: { cards: 1 } },
+  gnome: { name: 'Garden Gnome', tier: 1, says: 'Every twelfth zombie you kill explodes.', s: { gnome: 12 } },
+  knife: { name: 'Bread Knife', tier: 1, says: 'Critical hits do 70% more.', s: { critX: 0.7, crit: 0.03 } },
+  kennel: { name: 'Bag of Treats', tier: 1, says: 'Dogs, bees and drones do 40% more damage.', s: { pets: 0.4 } },
+  siren: { name: 'Ice Cream Van Chime', tier: 1, says: 'Anything chilled or burning takes 20% more damage.', s: { sick: 0.2 } },
+  remote: { name: 'Universal Remote', tier: 1, says: 'The trick keeps a third of its charge.', s: { keep: 0.34 } },
+  plaster: { name: 'Box of Plasters', tier: 1, says: 'One bite in eight doesn\u2019t get through.', s: { armour: 0.125 } },
+  goldwatch: { name: 'Gold Watch', tier: 1, says: 'The longer the road, the faster everybody shoots: up to 30%.', s: { watch: 0.3 } },
+  scratch: { name: 'Scratch Card', tier: 1, says: 'Cards are rare or better one time in three.', s: { luck: 0.5 } },
+  heart: { name: 'Spare Key', tier: 1, says: 'When your leader falls, they get up again. Once.', s: {}, now: { lives: 1 } },
+  contract: { name: 'The Small Print', tier: 2, says: '45% more damage. Camps no longer bring in people.', s: { dmg: 0.45, nocamp: 1 } },
+  crown: { name: 'Paper Crown', tier: 2, says: 'Room for one more specialist. Blue gates give 25% less.', s: { slots: 1, gate: -0.25 } },
+  bell: { name: 'Lead Coats', tier: 2, says: 'One bite in three doesn\u2019t get through. The crew moves 25% slower.', s: { armour: 0.33, speed: -0.25 } },
+  vip: { name: 'VIP Pass', tier: 2, says: 'Room for 30 more people, and blue gates give 30% more. Everything in shops costs half as much again.', s: { cap: 30, gate: 0.3, shop: 0.5 } },
+  copier: { name: 'Photocopier', tier: 2, says: 'Every third level counts twice. Zombies have 10% more health.', s: { copy: 3, foe: 0.1 } },
+  hourglass: { name: 'Egg Timer', tier: 2, says: 'Zombies are 18% slower, and so is the trick\u2019s charge by 40%.', s: { slow: 0.18, ult: -0.4 } },
+  jackpot: { name: 'Fruit Machine', tier: 2, says: 'Every card is rare or better. One fewer to choose from.', s: { luck: 3, cards: -1 } },
+  engine: { name: 'Loud Engine', tier: 2, says: 'Everybody shoots 35% faster. There are 15% more zombies.', s: { rate: 0.35, more: 0.15 } },
+};
+
+// ---- Zombies. hp is in pistol damage: 10 is one shot. v: how much faster than the road they come. cost: how much of
+// ---- a road's budget one takes up, and what it is worth.
+
+export const ZOMBIES = {
+  shambler: { name: 'Shambler', says: 'Slow, but there are always more.', hp: 38, v: 1.3, r: 0.42, cost: 1 },
+  runner: { name: 'Jogger', says: 'Never missed a morning.', hp: 26, v: 4.4, r: 0.38, cost: 1.1 },
+  bucket: { name: 'Buckethead', says: 'Small shots hardly hurt him. Hit hard.', hp: 48, v: 1.2, r: 0.43, cost: 2, armour: 6 },
+  big: { name: 'Big Dave', says: 'Takes a lot, and takes three people with every bite.', hp: 330, v: 0.9, r: 0.85, cost: 8, heavy: 1, bite: 3 },
+  spitter: { name: 'Spitter', says: 'Keeps his distance. Get out of the circle.', hp: 64, v: 1.6, r: 0.45, cost: 3 },
+  dog: { name: 'Bad Dog', says: 'Fast, and never in a straight line.', hp: 24, v: 5.4, r: 0.4, cost: 1.3 },
+  crawler: { name: 'Crawler', says: 'Half the zombie, twice the hurry.', hp: 11, v: 3.4, r: 0.32, cost: 0.5 },
+  bloater: { name: 'Bloater', says: 'Bursts. Make sure it happens over there.', hp: 120, v: 1.5, r: 0.68, cost: 3 },
+  riot: { name: 'Riot Cop', says: 'The shield has to go first. Explosions don\u2019t care.', hp: 80, v: 1.1, r: 0.5, cost: 4, shield: 210 },
+  screamer: { name: 'Screamer', says: 'Everybody near her runs. Shoot her first.', hp: 100, v: 1.1, r: 0.45, cost: 4 },
+  leaper: { name: 'Leaper', says: 'Lands where you were standing.', hp: 46, v: 2.4, r: 0.42, cost: 2.4 },
+  doll: { name: 'Nesting Doll', says: 'There is a smaller one inside. And another.', hp: 110, v: 1.3, r: 0.7, cost: 4 },
+  soldier: { name: 'Soldier', says: 'Remembers how to shoot. Slowly.', hp: 130, v: 1.3, r: 0.48, cost: 4, armour: 4 },
+  charger: { name: 'Prop Forward', says: 'Looks at you, then doesn\u2019t stop.', hp: 380, v: 0.9, r: 0.85, cost: 9, heavy: 1, bite: 4 },
+  doctor: { name: 'Night Doctor', says: 'Gets the others back up. Deal with him first.', hp: 170, v: 1.2, r: 0.46, cost: 6 },
+  phantom: { name: 'Phantom', says: 'Half the time, there is nobody there to hit.', hp: 74, v: 2, r: 0.42, cost: 3 },
+  nest: { name: 'The Nest', says: 'Doesn\u2019t move. Doesn\u2019t need to.', hp: 620, v: 0, r: 1.15, cost: 10, heavy: 1, bite: 4 },
+};
+/** What can come out of the ground in each world, with how often. */
+export const FAUNA = [
+  { shambler: 10, runner: 4, bucket: 2.5, big: 0.9, spitter: 1.2, dog: 1.6 },
+  { shambler: 8, runner: 3, bucket: 2, big: 1, spitter: 1, dog: 1, crawler: 3, bloater: 1.6, riot: 1.3, screamer: 0.7, leaper: 2, doll: 1 },
+  { shambler: 7, runner: 3, bucket: 2, big: 1, spitter: 0.8, crawler: 2, bloater: 1.2, riot: 1.2, screamer: 0.7, leaper: 1.5, doll: 0.8, soldier: 1.8, charger: 0.8, doctor: 0.6, phantom: 2, nest: 0.45 },
+];
+/** What makes an elite one. */
+export const TRAITS = {
+  swift: { name: 'Swift', says: 'twice as fast' },
+  tough: { name: 'Armoured', says: 'small shots hardly hurt' },
+  healing: { name: 'Healing', says: 'keeps getting better' },
+  splitting: { name: 'Splitting', says: 'falls apart into four' },
+  blazing: { name: 'Blazing', says: 'sets fire to the road' },
+  popular: { name: 'Popular', says: 'brings friends' },
+  shielded: { name: 'Shielded', says: 'has a shield that comes back' },
+};
+export const ELITES = ['Barry from Accounts', 'The Neighbour', 'Uncle Graham', 'The Traffic Warden', 'Coach Pete', 'The Estate Agent', 'Lord Mayor', 'The Night Manager', 'Aunt Hilda', 'The Lifeguard', 'Mister Whiskers', 'The Head Waiter'];
+
+export const BOSSES = {
+  bus: { name: 'The School Bus', line: 'No stops.', world: 0, hp: 1, says: 'Drives straight at you. Watch the lanes.' },
+  butcher: { name: 'The Butcher', line: 'Fresh today.', world: 0, hp: 0.95, says: 'Throws cleavers where you stand.' },
+  harbour: { name: 'The Harbour Master', line: 'You can\u2019t park there.', world: 1, hp: 1, says: 'Swings an anchor across the road. Find the gap.' },
+  commuter: { name: 'The Commuters', line: 'All change, please.', world: 1, hp: 1, says: 'Lose the carriages, then the engine.' },
+  tank: { name: 'The Tank', line: 'Somebody left the keys in.', world: 2, hp: 1, says: 'Shells everywhere, and a thick front.' },
+  zero: { name: 'Patient Zero', line: 'He only had a cough.', world: 2, hp: 1.05, says: 'Everything the others do, and beams.' },
+  hand: { name: 'The Hand', line: 'Can you do better than this?', world: 2, hp: 1.15, says: 'It has been playing your game all along. Badly.' },
+};
+
+export const WORLDS = [
+  { name: 'Sunny Acres', line: 'A lovely place to raise a family.', bosses: ['bus', 'butcher'] },
+  { name: 'The Docks', line: 'Everything comes in through here.', bosses: ['harbour', 'commuter'] },
+  { name: 'Mount Misery', line: 'It started up here.', bosses: ['tank', 'zero'] },
+];
+export const ROWS = 7; // stops in a world, the boss included
+
+// ---- Roads. What makes one different from the next. gates, crates, foes: more or less than usual.
+
+export const SCENES = {
+  plain: { name: 'Open road', says: 'Nothing special. Zombies.', from: 0, odds: 5 },
+  rush: { name: 'Rush hour', says: 'Mostly joggers and dogs, and they are all late.', from: 0, odds: 2, only: { runner: 6, dog: 3, shambler: 2, leaper: 2 }, foes: 1.1 },
+  toll: { name: 'Toll road', says: 'Twice as many gates.', from: 0, odds: 2, gates: 1.9, foes: 1.05 },
+  delivery: { name: 'Delivery day', says: 'Crates all over the road.', from: 0, odds: 2, crates: 2.2 },
+  petrol: { name: 'Petrol spill', says: 'Red barrels everywhere. They go off.', from: 0, odds: 2, barrels: 7, foes: 1.15 },
+  jam: { name: 'Traffic jam', says: 'Wrecks in the way. Bullets don\u2019t go through cars.', from: 0, odds: 2, wrecks: 7 },
+  mines: { name: 'Minefield', says: 'Watch where you walk.', from: 1, odds: 1.6, mines: 16 },
+  gym: { name: 'Gym night', says: 'Fewer of them, but all of them big.', from: 1, odds: 1.6, only: { big: 5, shambler: 4, bloater: 2, charger: 2, bucket: 3 }, foes: 1.1 },
+  fog: { name: 'Fog', says: 'You see them late.', from: 1, odds: 1.4, fog: 1, foes: 0.95 },
+  nursery: { name: 'Nesting ground', says: 'Hundreds of small ones.', from: 1, odds: 1.5, only: { crawler: 12, doll: 1.5, shambler: 3 }, foes: 1.15 },
+  ghosts: { name: 'Old cemetery', says: 'Now you see them.', from: 2, odds: 1.5, only: { phantom: 6, shambler: 6, doctor: 0.8, crawler: 2 } },
+  barracks: { name: 'Barracks', says: 'They kept their helmets on.', from: 2, odds: 1.5, only: { soldier: 5, riot: 2, bucket: 4, runner: 2 } },
+};
+
+// ---- The hideout: what tins buy, for good. Costs go up by `more` with every level.
+
+export const HIDEOUT = {
+  bunks: { name: 'Bunk Beds', says: 'Two more people at the start.', top: 10, cost: 30, more: 1.34, s: { start: 2 } },
+  range: { name: 'Shooting Range', says: 'The crowd does 5% more damage.', top: 10, cost: 30, more: 1.38, s: { crowdX: 0.05 } },
+  workshop: { name: 'Workshop', says: 'Specialists do 5% more damage.', top: 10, cost: 35, more: 1.38, s: { skillX: 0.05 } },
+  canteen: { name: 'Canteen', says: 'Room for six more people.', top: 10, cost: 40, more: 1.34, s: { cap: 6 } },
+  track: { name: 'Running Track', says: 'Everybody shoots 2.5% faster.', top: 10, cost: 55, more: 1.38, s: { rateX: 0.025 } },
+  sewing: { name: 'Sewing Room', says: '2% more bites don\u2019t get through.', top: 8, cost: 60, more: 1.42, s: { armour: 0.02 } },
+  library: { name: 'Library', says: '4% more experience.', top: 8, cost: 50, more: 1.4, s: { xp: 0.04 } },
+  kitchen: { name: 'Kitchen', says: 'Camps bring in three more people.', top: 6, cost: 45, more: 1.5, s: { camp: 3 } },
+  office: { name: 'Recruiting Office', says: 'Blue gates give 6% more people.', top: 6, cost: 75, more: 1.5, s: { gate: 0.06 } },
+  cashbox: { name: 'Cash Box', says: '$15 more at the start.', top: 6, cost: 40, more: 1.5, s: { money: 15 } },
+  siren: { name: 'Siren', says: 'The leader\u2019s trick charges 5% faster.', top: 6, cost: 60, more: 1.5, s: { ult: 0.05 } },
+  lookout: { name: 'Lookout', says: 'Slightly better cards.', top: 6, cost: 80, more: 1.55, s: { luck: 0.05 } },
+  radio: { name: 'Radio Mast', says: 'One more chance to swap your cards in every run.', top: 4, cost: 110, more: 1.9, s: { rerolls: 1 } },
+  list: { name: 'Do-Not-Call List', says: 'Strike one more card off for the rest of a run.', top: 3, cost: 140, more: 2, s: { bans: 1 } },
+  cannery: { name: 'Cannery', says: '8% more tins from every run.', top: 8, cost: 90, more: 1.5, s: { tins: 0.08 } },
+  spare: { name: 'Spare Room', says: 'Room for one more specialist in every run.', top: 1, cost: 1100, more: 1, s: { slots: 1 } },
+  coffee: { name: 'Coffee Machine', says: 'One more card to choose from at every level.', top: 1, cost: 1800, more: 1, s: { cards: 1 } },
+  flares: { name: 'Flare Gun', says: 'Once per run, your leader gets up again.', top: 2, cost: 800, more: 3.2, s: { lives: 1 } },
+};
+
+/** Harder and harder, one rule at a time. All the rules up to the level you play at count together. */
+export const THREATS = [
+  { says: 'Zombies have 10% more health.', s: { foe: 0.1 } },
+  { says: 'You start with four people fewer.', s: { start: -4 } },
+  { says: 'Zombies are 6% faster.', s: { slow: -0.06 } },
+  { says: 'Elites have two traits.', s: { traits: 1 } },
+  { says: 'Something else is waiting at the end of the road.', s: { hand: 1 } },
+  { says: 'Shops charge 25% more.', s: { shop: 0.25 } },
+  { says: 'There are 10% more zombies.', s: { more: 0.1 } },
+  { says: 'Camps bring in a third fewer people.', s: { campX: -0.34 } },
+  { says: 'Red gates start lower, and are harder to talk round.', s: { red: 0.5 } },
+  { says: 'Bosses have 20% more health.', s: { bossX: 0.2 } },
+  { says: 'Attacks give 15% less warning.', s: { warn: -0.15 } },
+  { says: 'Zombies have another 12% more health.', s: { foe: 0.12 } },
+  { says: 'Big zombies take one more person with every bite.', s: { bite: 1 } },
+  { says: 'You need 12% more experience for every level.', s: { xp: -0.12 } },
+  { says: 'The last boss doesn\u2019t come alone.', s: { duel: 1 } },
+];
+
+// ---- Events. What the choices do is in run.js, by the same names.
+
+export const EVENTS = {
+  pins: { name: 'Pull the pin', says: 'A man in a dressing gown is stuck behind two golden pins. Above one of them is a heap of coins. Above the other is a lot of lava. He won\u2019t say which.', choices: [['left', 'Pull the left one'], ['right', 'Pull the right one'], ['leave', 'Leave him to it']] },
+  skip: { name: 'The tiny \u2715', says: 'There is a \u2715 in the sky, no bigger than a fingernail. If you could hit exactly that, you could skip whatever comes next.', choices: [['tap', 'Aim for the \u2715'], ['wait', 'Wait the full 30 seconds']] },
+  busstop: { name: 'Bus stop', says: 'Nine people are waiting for a bus that isn\u2019t coming. They have been queueing properly this whole time.', choices: [['invite', 'Ask them along'], ['bags', 'Offer to look after their bags']] },
+  merge: { name: 'Merge', says: 'A machine hums at the side of the road. The picture on it shows two people going in, and one coming out, slightly larger.', choices: [['merge', 'Put two specialists in'], ['walk', 'Absolutely not']] },
+  vending: { name: 'Vending machine', says: 'It still works. It takes notes, and it doesn\u2019t give change.', choices: [['buy', 'Put $45 in'], ['kick', 'Kick it'], ['walk', 'Walk on']] },
+  reviews: { name: 'The comments', says: 'Somebody has nailed ten years of reviews to a barn door. They are all about you.', choices: [['read', 'Read every single one'], ['burn', 'Burn the barn']] },
+  wheel: { name: 'Daily spin', says: 'A large wheel with eight prizes on it, all of them amazing. It seems to slow down in odd places.', choices: [['spin', 'Spin it'], ['walk', 'Come back tomorrow']] },
+  pro: { name: 'Level 99 player', says: 'He has every hat. He\u2019ll train one of your people personally, for a fee: eight of the others have to go and watch his videos.', choices: [['train', 'Send eight people off'], ['walk', 'Mute him']] },
+  gate: { name: 'A gate in a field', says: 'No road, no fence. Just a gate, with \u00d72 on it. Somebody has tried to paint over a line of small print.', choices: [['through', 'Walk through it'], ['around', 'Walk around it']] },
+  gym: { name: 'The gym is open', says: 'Twenty-four hours, it says on the door, and they meant it. The rowing machines are still warm.', choices: [['train', 'Train a perk'], ['raid', 'Raid the vending corner']] },
+  trial: { name: 'Free trial', says: 'A souvenir of your choice, no strings attached. The man with the clipboard keeps his thumb over one paragraph.', choices: [['sign', 'Sign'], ['read', 'Move his thumb']] },
+  shelter: { name: 'The shelter', says: 'A concrete door, a light under it, and voices. They have tinned peaches and a lot of questions.', choices: [['stay', 'Stay for the night'], ['swap', 'Swap stories for supplies']] },
+  dog: { name: 'A good dog', says: 'It has been following you since the last road. It has a tag that says \u201cBoss\u201d.', choices: [['keep', 'Keep it'], ['owner', 'Look for the owner']] },
+  survey: { name: 'Two-minute survey', says: '\u201cHow likely are you to recommend this apocalypse to a friend?\u201d The box for comments is quite large.', choices: [['ten', 'Ten out of ten'], ['one', 'One out of ten']] },
+  tower: { name: 'The tower', says: 'A tower with a number on every floor. The people inside only fight whoever has a smaller one.', choices: [['climb', 'Send your best up'], ['sell', 'Sell tickets']] },
+  petrol: { name: 'Petrol station', says: 'The pumps are full, the shop is open, and nobody is smoking for once.', choices: [['fill', 'Fill every bottle you have'], ['shop', 'Look around the shop']] },
+  actor: { name: 'The actor from the ad', says: '\u201cI don\u2019t really play it,\u201d he says. \u201cThey just told me to look surprised.\u201d He\u2019d like to come along and see what it\u2019s about.', choices: [['join', 'Let him join, with his crew'], ['sign', 'Ask for an autograph']] },
+  storm: { name: 'Shortcut', says: 'The short way goes past the old hospital. The long way goes past a very nice view.', choices: [['short', 'The short way'], ['long', 'The long way']] },
+};
