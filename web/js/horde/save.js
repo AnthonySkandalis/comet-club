@@ -74,7 +74,7 @@ export const keyTo = (kind, id) => Object.keys(DEEDS).find((d) => DEEDS[d].gives
 // ---- The save itself
 
 export const fresh = (dev) => ({ v: 1, dev, by: { [dev]: { tins: 0, lead: {}, n: {} } }, up: {}, deeds: {}, seen: {}, best: {} });
-const most = (a = {}, b = {}) => { const o = { ...a }; for (const k in b) o[k] = Math.max(o[k] || 0, b[k]); return o; };
+const most = (a = {}, b = {}) => { const o = { ...a }; for (const k in b) if (b[k] > 0) o[k] = Math.max(o[k] || 0, b[k]); return o; };
 /** Two saves become one. The order doesn't matter, and neither does doing it again. */
 export function merge(a, b) {
   if (!b?.by) return a;
@@ -93,9 +93,9 @@ export function tidy(m) {
   const by = {};
   for (const dev of Object.keys(m.by).filter(isId).slice(0, 40)) { const d = m.by[dev] || {}; by[dev] = { tins: Math.min(1e7, Math.max(0, Math.floor(Number(d.tins) || 0))), lead: nums(d.lead), n: nums(d.n) }; }
   const up = {};
-  for (const k in m.up || {}) if (HIDEOUT[k]) up[k] = Math.min(HIDEOUT[k].top, Math.max(0, Math.floor(Number(m.up[k]) || 0)));
+  for (const k in m.up || {}) if (Object.hasOwn(HIDEOUT, k) && m.up[k] >= 1) up[k] = Math.min(HIDEOUT[k].top, Math.floor(m.up[k]));
   const deeds = {};
-  for (const k in m.deeds || {}) if (DEEDS[k]) deeds[k] = 1;
+  for (const k in m.deeds || {}) if (Object.hasOwn(DEEDS, k)) deeds[k] = 1;
   return { v: 1, dev: isId(String(m.dev)) ? String(m.dev) : 'x', by, up, deeds, seen: nums(m.seen, 1), best: nums(m.best) };
 }
 

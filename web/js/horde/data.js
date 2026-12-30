@@ -146,7 +146,7 @@ export const DUOS = {
   point: { of: ['birdwatcher', 'lecturer'], name: 'Point It Out', says: 'Whatever the laser is on takes 40% more damage from everybody.' },
   safety: { of: ['pitcher', 'fireworks'], name: 'Health and Safety', says: 'Every one of their explosions is followed by a smaller one.' },
   firstaid: { of: ['nurse', 'dj'], name: 'First Aid Tent', says: 'Every second beat gets somebody back on their feet.' },
-  roadworks: { of: ['plumber', 'roadworker'], name: 'Roadworks', says: 'Pipe bombs land in the tar, and hit twice as hard there.' },
+  roadworks: { of: ['plumber', 'roadworker'], name: 'Roadworks', says: 'Pipe bombs hit twice as hard in the tar.' },
   clubnight: { of: ['bouncer', 'dj'], name: 'Club Night', says: 'After every beat, the whole crowd shoots 50% faster for a second.' },
   vet: { of: ['nurse', 'dogwalker'], name: 'The Vet', says: 'Every fifteenth zombie the dogs catch turns out to be fine, and joins you.' },
   silver: { of: ['farmer', 'birdwatcher'], name: 'Countryside Code', says: 'Critical hits push them back and count half as much again.' },

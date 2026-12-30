@@ -180,7 +180,7 @@ export function walk(f) {
     if (q.stun > 0) { q.stun -= DT; go = 0; }
     for (const o of pools) {
       if (q.up > 0 || (o.x - q.x) ** 2 + (o.y - q.y) ** 2 > (o.r + q.r * 0.5) ** 2) continue;
-      if (o.k === 'tar') { if (!q.boss) go *= 1 - o.slow * (q.h ? 0.5 : 1); if (f.duo.has('hottar') && f.kits.chef) f.burn(q, f.kits.chef.burn * f.skillD * 0.6, 'chef', 1); }
+      if (o.k === 'tar') { if (!q.boss) go *= 1 - o.slow * (q.h ? 0.5 : 1); if (f.duo.has('hottar') && f.kits.chef) f.burn(q, f.kits.chef.burn * f.skillD, 'chef', 2); }
       if (o.k === 'fire') f.burn(q, o.d, o.who, 1.2);
       else if (f.hurt(q, o.d * DT, o.who, 1)) break;
     }
@@ -260,5 +260,5 @@ export function fell(f, q, who) {
     // Whoever he brought along loses interest.
     for (const o of f.zones) if (o.look === 'rock' || o.look === 'fire') o.t = 0;
   }
-  if (f.duo.has('honey') && q.fire > 0 && !q.h) bee(f, q.x, q.y, 7);
+  if (f.duo.has('honey') && q.fire > 0 && !q.h) bee(f, q.x, q.y, 10);
 }

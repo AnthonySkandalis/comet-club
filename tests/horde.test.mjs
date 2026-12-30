@@ -1,0 +1,296 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import * as D from '../web/js/horde/data.js';
+import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, PERK_SLOTS } from '../web/js/horde/rules.js';
+import { chart, begin, everything, Run, MODES, FAIR, REWARDS } from '../web/js/horde/run.js';
+import * as S from '../web/js/horde/save.js';
+import { POWER } from '../web/js/horde/fight.js';
+import { POWERS } from '../web/js/horde/road.js';
+import { has } from '../web/js/horde/icons.js';
+import { model, MODELS } from '../web/js/horde/models.js';
+import { STANDS, YARD } from '../web/js/horde/trinkets.js';
+import { playRoad, playRun, pickCard } from '../scripts/horde-bot.mjs';
+import { believable } from '../worker/src/horde.js';
+
+const { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, WORLDS, SCENES, HIDEOUT, THREATS, EVENTS, GUNS, FAUNA, ROWS, TOP } = D;
+const ids = Object.keys;
+const FULL = Object.fromEntries(ids(HIDEOUT).map((h) => [h, HIDEOUT[h].top]));
+/** A crew in the middle of a run. */
+const crew = (o = {}) => ({ ...begin({ seed: 1, leader: 'sarge' }).b, crew: 40, sp: [{ id: 'bouncer', lv: 3, evo: 0 }], ...o });
+const opts = (mode, seed, o = {}) => ({ seed, mode, leader: ids(LEADERS)[seed % 10], open: everything(), ...(mode === 'free' ? {} : FAIR), ...(mode === 'daily' ? { day: '2027-01-01' } : mode === 'code' ? { code: 'HARD-KEITH' } : {}), ...o });
+const resultOf = ({ st }) => ({ score: st.score, stops: st.been.length, kills: st.stats.kills, bosses: st.stats.bosses, most: st.stats.most, level: st.b.level, secs: Math.round(st.stats.ticks / 60), won: st.stats.wins ? 1 : 0, leader: st.b.leader, crew: st.b.sp.map((m) => m.id) });
+
+test('everything in it points at something that exists', () => {
+  assert.deepEqual(ids(SPECIALISTS).map((s) => SPECIALISTS[s].with).sort(), ids(PERKS).sort(), 'every perk is the last step for exactly one person');
+  for (const s in SPECIALISTS) {
+    const { kit, up, evo, says } = SPECIALISTS[s];
+    assert.equal(up.length, TOP - 1);
+    assert.equal(says.length, TOP);
+    for (const step of [...up, evo.up]) for (const k in step) assert.ok(k in kit, `${s} has no ${k}`);
+    for (let lv = 1; lv <= TOP; lv++) for (const v of Object.values(kitOf({ id: s, lv, evo: lv === TOP ? 1 : 0 }))) assert.ok(Number.isFinite(v));
+    assert.ok(ids(DUOS).some((d) => DUOS[d].of.includes(s)), `${s} has nobody to work with`);
+  }
+  assert.equal(new Set(ids(DUOS).map((d) => [...DUOS[d].of].sort().join())).size, ids(DUOS).length, 'no two duos of the same two people');
+  for (const d in DUOS) assert.ok(DUOS[d].of.every((s) => SPECIALISTS[s]));
+  for (const l in LEADERS) assert.ok(LEADERS[l].start === null || LEADERS[l].start === '?' || SPECIALISTS[LEADERS[l].start], l);
+  FAUNA.forEach((f) => ids(f).forEach((z) => assert.ok(ZOMBIES[z], z)));
+  for (const z in ZOMBIES) assert.ok(FAUNA.some((f) => f[z]), `nobody ever meets a ${z}`);
+  for (const s in SCENES) for (const z in SCENES[s].only || {}) assert.ok(ZOMBIES[z], z);
+  WORLDS.forEach((w, i) => w.bosses.forEach((b) => assert.equal(BOSSES[b].world, i)));
+  for (const p of POWERS) assert.ok(POWER[p], p);
+  // Every number anywhere adds up with the others.
+  const finite = (b, what) => { for (const [k, v] of Object.entries(statsOf(b))) assert.ok(Number.isFinite(v), `${what} breaks ${k}`); };
+  for (const p in PERKS) finite(crew({ perks: { [p]: TOP } }), p);
+  for (const r in RELICS) finite(crew({ relics: [r] }), r);
+  for (const u in HIDEOUT) finite(crew({ up: { [u]: HIDEOUT[u].top } }), u);
+  for (const leader in LEADERS) for (const rank of [1, 5, 10]) finite(crew({ leader, rank }), leader);
+  finite(crew({ threat: THREATS.length }), 'the highest threat');
+});
+
+test('everything has a picture', () => {
+  const names = ['shambler0', ...ids(ZOMBIES).filter((z) => z !== 'shambler'), ...ids(SPECIALISTS), ...ids(LEADERS), ...ids(GUNS).map((g) => 'gun_' + g), ...ids(RELICS).map((r) => 'r_' + r),
+    ...ids(HIDEOUT).map((u) => 'y_' + u), ...ids(STANDS).map((e) => 'e_' + e), ...ids(BOSSES).map((b) => (b === 'commuter' ? 'b_engine' : 'b_' + b)), 'clone', 'crown', 'shield', 'b_car', 'y_fire'];
+  for (const n of names) assert.ok(MODELS.includes(n), `no model called ${n}`);
+  for (const u in HIDEOUT) assert.ok(YARD[u] && has(u), u);
+  for (const n of MODELS) for (const fine of [1, 0.62]) {
+    const { vertices, indices } = model(n, fine), dots = vertices.byteLength / 24, f = new Float32Array(vertices);
+    assert.ok(indices.length >= 3 && indices.length % 3 === 0 && indices.length < 26000, `${n} has ${indices.length / 3} triangles`);
+    assert.ok(indices.every((i) => i < dots), `${n} points past its end`);
+    for (let i = 0; i < dots; i++) for (let j = 0; j < 3; j++) assert.ok(Number.isFinite(f[i * 6 + j]), `${n} has a hole in it`);
+  }
+  for (const n of [...ids(PERKS), ...ids(REWARDS), 'fight', 'elite', 'boss', 'camp', 'shop', 'event', 'supply', 'level', 'ult', 'tins', 'star', 'lock', 'tick']) assert.ok(has(n), `no icon for ${n}`);
+});
+
+test('every map can be walked from any start to the boss, with a camp on the way', () => {
+  for (let seed = 0; seed < 400; seed++) for (const rows of [ROWS, MODES.daily.rows]) {
+    const world = seed % 5, map = chart(seed, world, rows, seed % 2), last = rows - 1;
+    assert.deepEqual(chart(seed, world, rows, seed % 2), map, 'the same for everybody');
+    assert.equal(map.length, rows);
+    let here = [0, 1, 2].filter((l) => map[0][l]);
+    assert.ok(here.length >= 2, 'at least two ways to begin');
+    for (let r = 0; r < last; r++) {
+      const next = new Set();
+      for (const l of here) {
+        const n = map[r][l];
+        assert.ok(n.to.length > 0, 'no dead ends');
+        for (const t of n.to) { assert.ok(map[r + 1][t], 'no roads to nowhere'); assert.ok(r === last - 1 || Math.abs(t - l) <= 1); next.add(t); }
+        if (n.k === 'fight') assert.ok(n.gift in REWARDS && SCENES[n.scene].from <= world);
+        if (n.k === 'elite') assert.ok(r > 1 || rows < 6);
+      }
+      assert.deepEqual([...next].sort(), [0, 1, 2].filter((l) => map[r + 1][l]), 'no stops that nobody can get to');
+      here = [...next];
+    }
+    assert.ok(map[last - 1].every((n) => !n || n.k === 'camp'));
+    assert.ok(BOSSES[map[last][1].boss]);
+    if (rows === ROWS) for (const k of ['shop', 'elite', 'event']) assert.ok(map.some((row) => row.some((n) => n?.k === k)), `no ${k} on ${seed}`);
+  }
+});
+
+/** Clicks through whatever comes up, until there is a map, a road or the end. */
+function through(run, d) {
+  for (let i = 0; i < 60; i++) {
+    const { st, b } = run, { now } = st;
+    if (st.cards) { run.take(d.int(0, st.cards.length - 1)); continue; }
+    if (['map', 'road', 'end', 'won'].includes(now.k)) return now.k;
+    if (now.k === 'relic' || now.k === 'gun') run.pick(d.int(-1, now.offers.length - 1));
+    else if (now.k === 'teach') run.teach(d.pick(b.sp.filter((m) => m.lv < TOP)).id);
+    else if (now.k === 'drill') run.drill(ids(b.perks).find((p) => b.perks[p] < TOP));
+    else if (now.k === 'merge') run.merge(b.sp[0].id, b.sp[1].id);
+    else if (now.k === 'camp') run.camp(d.pick(['rest', 'train', 'forage']));
+    else if (now.k === 'event') run.choose(d.pick(EVENTS[now.id].choices)[0]);
+    else run.leave();
+  }
+  assert.fail(`stuck at ${run.now.k}`);
+}
+
+test('every choice by the side of the road leads somewhere, for rich and poor', () => {
+  const crews = {
+    fresh: {}, broke: { crew: 0, cash: 0, sp: [{ id: 'chef', lv: 1, evo: 0 }, { id: 'coach', lv: 1, evo: 0 }], perks: { dmg: 1 } }, rich: { crew: 60, cash: 500, sp: ['bouncer', 'nurse', 'farmer'].map((id, i) => ({ id, lv: i + 2, evo: 0 })), perks: { rate: 2, fire: 1 } },
+    done: { crew: 80, cash: 90, sp: ['bouncer', 'nurse', 'farmer', 'chef', 'dogwalker'].map((id) => ({ id, lv: TOP, evo: 1 })), perks: { rate: 5, fire: 5, dmg: 5, crit: 5, push: 5, armour: 5 }, relics: ids(RELICS) },
+  };
+  for (const id in EVENTS) {
+    for (const [k] of EVENTS[id].choices) for (const who in crews) for (let seed = 0; seed < 12; seed++) {
+      const st = begin({ seed, leader: 'sarge' }), run = new Run(st);
+      Object.assign(st.b, structuredClone(crews[who]));
+      st.row = 2; st.lane = [0, 1, 2].find((l) => st.map[2][l]); st.now = { k: 'event', id }; st.told = [id];
+      if (id === 'merge' && st.b.sp.length < 3) continue; // it doesn't come up
+      run.choose(k);
+      assert.notEqual(st.now.k, 'event', `${id}.${k} does nothing`);
+      assert.match(st.now.text, /^[A-Z\u201c0-9].*[.!?\u201d]$/, `${id}.${k}: ${st.now.text}`);
+      assert.doesNotMatch(st.now.text, /undefined|NaN|null|-\d|\$-/, `${id}.${k}: ${st.now.text}`);
+      assert.ok(['map', 'road'].includes(through(run, new Dice(seed))));
+      assert.ok(st.b.crew >= 0 && st.b.cash >= 0 && Number.isInteger(st.b.crew) && Number.isInteger(st.b.cash), `${id}.${k} leaves ${st.b.crew} people and $${st.b.cash}`);
+    }
+  }
+});
+
+test('cards are always something you can use', () => {
+  const d = new Dice(5);
+  for (let seed = 0; seed < 60; seed++) {
+    const st = begin({ seed, leader: ids(LEADERS)[seed % 10], rank: 1 + (seed % 10), up: seed % 2 ? FULL : {} }), run = new Run(st), { b } = st;
+    if (seed % 3 === 0) b.relics.push('jackpot', 'candle');
+    b.cash = 300;
+    run.level(45);
+    for (let n = 0; st.cards; n++) {
+      assert.ok(st.cards.length >= 2, 'something to choose from');
+      assert.equal(new Set(st.cards.map((c) => c.k + c.id)).size, st.cards.length, 'never the same card twice');
+      if (!b.sp.length) assert.ok(st.cards.every((c) => c.k === 'sp'));
+      for (const c of st.cards) {
+        if (['sp', 'perk', 'duo'].includes(c.k)) assert.ok(!b.banned.includes(c.id));
+        if (c.k === 'sp') { const m = b.sp.find((x) => x.id === c.id); assert.ok(c.to > (m?.lv || 0) && c.to <= TOP); if (!m) assert.ok(b.sp.length < run.slots); }
+        if (c.k === 'perk') { assert.ok(c.to > (b.perks[c.id] || 0) && c.to <= TOP); if (!b.perks[c.id]) assert.ok(ids(b.perks).length < PERK_SLOTS); }
+        if (c.k === 'evo') assert.ok(canEvolve(b, b.sp.find((x) => x.id === c.id)) && !b.banned.includes('evo.' + c.id));
+        if (c.k === 'duo') assert.ok(!b.duos.includes(c.id));
+      }
+      const before = JSON.stringify(st.cards), left = st.picks;
+      if (n % 5 === 1 && run.reroll()) { assert.equal(st.picks, left); continue; }
+      if (n % 7 === 2 && run.ban(0)) { assert.equal(st.picks, left); assert.notEqual(JSON.stringify(st.cards), before); continue; }
+      if (n % 11 === 3) run.skip(); else run.take(d.int(0, st.cards.length - 1));
+      assert.equal(st.picks, left - 1);
+    }
+    assert.equal(st.picks, 0);
+    assert.equal(st.now.k, 'map');
+    assert.ok(b.sp.length <= run.slots && ids(b.perks).length <= PERK_SLOTS);
+  }
+});
+
+test('a shop only sells what you can pay for and carry', () => {
+  for (let seed = 0; seed < 80; seed++) {
+    const st = begin({ seed, leader: 'nana' }), run = new Run(st), { b } = st;
+    st.row = 3; st.lane = [0, 1, 2].find((l) => st.map[3][l]);
+    b.sp = ['bouncer', 'nurse', 'farmer', 'chef', 'coach'].map((id) => ({ id, lv: 4, evo: 0 }));
+    b.cash = 60 + seed * 6;
+    run.shop(seed % 4 === 0);
+    for (let n = 0; n < st.now.items.length * 2; n++) {
+      const i = st.now.items[n % st.now.items.length], cash = b.cash, price = run.price(i), sold = i.sold;
+      const ok = run.buy(n % st.now.items.length);
+      if (ok) assert.ok(!sold && b.cash >= 0 && cash >= price && (i.k === 'people' || b.cash === cash - price)); else assert.equal(b.cash, cash);
+      if (st.now.k === 'teach') { run.teach(b.sp.find((m) => m.lv < TOP).id); assert.equal(st.now.k, 'shop', 'and back to the shelves'); }
+    }
+    assert.ok(b.sp.length <= run.slots && b.sp.every((m) => m.lv <= TOP) && new Set(b.relics).size === b.relics.length);
+    run.leave();
+    assert.equal(st.now.k, 'map');
+  }
+});
+
+test('whole runs in every mode: they end, they add up, and the clubhouse believes them', () => {
+  const m = S.fresh('test');
+  for (const [mode, seed, o, how, roads = 9] of [['free', 11, {}, 0.2], ['free', 12, { rank: 10, up: FULL }, 0.9, 15], ['daily', 13, {}, 0.6], ['daily', 14, {}, 1], ['code', 15, { threat: 5 }, 0.8], ['free', 16, { rank: 10, up: FULL, threat: 15 }, 0.9]]) {
+    const { run, trail } = playRun(opts(mode, seed, o), { skill: how, sense: 0.8, worlds: 4, roads });
+    if (!run.st.over) run.giveUp();
+    const { st } = run, r = resultOf(run), s = st.stats;
+    assert.equal(st.now.k, 'end');
+    assert.ok(believable(r), JSON.stringify(r));
+    assert.equal(s.roads, trail.filter((t) => t.over === 'won').length);
+    assert.ok(Number.isInteger(st.score) && st.score > 0 && s.kills > 0 && s.most >= st.b.crew);
+    if (mode === 'daily') assert.equal(r.won, 0, 'the road of the day has no end');
+    if (roads === 15) assert.equal(r.won, 1, 'with everything there is, this is a walk');
+    assert.ok(JSON.stringify(st).length < 40000, 'small enough to keep');
+    const back = JSON.parse(JSON.stringify(st));
+    assert.deepEqual(back, st, 'nothing in it that a phone can\u2019t write down');
+    // Into the books, and nothing in there changes on its way to another device.
+    const tins = S.tinsOf(m), { pay, deeds } = S.settle(m, st);
+    assert.equal(S.tinsOf(m), tins + pay.n + deeds.reduce((n, d) => n + (S.DEEDS[d].gives.tins || 0), 0));
+    assert.deepEqual(S.tidy(JSON.parse(JSON.stringify(m))), m);
+  }
+  assert.ok(m.deeds.road && m.by.test.n.daily === 2);
+});
+
+test('a run can be put away between any two taps', () => {
+  const play = (stop) => {
+    let run = new Run(begin(opts('free', 21, { rank: 3 })));
+    const d = new Dice(9);
+    for (let i = 0; i < 90 && run.now.k !== 'end'; i++) {
+      if (stop) run = new Run(JSON.parse(JSON.stringify(run.st)));
+      const { st } = run;
+      if (st.cards) pickCard(run, d, 0.5);
+      else if (st.now.k === 'map') run.go(run.ways[0]);
+      else if (st.now.k === 'road') run.after(playRoad(st.road, st.b, { seed: i, most: 60 * 80, cards: (f) => { run.level(f.ups); f.ups = 0; while (st.cards) pickCard(run, d, 0.5); f.refresh(); f.tune(); } }));
+      else if (st.now.k === 'shop' || st.now.k === 'spoils' || st.now.k === 'got' || st.now.k === 'told') run.leave();
+      else if (st.now.k === 'event') run.choose(EVENTS[st.now.id].choices[0][0]);
+      else if (st.now.k === 'camp') run.camp('rest');
+      else if (st.now.k === 'relic' || st.now.k === 'gun') run.pick(0);
+      else if (st.now.k === 'teach') run.teach(st.b.sp.find((m) => m.lv < TOP).id);
+      else if (st.now.k === 'drill') run.drill(ids(st.b.perks).find((p) => st.b.perks[p] < TOP));
+      else if (st.now.k === 'merge') run.merge(st.b.sp[0].id, st.b.sp[1].id);
+    }
+    return JSON.stringify(run.st);
+  };
+  assert.equal(play(true), play(false));
+});
+
+test('today\u2019s road is the same for everybody, whatever they have at home', () => {
+  const day = '2027-02-03', a = begin(opts('daily', 5, { day, leader: leaderOf(day) })), b = begin(opts('daily', 5, { day, leader: leaderOf(day) }));
+  assert.deepEqual(a, b);
+  assert.ok(a.cards.length >= 2 && a.b.rank === FAIR.rank);
+  assert.deepEqual(a.open, everything());
+  assert.ok(new Set(Array.from({ length: 60 }, (_, i) => leaderOf(`2027-03-${i}`))).size === ids(LEADERS).length, 'everybody gets a turn');
+});
+
+test('deeds: nothing is locked for good, and nothing is given away twice', () => {
+  const start = S.openTo(S.fresh('a'));
+  assert.deepEqual(start.leaders, S.FIRST.leaders);
+  assert.deepEqual([...start.sp].sort(), [...S.FIRST.sp].sort());
+  for (const l of S.FIRST.leaders) assert.ok([null, '?', 'dj'].includes(LEADERS[l].start) || S.FIRST.sp.includes(LEADERS[l].start));
+  const given = ids(S.DEEDS).flatMap((d) => { const [[k, v]] = Object.entries(S.DEEDS[d].gives); return k === 'tins' ? [] : [`${k} ${v}`]; });
+  assert.equal(new Set(given).size, given.length);
+  for (const g of given) { const [k, v] = g.split(' '); assert.ok({ sp: SPECIALISTS, leader: LEADERS, relic: RELICS }[k][v], g); }
+  const all = S.openTo({ ...S.fresh('a'), deeds: Object.fromEntries(ids(S.DEEDS).map((d) => [d, 1])) });
+  assert.deepEqual([all.leaders, all.sp, all.relics], [ids(LEADERS), ids(SPECIALISTS), ids(RELICS)]);
+  // Somebody who has done everything there is has every deed.
+  const m = S.fresh('a'), n = m.by.a.n;
+  for (const k of ['runs', 'wins', 'kills', 'roads', 'elites', 'bosses', 'lost', 'spent', 'perfect', 'evo', 'duo', 'rolls', 'daily']) n[k] = 1e6;
+  n.runs = 2e6;
+  for (const l in LEADERS) { m.by.a.lead[l] = 1e6; m.seen['w.' + l] = 1; }
+  for (const [c, o] of [['z', ZOMBIES], ['r', RELICS], ['l', SPECIALISTS], ['d', DUOS], ['b', BOSSES], ['e', EVENTS]]) for (const id in o) m.seen[`${c}.${id}`] = 1;
+  for (const k of ['most', 'level', 'held', 'elites', 'evo', 'duo', 'alone', 'pets', 'roads', 'stops', 'threat', 'pistols']) m.best[k] = 1e6;
+  m.up = { ...FULL };
+  S.reward(m);
+  assert.deepEqual(ids(S.DEEDS).filter((d) => !m.deeds[d]), []);
+  assert.ok(ids(m.seen).length < 240, 'tidy() keeps all of it');
+});
+
+test('two devices, one save: nothing is lost, nothing counts twice', () => {
+  const a = S.fresh('a'), b = S.fresh('b'), run = (seed, up) => { const { run } = playRun(opts('free', seed, { up }), { skill: 0.5, roads: 3 }); run.giveUp(); return run.st; };
+  S.settle(a, run(1)); S.settle(a, run(2)); S.settle(b, run(3));
+  const ab = S.merge(a, b), ba = S.merge(b, a), norm = (m) => { const { dev, ...rest } = m; return rest; };
+  const same = (x, y) => assert.deepEqual(norm(x), norm(y));
+  same(ab, ba);
+  same(S.merge(ab, b), ab);
+  same(S.merge(ab, a), ab);
+  same(S.merge(S.merge(a, b), a), S.merge(a, S.merge(b, a)));
+  assert.equal(S.tale(ab).n.runs, 3);
+  const both = new Set([...ids(a.deeds), ...ids(b.deeds)]), tins = (m) => Object.values(m.by).reduce((n, d) => n + d.tins, 0);
+  assert.equal(S.tinsOf(ab), tins(a) + tins(b) + [...both].reduce((n, d) => n + (S.DEEDS[d].gives.tins || 0), 0));
+  // Both spend everything they have before they hear of each other. What was built stays built, and nobody owes anything.
+  a.by.a.tins += 500; b.by.b.tins += 500;
+  while (ids(HIDEOUT).some((h) => S.build(a, h)));
+  while (ids(HIDEOUT).reverse().some((h) => S.build(b, h)));
+  const c = S.merge(a, b);
+  for (const h in HIDEOUT) assert.equal(c.up[h] || 0, Math.max(a.up[h] || 0, b.up[h] || 0));
+  assert.ok(S.tinsOf(c) >= 0);
+  assert.ok(!S.build({ ...S.fresh('x'), up: { bunks: HIDEOUT.bunks.top } }, 'bunks'), 'full is full');
+  for (const h in HIDEOUT) for (let l = 1; l < HIDEOUT[h].top; l++) assert.ok(costOf(h, l) > costOf(h, l - 1));
+});
+
+test('a save from who knows where can\u2019t break anything', () => {
+  for (const junk of [null, undefined, 1, 'x', [], {}, { by: null }, { by: 3 }]) assert.equal(S.tidy(junk), null, JSON.stringify(junk));
+  const m = S.tidy({
+    v: 9, dev: '<b>', by: { a: { tins: -5, lead: { sarge: 1e99, nana: 'x' }, n: { runs: -3, kills: 2.7 } }, '<script>': { tins: 9 }, b: null, c: { tins: 'many' } }, up: { bunks: 99, moat: 3, constructor: 5, range: -2 },
+    deeds: { win: 5, constructor: 1, toString: 1, nonsense: 1 }, seen: { 'z.dog': 7, '../x': 1 }, best: { score: Infinity, stops: 12.9 }, extra: 1,
+  });
+  assert.deepEqual(m, { v: 1, dev: 'x', by: { a: { tins: 0, lead: { sarge: 1e9 }, n: { kills: 2 } }, b: { tins: 0, lead: {}, n: {} }, c: { tins: 0, lead: {}, n: {} } }, up: { bunks: 10 }, deeds: { win: 1 }, seen: { 'z.dog': 1 }, best: { stops: 12 } });
+  S.tale(m); S.openTo(m); S.reward(m); S.tinsOf(m);
+  for (const r of [{}, { score: 1 }, null]) assert.ok(!believable(r ?? {}));
+  const ok = { score: 40000, stops: 9, kills: 900, bosses: 1, most: 60, level: 20, secs: 500, won: 0, leader: 'sarge', crew: ['chef'] };
+  assert.ok(believable(ok));
+  for (const bad of [{ score: 9e6 }, { kills: 90000 }, { stops: 0 }, { secs: 1 }, { leader: 'constructor' }, { crew: ['toString'] }, { crew: 'chef' }, { level: 1.5 }, { most: '60' }]) assert.ok(!believable({ ...ok, ...bad }), JSON.stringify(bad));
+});
+
+test('everything the game is made of is kept for when there is no connection', () => {
+  const sw = readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8');
+  const kept = [...sw.matchAll(/\['app'[^\]]+\]/g)].flatMap((m) => [...m[0].matchAll(/'([a-z]+)'/g)].map((x) => x[1]));
+  assert.deepEqual(kept.sort(), readdirSync(new URL('../web/js/horde', import.meta.url)).map((f) => f.replace('.js', '')).sort());
+  assert.ok(sw.includes("'css/horde.css'") && sw.includes("'horde'"));
+});

@@ -282,7 +282,7 @@ export class Run {
     const d = dice(st.seed, 'cards', st.dealt++, st.rolls);
     const n = Math.max(2, 3 + this.s.cards);
     const offers = [];
-    for (const m of b.sp) if (offers.length < n && canEvolve(b, m)) offers.push({ k: 'evo', id: m.id, rare: 3 });
+    for (const m of b.sp) if (offers.length < n && canEvolve(b, m) && !b.banned.includes('evo.' + m.id)) offers.push({ k: 'evo', id: m.id, rare: 3 });
     for (const id of openDuos(b)) if (offers.length < n - 1 && !b.banned.includes(id) && (!offers.some((o) => o.k === 'duo') || d.chance(0.3))) offers.push({ k: 'duo', id, rare: 3 });
     const { luck } = this.s;
     let deck = this.deck();
@@ -336,11 +336,11 @@ export class Run {
     const o = st.cards?.[i];
     if (!o || b.bans <= 0 || o.k === 'people' || o.k === 'cash') return false;
     b.bans--;
-    b.banned.push(o.id);
+    b.banned.push(o.k === 'evo' ? 'evo.' + o.id : o.id);
     const others = st.cards.filter((x) => x !== o);
     st.rolls++;
     st.dealt--;
-    this.deal();
+    this.deal(st.rare);
     const fresh = st.cards.find((c) => !others.some((x) => x.id === c.id));
     st.cards = others;
     if (fresh) st.cards.splice(i, 0, fresh);

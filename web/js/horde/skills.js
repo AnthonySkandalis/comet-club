@@ -148,11 +148,10 @@ const WORK = {
     const q = f.busiest(2, 36, 7);
     if (!q) return;
     w.cd = k.cd;
-    const tar = f.duo.has('roadworks') ? f.pools.filter((o) => o.k === 'tar' && o.y > 3 && o.y < 26) : [];
     const n = k.n * each(f);
     for (let i = 0; i < n; i++) {
-      const o = tar.length ? f.dice.pick(tar) : null, p = i ? f.busiest(2, 36, 7) || q : q;
-      const to = o ? { x: o.x + f.dice.range(-0.7, 0.7), y: o.y - 2.4 } : { x: p.x + f.dice.range(-0.6, 0.6), y: clamp(p.y - 7, 4, 20) + f.dice.range(-1, 1) };
+      const p = i ? f.busiest(2, 36, 7) || q : q;
+      const to = { x: p.x + f.dice.range(-0.6, 0.6), y: clamp(p.y - 7, 4, 20) + f.dice.range(-1, 1) };
       lob(f, 'pipe', 'plumber', x, y, to, { r: k.r, d: k.dmg * f.skillD, T: 0.5 + i * 0.06, geyser: k.geyser });
     }
   },
