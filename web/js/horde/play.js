@@ -184,7 +184,7 @@ export function road(app, run, { over, leave }) {
   function cards() {
     busy = 'level';
     shouts.replaceChildren();
-    open(table(app, run, () => (learning && b.level < 2 ? 'Everybody learns something' : `Level ${b.level}`), () => { f.refresh(); f.tune(); muster(); close(); keep(); }));
+    open(table(app, run, () => (learning && b.level < 3 ? 'Everybody learns something' : `Level ${b.level}`), () => { f.refresh(); f.tune(); muster(); close(); keep(); }));
   }
   function pause() {
     if (busy || f.over) return;
@@ -299,7 +299,7 @@ export function advert(canvas, says, hand, { color, calm }) {
   const say = (text) => { says.textContent = text; says.classList.toggle('on', Boolean(text)); };
   const begin = () => {
     const world = n++ % 3, sp = Object.keys(SPECIALISTS).sort(() => Math.random() - 0.5).slice(0, 2);
-    const b = { leader: pick(Object.keys(LEADERS)), rank: 1, threat: 0, gun: pick(Object.keys(GUNS).filter((g) => GUNS[g].tier === 1)), crew: 15 + world * 5, sp: sp.map((id) => ({ id, lv: 3, evo: 0 })), perks: {}, relics: [], duos: [], up: { range: 2 + world * 3, workshop: 2 + world * 3 }, level: 0, xp: 0, cash: 0, lives: 0, grown: 0 };
+    const b = { leader: pick(Object.keys(LEADERS)), rank: 1, threat: 0, gun: pick(Object.keys(GUNS).filter((g) => GUNS[g].tier === 1)), crew: 15 + world * 5, sp: sp.map((id) => ({ id, lv: 3, evo: 0 })), perks: {}, relics: [], duos: [], up: { range: 2 + world * 3, workshop: 2 + world * 3 }, level: 1, xp: 0, cash: 0, lives: 0, grown: 0 };
     f = new Fight({ seed: Math.floor(Math.random() * 1e9), depth: 1 + world * 6, world, kind: 'fight', scene: 'toll', boss: '', first: 1 }, b);
     view.begin(f);
     wrong = 0;
@@ -320,7 +320,7 @@ export function advert(canvas, says, hand, { color, calm }) {
     for (const e of f.out) { view.hear(e); if (e.k === 'gate' && e.g === 'people' && e.v < 0) { say(FAILS[(wrong++ + n * 3) % FAILS.length]); clearTimeout(shut); shut = setTimeout(() => say(''), 1700); } }
     f.out.length = 0;
   };
-  const place = () => { const [x, y] = view.at(f.x, -3.1); hand.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
+  const place = () => { const [x, y] = view.at(f.x, -1.7); hand.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
     const dt = clamp((now - last) / 1000, 0, 0.1);
@@ -334,7 +334,7 @@ export function advert(canvas, says, hand, { color, calm }) {
     view.draw(f.over ? 0 : acc / DT, dt);
     place();
   };
-  view = new View(canvas, { color, calm });
+  view = new View(canvas, { color, calm, close: true });
   begin();
   if (calm) { // one picture, and nothing that moves
     f.quiet = true;

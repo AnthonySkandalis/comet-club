@@ -10,6 +10,7 @@ The newest ones were invented for this club, and only work because friends play 
 
 And the ones you can also play on your own:
 
+- **As Advertised** (a roguelite, and the game from the fake ads, only this one exists): lead a crowd of survivors up a road full of zombies, pick the right gates, and build a crew of specialists out of the cards you get. Three worlds with a boss at the end of each, then fifteen threat levels. A run takes about half an hour and can be put away at any moment. What you build in the hideout stays. There's a road of the day too, the same for everybody.
 - **Nine Lives** (a roguelike sudoku): every number is a cat, and robot vacuums take one step for every number you write. Get to an empty square before they do, or the cat that lives there runs away. One grid a day, a new trick for one of your cats after each, and everybody starts over on Monday with nine. In a club, a cat that runs away can turn up at a friend's door.
 - **Comet Golf**: three holes a day. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
 - **Elbow Room**: a logic puzzle a day, against the clock. One comet in every row, column and colour, and no two may touch. Never needs a guess.
@@ -47,12 +48,17 @@ The workflow creates the tables, claims a `workers.dev` address if the account h
 | The Sunday Machine's bench, also shared | `web/js/machine-engine.js` |
 | All At Once: tables, stones and points, also shared | `web/js/once-engine.js` |
 | Nine Lives: cats, vacuums, tricks and the week, also shared | `web/js/nine-engine.js`, grids for free play made by `nine-make.js` |
+| As Advertised: what everything does, the fight, the run and what you keep | `web/js/horde/`: `data.js`, `fight.js` and its neighbours, `run.js`, `save.js` (shared with the Worker) |
+| As Advertised: what it looks and sounds like, made in code | `web/js/horde/`: `scene.js` on top of `gl.js`, models in `models.js` and `trinkets.js`, `audio.js` |
+| As Advertised: somebody to play it when you're balancing | `scripts/horde-bot.mjs` |
 | A year of grids for Nine Lives | `web/nines.json`, made by `scripts/generate-nines.mjs` |
 | Drawings by Halley, the house comet, for quiet days | `worker/src/doodles.json`, made by `scripts/generate-doodles.mjs` |
 
 The physics uses only arithmetic that gives identical results on every device. A score is therefore just a list of shots: the Worker replays them to work out the score itself, and the race view replays them to show you what happened. Changing the engine or `web/levels.json` changes what old shots do, so treat both as frozen once people are playing. `web/js/generate.js` follows the same rule, because changing it changes every free play code people have shared. So do `room-engine.js`, `word-engine.js`, `word-themes.js`, `nine-engine.js` and `nine-make.js`, and the banks `web/rooms.json`, `web/words.json` and `web/nines.json`: only ever append to those. The three engines behind the club games are frozen in the same way, and so are the word list in `bump-words.js` and the list of tables in `once-engine.js`, which can't even grow: every day is dealt from the whole list. To add to them, start a second list that takes over from some day on. The tests hold on to what past days looked like, and fail if any of this changes.
 
-In the timed games the Worker checks the answer, but the time comes from the player's phone, so it is taken on trust.
+In the timed games the Worker checks the answer, but the time comes from the player's phone, so it is taken on trust. As Advertised is too long to play back, so there the Worker only checks that a result could have happened.
+
+As Advertised keeps two kinds of things on your devices: a run in progress, which stays on the device where you started it, and everything that outlives a run, which all of your devices send to the Worker. Every device counts its own tins and points, and the highest level of everything wins, so saves can be merged in any order and as often as you like (`merge` in `web/js/horde/save.js`). A fight is a simulation in steps of a sixtieth of a second with its own dice, which knows nothing about pictures: the same seed and the same steering give the same fight.
 
 The free Workers plan allows about 10 ms of computing per request, and a Worker that has just woken up runs slowly. So All At Once keeps everybody's current points in the database, one throw updates them for the whole table, and nothing has to be simulated just to look. Nothing is ever generated there either: the weekly grids of Nine Lives are made ahead of time, and those for free play on the phone, which sends them along with the result.
 

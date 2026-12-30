@@ -86,7 +86,7 @@ function bossFor(d, world, hand) {
 
 export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank = 1, up = {}, open, code = '', day = '' }) {
   const b = {
-    leader, rank, threat, up: { ...up }, grown: 0, gun: 'pistol', crew: 0, sp: [], perks: {}, relics: [], duos: [], level: 0, xp: 0, cash: 0, lives: up.flares || 0, rerolls: 0, bans: 0, banned: [],
+    leader, rank, threat, up: { ...up }, grown: 0, gun: 'pistol', crew: 0, sp: [], perks: {}, relics: [], duos: [], level: 1, xp: 0, cash: 0, lives: up.flares || 0, rerolls: 0, bans: 0, banned: [],
   };
   const s = statsOf(b);
   b.crew = Math.max(4, 12 + s.start);

@@ -15,6 +15,9 @@ import { dealt, worth } from '../web/js/bump-engine.js';
 import { assemble, benchOfDay, rideOut, solid } from '../web/js/machine-engine.js';
 import * as N from '../web/js/nine-engine.js';
 import { nineFor, pretend } from '../web/js/nine-make.js';
+import * as Save from '../web/js/horde/save.js';
+import { leaderOf } from '../web/js/horde/rules.js';
+import { LEADERS } from '../web/js/horde/data.js';
 import { bank, ace, flop, rng } from './helpers.mjs';
 
 const rooms = JSON.parse(readFileSync(new URL('../web/rooms.json', import.meta.url)));
@@ -840,4 +843,85 @@ test('Nine Lives: free play', opts, async () => {
   await call('POST', `nines/${code}`, { grids, log: good.log }, b.token);
   const { runs } = await call('GET', `nines/${code}?scope=club`, null, a.token);
   assert.deepEqual(runs.map((r) => [r.name, r.home, r.lost, r.place]), [['Bo', good.home, good.lost, 1], ['Ann', bad.home, bad.lost, 2]]);
+});
+
+const trip = (o = {}) => ({ score: 21000, stops: 6, kills: 900, bosses: 1, most: 48, level: 14, secs: 420, won: 0, leader: 'nana', crew: ['chef', 'dj'], ...o });
+
+test('As Advertised: the road of the day counts once, and stays secret until you have done yours', opts, async () => {
+  clock = new Date('2026-12-23T12:00:00Z');
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const z = await join('Zed');
+  const pa = await phone();
+  await call('POST', 'push', { subscription: pa.subscription }, a.token);
+  assert.deepEqual(await call('POST', `horde/${DAY}`, trip(), a.token), { status: 200, saved: true, score: 21000, place: 1, of: 1 });
+  assert.deepEqual(await call('POST', `horde/${DAY}`, trip({ score: 99000, stops: 20 }), a.token), { status: 200, saved: false, score: 21000, place: 1, of: 1 }, 'the first one counts');
+  assert.deepEqual(await call('GET', `horde/${DAY}`, null, b.token), { status: 200, open: false, runs: [] });
+  const before = await call('GET', `suite/${DAY}`, null, b.token);
+  assert.deepEqual(before.players.map((p) => p.horde), [{ done: true }, { done: false }], 'you hear who has, not how far');
+
+  sent = [];
+  await call('POST', `horde/${DAY}`, trip({ score: 23456, stops: 7, won: 1 }), b.token);
+  assert.deepEqual((await pa.inbox()).map((m) => [m.title, m.body, m.url]), [['Bo got further than you', 'As Advertised: 23,456 points to your 21,000.', `https://game.test/#horde/${DAY}`]]);
+  await call('POST', `horde/${DAY}`, trip({ score: 23456 }), z.token);
+  const club = await call('GET', `horde/${DAY}?scope=club`, null, b.token);
+  assert.deepEqual(club.runs.map((r) => [r.name, r.score, r.stops, r.kills, r.won, r.leader, r.place]), [['Bo', 23456, 7, 900, true, 'nana', 1], ['Ann', 21000, 6, 900, false, 'nana', 2]]);
+  assert.ok((await call('GET', `horde/${DAY}?scope=all`, null, b.token)).runs.length >= 3);
+  assert.deepEqual((await call('GET', `suite/${DAY}`, null, b.token)).players.map((p) => p.horde), [{ done: true, result: 21000 }, { done: true, result: 23456 }]);
+  const t = await call('GET', `table?today=${DAY}`, null, a.token);
+  assert.deepEqual(t.players.map((p) => [p.name, p.points, p.wins, p.streak]), [['Bo', 5, 1, 1], ['Ann', 3, 0, 1]]);
+
+  for (const bad of [trip({ score: 4e6 }), trip({ score: 1.5 }), trip({ stops: 0 }), trip({ kills: -1 }), trip({ kills: 90000 }), trip({ leader: 'toString' }), trip({ crew: ['chef', 'mallory'] }), trip({ crew: 'chef' }), {}]) {
+    assert.equal((await call('POST', 'horde/2026-12-22', bad, a.token)).status, 400, JSON.stringify(bad));
+  }
+  assert.equal((await call('POST', 'horde/2026-12-10', trip(), a.token)).status, 400, 'that road is closed');
+  assert.equal((await call('POST', 'horde/2026-12-25', trip(), a.token)).status, 400, 'and that one isn\u2019t open yet');
+  assert.equal((await call('GET', 'horde/nonsense', null, a.token)).status, 404);
+});
+
+test('As Advertised: a road with a name has a leaderboard of its own, open to everybody', opts, async () => {
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code);
+  const at = 'horde/' + encodeURIComponent('HARD-KEITH');
+  assert.equal((await call('POST', at, trip({ won: 1 }), a.token)).saved, true);
+  assert.deepEqual((await call('GET', at, null, b.token)).runs.map((r) => [r.name, r.score, r.won]), [['Ann', 21000, true]]);
+  assert.equal((await call('POST', 'horde/hard-keith', trip(), b.token)).status, 404, 'one spelling, one leaderboard');
+  assert.deepEqual((await call('GET', `table?today=${DAY}`, null, a.token)).players.map((p) => p.points), [0, 0], 'codes are not part of the week');
+});
+
+test('As Advertised: a hideout survives two phones, in any order', opts, async () => {
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code);
+  const one = Save.fresh('phoneone'), two = Save.fresh('phonetwo');
+  Object.assign(one.by.phoneone, { tins: 500, lead: { nana: 400 }, n: { runs: 3, kills: 900 } });
+  Object.assign(two.by.phonetwo, { tins: 300, lead: { nana: 100, kiki: 50 }, n: { runs: 1, kills: 200 } });
+  one.up = { bunks: 2 }; one.best = { score: 40000, stops: 12, threat: 1 }; one.seen = { 's.chef': 1 };
+  two.up = { bunks: 1, range: 1 }; two.best = { score: 52000, stops: 9 }; two.deeds = { start: 1 };
+
+  const first = await call('POST', 'crew', { save: one, played: [DAY, '2026-12-22', '2026-11-01', '2027-02-01', 'soon'] }, a.token);
+  assert.deepEqual(Save.tidy(first.save), Save.tidy(one));
+  const both = Save.tidy((await call('POST', 'crew', { save: two }, a.token)).save);
+  assert.equal(Save.pointsOf(both, 'nana'), 500);
+  assert.equal(Save.tale(both).n.kills, 1100);
+  assert.deepEqual([both.up, both.best], [{ bunks: 2, range: 1 }, { score: 52000, stops: 12, threat: 1 }]);
+  const again = Save.tidy((await call('POST', 'crew', { save: one }, a.token)).save);
+  assert.deepEqual([Save.tinsOf(again), Save.pointsOf(again, 'nana')], [Save.tinsOf(both), 500], 'sending it twice does not make you rich');
+
+  // Both at the very same moment
+  one.by.phoneone.tins = 700; two.by.phonetwo.tins = 900;
+  await Promise.all([call('POST', 'crew', { save: one }, a.token), call('POST', 'crew', { save: two }, a.token), call('POST', 'crew', { save: one }, a.token)]);
+  const last = Save.tidy((await call('POST', 'crew', { save: Save.fresh('phoneone') }, a.token)).save);
+  assert.deepEqual([last.by.phoneone.tins, last.by.phonetwo.tins], [700, 900]);
+
+  await call('POST', 'crew', { save: { ...Save.fresh('bosphone'), best: { score: 45000, stops: 22, threat: 3 } } }, b.token);
+  assert.deepEqual((await call('GET', 'hordes', null, b.token)).players.map((p) => [p.name, p.score, p.stops, p.threat, p.place]), [['Ann', 52000, 12, 1, 1], ['Bo', 45000, 22, 3, 2]]);
+  assert.deepEqual((await call('GET', `table?today=${DAY}`, null, a.token)).players.map((p) => [p.name, p.streak]), [['Ann', 2], ['Bo', 0]], 'any finished run keeps a streak going, but not one from last month');
+  for (const bad of [undefined, null, 'x', 7, {}, { by: 3 }, { by: null }]) assert.equal((await call('POST', 'crew', { save: bad }, a.token)).status, 400);
+  const sly = Save.tidy((await call('POST', 'crew', { save: { v: 1, dev: 'sly', by: { sly: { tins: 'lots', n: { kills: Infinity, '<b>': 3 } } }, up: { bunks: 900, moat: 3 }, deeds: { free: 1 }, best: { score: 1e99 } } }, b.token)).save);
+  assert.deepEqual([sly.up, sly.deeds, sly.by.sly.tins, sly.best.score], [{ bunks: 10 }, {}, 0, 1e9]);
+});
+
+test('As Advertised: the morning message says who leads', opts, async () => {
+  const a = await join('Ann'); const pa = await phone();
+  await call('POST', 'push', { subscription: pa.subscription }, a.token);
+  sent = []; clock = new Date('2027-03-10T09:30:00Z');
+  await app.cron();
+  assert.match((await pa.inbox())[0].body, new RegExp(`As Advertised: ${LEADERS[leaderOf('2027-03-10')].name} leads\\.$`));
+  clock = new Date('2026-12-23T12:00:00Z');
 });

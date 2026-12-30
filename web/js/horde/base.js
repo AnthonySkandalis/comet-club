@@ -35,11 +35,20 @@ const POSE = {
   sp: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], leader: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], relic: (id, size, o) => ['r_' + id, { size, tall: 1.2, yaw: 0.1, scale: 1.02, ...o }],
   gun: (id, size, o) => [[['gun_' + id, -0.46]], { size, tall: 1.34, yaw: 1.25, scale: 1.72, ...o }],
 };
-const BOSSY = { bus: 3.2, commuter: 3.4, tank: 3, hand: 1.7, butcher: 1.4, harbour: 1.5, zero: 1.4 };
+const BOSSY = { bus: 4.3, commuter: 3.4, tank: 3, hand: 1.7, butcher: 1.4, harbour: 1.5, zero: 1.4 };
 const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, nest: 1.5, doll: 1.4, dog: 1, crawler: 0.8 };
 export const face = (kind, id, size, o = {}) => pic(...POSE[kind](id, size, o));
 export const beast = (id, size, o = {}) => pic(id === 'shambler' ? 'shambler0' : id, { size, tall: BULKY[id] || 1.36, ...o });
 export const bossPic = (id, size, o = {}) => pic(id === 'commuter' ? 'b_engine' : 'b_' + id, { size, tall: BOSSY[id], yaw: 0.5, ...o });
+
+// ---- Colours
+
+/** Every world has its own. The first one is also what the pages around a run look like. */
+export const THEMES = [
+  { bg: '#2A1A4A', ink: '#F7F2DF', hot: '#B6F02C', a: '#FF5C8A', b: '#4CC9FF', c: '#3B2766', onHot: '#221338' },
+  { bg: '#0F3347', ink: '#F7F2DF', hot: '#FFC23D', a: '#FF5C8A', b: '#5FD6C4', c: '#1B4C66', onHot: '#0A2233' },
+  { bg: '#232B66', ink: '#F4F7FF', hot: '#8DF0FF', a: '#FF7D9E', b: '#B79BFF', c: '#36418C', onHot: '#141A42' },
+];
 
 // ---- Small things
 

@@ -1,5 +1,7 @@
 /* As Advertised. Everything in here stays inside .horde, so the other games never notice. Loaded when you go there. */
 .horde { --deep: #1C1033; --faint: rgb(247 242 223 / .2); --gold: #FFD33D; }
+.horde.w1 { --deep: #081F2E; }
+.horde.w2 { --deep: #141A42; }
 .horde .ic { width: 22px; height: 22px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .horde canvas.pic { display: block; flex: none; }
 .horde h3 { font-size: 17px; }
@@ -40,7 +42,7 @@
 .horde .offer:disabled:not(.sold):not(.full2) { opacity: .62; }
 .horde .offer.rare { --edge: #4CC9FF; --tone: #7FD9FF; }
 .horde .offer.epic { --edge: #FF5C8A; --tone: #FF93B1; }
-.horde .offer.gold { --edge: var(--gold); --tone: var(--gold); background: linear-gradient(115deg, #6A4B12, #3B2766 62%); }
+.horde .offer.gold { --edge: var(--gold); --tone: var(--gold); background: linear-gradient(115deg, #6A4B12, var(--c) 62%); }
 .horde .offer.two { grid-template-columns: 96px minmax(0, 1fr) auto; }
 .horde .offer.two .art { width: 96px; display: flex; justify-content: center; align-items: end; }
 .horde .offer.two .art canvas + canvas { margin-left: -8px; }
@@ -139,8 +141,8 @@
 .horde .stand { display: grid; place-items: end center; min-height: 176px; border-radius: 20px; overflow: hidden; background: linear-gradient(#4B3282 0 64%, #3B2766 64%); }
 .horde .stand canvas { max-width: 100%; object-fit: contain; }
 .horde.trip.w0 .stand { background: linear-gradient(#8ED1F5 0 64%, #74C463 64%); }
-.horde.trip.w1 .stand { background: linear-gradient(#27376F 0 64%, #4B5478 64%); }
-.horde.trip.w2 .stand { background: linear-gradient(#A8C8EC 0 64%, #EEF4FF 64%); }
+.horde.trip.w1 .stand { background: linear-gradient(#F0716F, #FFB98A 64%, #8E7080 64%); }
+.horde.trip.w2 .stand { background: linear-gradient(#232A6B, #4A55A8 64%, #DCE6FF 64%); }
 .horde .stand.night, .horde.trip .stand.night { background: radial-gradient(circle at 50% 76%, #A3602E 0, #5B3550 30%, #2B1A4C 58%, #1C1033 82%); }
 .horde .stand.party, .horde.trip .stand.party { background: conic-gradient(from 8deg at 50% 90%, #FFD33D 0 20deg, #FF9F1C 0 40deg, #FFD33D 0 60deg, #FF9F1C 0 80deg, #FFD33D 0 100deg, #FF9F1C 0 120deg, #FFD33D 0 140deg, #FF9F1C 0 160deg, #FFD33D 0 180deg, #FF9F1C 0 200deg, #FFD33D 0 220deg, #FF9F1C 0 240deg, #FFD33D 0 260deg, #FF9F1C 0 280deg, #FFD33D 0 300deg, #FF9F1C 0 320deg, #FFD33D 0 340deg, #FF9F1C 0); }
 .horde .got { display: grid; gap: 8px; }
@@ -152,7 +154,8 @@
 
 /* What it was worth */
 .horde .total { text-align: center; display: grid; gap: 4px; justify-items: center; }
-.horde .total .big { font-size: clamp(54px, 19vw, 88px); font-weight: 400; font-variant-numeric: tabular-nums; }
+.horde .total .big { font-size: clamp(48px, 18vw, 88px); font-weight: 400; font-variant-numeric: tabular-nums; }
+.horde .total .big.long { font-size: clamp(38px, 14.6vw, 72px); }
 .horde .total span { font-weight: 700; display: flex; align-items: center; gap: 10px; }
 .horde .total em { font-style: normal; padding: 3px 11px; border-radius: 20px; background: var(--hot); color: var(--on-hot); }
 .horde .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; font-size: 13px; line-height: 1.2; }
@@ -166,7 +169,7 @@
 .horde .lead > div > * { margin-top: 0 !important; }
 .horde .lead p { font-size: 15px; }
 .horde .news { display: grid; gap: 10px; }
-.horde .news li { display: grid; grid-template-columns: 58px 1fr; gap: 13px; align-items: center; padding: 8px; border-radius: 17px; background: linear-gradient(115deg, #6A4B12, #3B2766 62%); box-shadow: inset 0 0 0 2.5px var(--gold); }
+.horde .news li { display: grid; grid-template-columns: 58px 1fr; gap: 13px; align-items: center; padding: 8px; border-radius: 17px; background: linear-gradient(115deg, #6A4B12, var(--c) 62%); box-shadow: inset 0 0 0 2.5px var(--gold); }
 .horde .news b { display: block; font: 400 16px/1.2 Dela, sans-serif; }
 .horde .news small { font-size: 14px; }
 
@@ -212,7 +215,8 @@
 .horde .rules li { padding: 7px 0; border-top: 1.5px solid var(--rule); font-size: 15px; line-height: 1.3; }
 
 /* The hideout and the book */
-.horde .yard { min-height: 220px; margin: 0 -8px; }
+.horde .yard { min-height: 0; margin: 0 -8px; }
+.horde .yard canvas { max-width: none; }
 .horde .head.tins { align-items: center; margin-bottom: -14px; }
 .horde .head.tins .coin { color: var(--hot); }
 .horde .head.tins .coin b { font-size: 24px; }

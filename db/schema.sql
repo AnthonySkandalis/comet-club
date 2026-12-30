@@ -231,13 +231,47 @@ create or replace function nine_score(l litters) returns int language sql stable
 create or replace function nine_rank(l litters) returns int[] language sql stable
   return array[case when l.first = 0 and nine_score(l) > 0 then 1 else 0 end, nine_score(l), l.done::int,
     -(select coalesce(sum(x.v::int), 0)::int from jsonb_array_elements(l.run -> 'lost') x(v) where x.v <> 'null'::jsonb)];
+-- As Advertised. A crew is everything somebody has built up: tins, hideout, leaders, what they've seen. All of their
+-- devices send theirs, and web/js/horde/save.js makes one out of it. turn goes up with every change, so that two of
+-- them can't overwrite each other. score, stops and threat are the best run, for the leaderboard.
+create table if not exists crews (
+  player_id int primary key references players(id) on delete cascade,
+  save jsonb not null,
+  turn int not null default 1,
+  score int not null default 0,
+  stops smallint not null default 0,
+  threat smallint not null default 0,
+  updated_at timestamptz not null default now()
+);
+-- Runs that are the same for everybody: level is a date (day is set too) or a free play code.
+create table if not exists horde_runs (
+  level text not null,
+  player_id int not null references players(id) on delete cascade,
+  day date,
+  score int not null,
+  stops smallint not null,
+  kills int not null,
+  won boolean not null default false,
+  facts jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (level, player_id)
+);
+create index if not exists horde_runs_board on horde_runs(level, score);
+create index if not exists horde_runs_day on horde_runs(day);
+-- The days on which somebody finished a run, whichever one it was.
+create table if not exists horde_days (
+  player_id int not null references players(id) on delete cascade,
+  day date not null,
+  primary key (player_id, day)
+);
 -- One row per player per day on which they played anything daily: what streaks and reminders look at.
 -- New games go at the end, so the view keeps its shape.
 create or replace view active_days as
   select player_id, day from rounds union select player_id, day from plays where day is not null
   union select player_id, day from guesses union select player_id, day from drawings
   union select player_id, day from slides union select player_id, day from machines
-  union select player_id, played from nines;
+  union select player_id, played from nines
+  union select player_id, day from horde_runs where day is not null union select player_id, day from horde_days;
 -- When a day's table closes in All At Once: once the day is over for everybody in the club who has been around
 -- lately, wherever they live. If nobody has, everybody counts.
 create or replace function closes_at(club int, d date) returns timestamptz language sql stable

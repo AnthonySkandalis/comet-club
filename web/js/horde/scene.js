@@ -42,7 +42,7 @@ const signed = (n) => (n < 0 ? '\u2212' + -n : '+' + n);
 const DUST = 760;
 
 export class View {
-  /** o: { color, calm: less moving about, gold } */
+  /** o: { color, calm: less moving about, gold, close: for a picture that isn't as tall as a phone } */
   constructor(canvas, o = {}) {
     this.stage = new Stage(canvas);
     this.o = { color: '#3E74FF', calm: false, ...o };
@@ -183,6 +183,7 @@ export class View {
   camera() {
     const { stage } = this;
     const s = this.shaking ** 2 * 0.55, t = this.t;
+    if (this.o.close) { stage.look([this.x * 0.36, 10.5, 12.2], [this.x * 0.36, 10.5 - Math.sin(0.54), 12.2 - Math.cos(0.54)], 38); return; } // for a small picture
     const k = this.sight * this.sight * (3 - 2 * this.sight); // coming in from low behind the crew
     const x = this.x * 0.36 + Math.sin(t * 47) * s, h = 18.4 - 12.6 * k + Math.sin(t * 39 + 1) * s, z = 16.6 - 6.5 * k;
     const pitch = 0.576 - 0.3 * k;

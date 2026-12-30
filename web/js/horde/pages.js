@@ -4,7 +4,7 @@ import { api } from '../store.js';
 import { icon, num, count, option, pips, bar, face, beast, bossPic, pic, note, toRank } from './base.js';
 import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, ZOMBIES, TRAITS, BOSSES, WORLDS } from './data.js';
 import { DEEDS, keyTo } from './save.js';
-import { costOf } from './rules.js';
+import { costOf, HORDE_EPOCH } from './rules.js';
 import { advert } from './play.js';
 import { prize } from './trip.js';
 
@@ -29,7 +29,7 @@ export function hub(app) {
         : h('button.btn.hot', { type: 'button', onclick: () => { app.play('go'); kit.go('horde/new'); } }, T.n.runs ? 'New run' : 'Play'),
       going && h('button.text', { type: 'button', onclick: () => { const d = note('Call it a day?', h('p', {}, `${LEADERS[w.leader].name} goes home with ${count(w.crew, 'person', 'people')}. You get the tins for how far you got, and the run is over.`), sheetButton('Stop this run', () => { d.close(); app.giveUp(going); kit.go('horde/run'); }, '.btn.hot'), sheetButton('Keep going', () => d.close())); } }, 'Stop this run')),
     h('section.daily', {}, face('leader', day.leader, 88), h('div', {}, h('h2', {}, 'Today\u2019s road'),
-      h('p', {}, r ? `${num(r.score)} points, ${count(r.stops, 'stop')}. ` : half ? `You\u2019re at stop ${Math.max(1, day.slot.st.been.length)}. It counts, however long it takes.` : `${D.name} leads. The same road and the same cards for everybody, and one go.`),
+      h('p', {}, r ? `${num(r.score)} points${r.elsewhere ? '' : `, ${count(r.stops, 'stop')}`}. ` : half ? `You\u2019re at stop ${Math.max(1, day.slot.st.been.length)}. It counts, however long it takes.` : `${D.name} leads. The same road and the same cards for everybody, and one go.`),
       h('button.btn.small.line', { type: 'button', onclick: () => { app.play('go'); kit.go(r ? `horde/${today}` : 'horde/today/play'); } }, r ? 'Leaderboard' : half ? 'Carry on' : 'Take the road'))),
     h('div.nooks', {},
       nook('horde/home', pic([['y_fire', 0, 0], ['y_bunks', 0.2, 1.6, 0.1, 0.9]], { size: 74, tall: 1.9, yaw: 0.2 }), 'Hideout', `${num(app.tins)} tins`, cheap),
@@ -52,7 +52,7 @@ export function ropes(app) {
   const row = (art, title, text) => h('div.legend', {}, art, h('div', {}, h('b', {}, title), h('p', {}, text)));
   const d = note('How to play',
     h('p', {}, 'You lead a crowd up a road full of zombies. Drag anywhere to move. They shoot by themselves, at whatever is in front of them.'),
-    row(pic([['gate'], ['bar:1', 0, 0, 0, 1, '#4CC9FF'], ['pane:1', 0, 0, 0, 1, '#4CC9FF']], { size: 58, tall: 3.4, yaw: 0.3 }), 'Gates', 'Blue brings people, red takes them away. Shoot a gate to talk it up.'),
+    row(pic([['gate', -1.5], ['gate', 1.5], ['bar:3', 0, 0, 0, 1, '#2F7BFF'], ['pane:3', 0, 0, 0, 1, '#2F7BFF']], { size: 58, tall: 3, yaw: 0.35 }), 'Gates', 'Blue brings people, red takes them away. Shoot a gate to talk it up.'),
     row(pic('crate', { size: 58, tall: 1.5 }), 'Crates', 'Something good, if you can shoot it open before you get there.'),
     row(face('sp', 'chef', 58), 'Specialists', 'Every level is a card. Specialists fight in their own way, perks help everybody.'),
     row(face('sp', 'chef', 58, { gold: 1 }), 'The last step', 'At level five, with the right perk, a specialist turns into something else altogether.'),
@@ -78,7 +78,7 @@ export function setOut(app) {
   const draw = () => {
     const L = LEADERS[who], open = leaders.includes(who), rank = app.rank(who), S = SPECIALISTS[L.start], plus = rank >= 5 ? L.plus : L;
     const d = DEEDS[keyTo('leader', who)];
-    big.replaceChildren(h('div.stand', {}, open ? pic([[who, S ? -0.35 : 0, 0, 0, 1.15], S && [L.start, 0.75, 0.45, -0.1, 0.9]].filter(Boolean), { size: 200, wide: 1.8, tall: 1.75, yaw: 0.25, gold: rank >= 10 ? 1 : 0 }, true) : pic(who, { size: 200, wide: 1.8, tall: 1.6, yaw: 0.25, dark: '#1A0F30' }, true)),
+    big.replaceChildren(h('div.stand', {}, open ? pic([[who, S ? -0.35 : 0, 0, 0, 1.15], S && [L.start, 0.75, 0.45, -0.1, 0.9]].filter(Boolean), { size: 200, wide: 1.8, tall: 1.42, yaw: 0.25, gold: rank >= 10 ? 1 : 0 }, true) : pic(who, { size: 200, wide: 1.8, tall: 1.6, yaw: 0.25, dark: '#1A0F30' }, true)),
       h('h2', {}, open ? L.name : 'Somebody new'),
       ...(open ? [h('p', {}, L.line), h('ul.facts', {}, h('li', {}, icon('star'), h('span', {}, plus.says)), h('li', {}, icon('ult'), h('span', {}, h('b', {}, `${L.ult.name}. `), L.ult.says, rank >= 7 && ` ${L.ult.more}`)), h('li', {}, icon('people'), h('span', {}, S ? `Brings ${S.name.match(/^The /) ? S.name.toLowerCase() : `the ${S.name}`.toLowerCase().replace('the dj', 'the DJ')}.` : 'Brings somebody different every time.'))),
         h('div.rank', {}, h('b', {}, `Rank ${rank}`), bar(toRank(app.points(who), rank)), rank < RANKS.length && h('small', {}, `Next: ${lower(RANK_SAYS[rank + 1])}`))]
@@ -134,7 +134,7 @@ export function hideout(app) {
     const { up } = app.meta, cast = [['y_fire', 0, 0], ['pine', -6.3, 4.6], ['pine', 6.2, 4.9], ['pine', -2.6, 6.4], ['pine', 1.2, 6.8], ['rock', -5.9, 0.4], ['rock', 5.8, 0.6]];
     for (const id in YARD) if (up[id]) cast.push(['y_' + id, ...YARD[id]]);
     app.open.leaders.slice(0, 6).forEach((l, i) => { const a = [-0.95, 0.95, -0.45, 0.5, -1.45, 1.45][i], y = [0.25, 0.25, 0.95, 0.95, 0.75, 0.75][i]; cast.push([l, a, y, -Math.sign(a) * 0.7, 0.95]); });
-    view.replaceChildren(pic(cast, { size: 220, wide: 1.6, tall: 4.4, yaw: 0, scale: 1 }, true));
+    view.replaceChildren(pic(cast, { size: Math.min(220, Math.round((innerWidth - 24) * 0.6)), wide: 2.1, tall: 4.4, yaw: 0, scale: 0.94 }, true));
     purse.textContent = num(app.tins);
   };
   const fill = () => {
@@ -215,7 +215,7 @@ export function book(app, which = 'people') {
       const far = (id) => (meta.deeds[id] ? -1 : Math.min(1, DEEDS[id].get(T) / DEEDS[id].of)), ids = Object.keys(DEEDS).sort((a, b) => far(b) - far(a));
       return [h('p', {}, `${Object.keys(meta.deeds).length} of ${ids.length} done. Each one brings somebody in, or tins.`), h('ul.deeds', {}, ids.map((id) => {
         const d = DEEDS[id], done = meta.deeds[id], [art, text] = prize(id), hidden = !done && !d.gives.tins;
-        return h(done ? 'li.done' : 'li', {}, hidden ? face(d.gives.sp ? 'sp' : d.gives.leader ? 'leader' : 'relic', d.gives.sp || d.gives.leader || d.gives.relic, 56, SHADE) : art, h('div', {}, h('b', {}, d.name), h('span', {}, d.says), done ? h('small', {}, text) : [bar(d.get(T) / d.of), h('small', {}, `${num(Math.min(d.of, d.get(T)))} of ${num(d.of)}. ${hidden ? (d.gives.sp ? 'Somebody new' : d.gives.leader ? 'A new leader' : 'A new souvenir') : text}`)]), done && icon('tick'));
+        return h(done ? 'li.done' : 'li', {}, hidden ? face(d.gives.sp ? 'sp' : d.gives.leader ? 'leader' : 'relic', d.gives.sp || d.gives.leader || d.gives.relic, 56, SHADE) : art, h('div', {}, h('b', {}, d.name), h('span', {}, d.says), done ? h('small', {}, text) : [bar(d.get(T) / d.of), h('small', {}, `${id.startsWith('threat') ? (d.get(T) ? `Threat ${d.get(T) - 1} so far` : 'No win yet') : `${num(Math.min(d.of, d.get(T)))} of ${num(d.of)}`}. ${hidden ? (d.gives.sp ? 'Somebody new' : d.gives.leader ? 'A new leader' : 'A new souvenir') : text}`)]), done && icon('tick'));
       }))];
     },
     numbers: () => {
@@ -237,7 +237,7 @@ export function road(app, what) {
   const { kit } = app, { day, code, leader, slot, threat = 0 } = what, L = LEADERS[leader], r = slot?.result, half = slot?.st && !slot.books;
   const today = kit.today(), old = day && day !== today, id = encodeURIComponent(day || code);
   const play = (label) => h('button.btn.hot', { type: 'button', onclick: () => { app.play('go'); kit.go(day && !old ? 'horde/today/play' : `horde/${id}/play`); } }, label);
-  const step = (n, label) => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; const ok = k <= today && k >= '2026-12-28'; return h('button.text', { type: 'button', disabled: !ok, style: ok ? {} : { visibility: 'hidden' }, onclick: () => kit.go(`horde/${k}`) }, label); };
+  const step = (n, label) => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; const ok = k <= today && k >= HORDE_EPOCH; return h('button.text', { type: 'button', disabled: !ok, style: ok ? {} : { visibility: 'hidden' }, onclick: () => kit.go(`horde/${k}`) }, label); };
   const board = kit.leaderboard('Leaderboard', async (scope) => {
     const d = await api('GET', `horde/${id}?scope=${scope}`);
     if (!d.open) return 'Scores stay secret until you have finished your own run.';
@@ -245,8 +245,8 @@ export function road(app, what) {
   }, { empty: 'Nobody has finished this one yet.', num: (p) => num(p.score), note: (p) => `${p.won ? 'Won it' : `Stop ${p.stops}`}, ${count(p.kills, 'zombie')}` });
   page(app, 'day2', day ? (old ? kit.nice(day, { day: 'numeric', month: 'long' }) : 'Today\u2019s road') : code, day ? (old ? 'A road from before.' : `${kit.nice(day)}. How far do you get?`) : ['Easy. Just as it comes.', 'Medium. Threat level five.', 'Hard. Threat level ten.'][threat / 5], 'horde',
     h('div.stand', {}, pic([[leader, 0, 0, 0, 1.2], ...(SPECIALISTS[L.start] ? [[L.start, 1.05, 0.4, -0.2, 0.95]] : [])], { size: 180, wide: 1.8, tall: 1.75, yaw: 0.25 }, true)),
-    r ? h('div.total', {}, h('b.big', {}, num(r.score)), h('span', {}, 'points')) : h('p', {}, `${L.name} leads, at rank five, and the hideout is the same for everybody. ${day ? 'It starts hard and gets harder. ' : 'Three worlds, and a boss at the end of each. '}One go each.`),
-    r && h('p', {}, `${L.name} got ${r.won ? 'all the way' : `to stop ${r.stops}`}, with ${count(r.most, 'person', 'people')} at most. ${count(r.kills, 'zombie')} didn\u2019t.`),
+    r ? h('div.total', {}, h(`b.big${r.score >= 1e5 ? '.long' : ''}`, {}, num(r.score)), h('span', {}, 'points')) : h('p', {}, `${L.name} leads, at rank five, and the hideout is the same for everybody. ${day ? 'It starts hard and gets harder. ' : 'Three worlds, and a boss at the end of each. '}One go each.`),
+    r && !r.elsewhere && h('p', {}, `${L.name} got ${r.won ? 'all the way' : `to stop ${r.stops}`}, with ${count(r.most, 'person', 'people')} at most. ${count(r.kills, 'zombie')} didn\u2019t.`),
     h('div.stack', {}, half ? play('Carry on') : !r && !old && play(day ? 'Take the road' : 'Start'), r && slot.st && h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'), code && h('button.btn.line', { type: 'button', onclick: () => app.dare(code) }, 'Dare a friend')),
     board, day && h('div.days', {}, step(-1, 'Day before'), step(1, 'Day after')));
   app.audio.mood('title');

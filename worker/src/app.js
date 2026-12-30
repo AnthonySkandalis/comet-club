@@ -10,6 +10,9 @@ import { mondayOf } from '../../web/js/nine-engine.js';
 import { onceRoutes } from './once.js';
 import { bumpRoutes, darksEach } from './bump.js';
 import { nineRoutes } from './nine.js';
+import { hordeRoutes } from './horde.js';
+import { leaderOf } from '../../web/js/horde/rules.js';
+import { LEADERS } from '../../web/js/horde/data.js';
 import { b64u, newVapidKeys, makeSender } from './push.js';
 
 const CLUB_MAX = 60;
@@ -202,6 +205,7 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
     ...once.routes,
     ...bumpRoutes(shared),
     ...nineRoutes(shared, nines),
+    ...hordeRoutes(shared),
     'GET /api/health': async () => ({ ok: true, push: (await vapid()).publicKey.length > 80 }),
     'GET /api/clubs/:id': async ({ param }) => {
       const c = await clubByCode(param);
@@ -365,7 +369,7 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
       const rows = await sql`
         select p.id, p.name, p.color, g.score as golf, r.ms as room, w.ms as words, (n.to_id is not null) as nudged,
           exists (select 1 from push_subs s where s.player_id = p.id) as reachable,
-          (o.player_id is not null) as threw, o.score as once, coalesce(b.tries, 0) as tries, coalesce(b.found, 0) + coalesce(a.hidden, 0) as bump, coalesce(a.looked, 0) as looked, (o.again is false and o.score is null and o.worth < o.was) as moved, l.lost as nine,
+          (o.player_id is not null) as threw, o.score as once, coalesce(b.tries, 0) as tries, coalesce(b.found, 0) + coalesce(a.hidden, 0) as bump, coalesce(a.looked, 0) as looked, (o.again is false and o.score is null and o.worth < o.was) as moved, l.lost as nine, h.score as horde,
           (select count(*)::int from strays s where s.host_id = p.id and s.week = ${mondayOf(param)}::date and s.fate is null and s.until > ${now().toISOString()}::timestamptz) as door,
           (select count(*)::int from drawings d where d.club_id = ${me.club_id} and d.day = ${param}::date - 1) as hung
         from players p
@@ -376,6 +380,7 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
         left join plays r on r.player_id = p.id and r.game = 'room' and r.level = ${param}
         left join plays w on w.player_id = p.id and w.game = 'words' and w.level = ${param}
         left join nines l on l.player_id = p.id and l.day = ${param}::date
+        left join horde_runs h on h.player_id = p.id and h.level = ${param}
         left join nudges n on n.from_id = ${me.id} and n.to_id = p.id and n.day = ${param}::date
         where p.club_id = ${me.club_id} order by p.name`;
       const past = param < addDays(utcToday(), -1);
@@ -386,7 +391,7 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
         // For your own cards: how much is waiting in the dark, how many came looking for yours, whether your stone was pushed, and who is at your door.
         darks: darksEach(rows[0].hung), looked: mine.looked, again: Boolean(mine.moved && !past), door: mine.door,
         players: rows.map((r) => ({
-          id: r.id, name: r.name, color: r.color, nudged: r.nudged, reachable: r.reachable, ...Object.fromEntries(['golf', 'room', 'words', 'bump', 'nine'].map((k) => [k, show(k, r[k])])),
+          id: r.id, name: r.name, color: r.color, nudged: r.nudged, reachable: r.reachable, ...Object.fromEntries(['golf', 'room', 'words', 'bump', 'nine', 'horde'].map((k) => [k, show(k, r[k])])),
           // Nobody knows how the stones end up until the day is over.
           once: { done: r.threw, ...(r.once === null ? {} : { result: r.once }) },
         })),
@@ -428,6 +433,10 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
           select r.player_id, r.day, rank() over (partition by r.day order by r.lost) as place
           from nines r join players p on p.id = r.player_id
           where p.club_id = ${me.club_id} and r.played = r.day and r.day between ${from}::date and ${to}::date
+          union all
+          select r.player_id, r.day, rank() over (partition by r.day order by r.score desc) as place
+          from horde_runs r join players p on p.id = r.player_id
+          where p.club_id = ${me.club_id} and r.day between ${from}::date and ${to}::date
         ), scored as (
           select player_id, day >= ${monday}::date as this, case place when 1 then 5 when 2 then 3 when 3 then 2 else 1 end as pts, place = 1 as won from ranked
         ), points as (
@@ -633,7 +642,7 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
         const body = [m.won.home > 0 && `${m.won.names.length > 3 ? `${m.won.names.length} of you` : list(m.won.names)} won Nine Lives with ${m.won.home} ${m.won.home === 1 ? 'cat' : 'cats'}. Today everybody has nine again.`,
           m.missing > 0 && `Nine Lives: ${m.missing} ${m.missing === 1 ? 'grid' : 'grids'} left until midnight.`,
           m.slid && "Last night's slide is ready to watch.", isSunday(m.day) && bumpNumber(m.day) > 1 && 'The Sunday Machine is open.',
-          `Star Words: “${wordsOfDay(words, m.day).clue}”.`, `Golf: ${names[0]}, ${names[1]} and ${names[2]}.`];
+          `Star Words: “${wordsOfDay(words, m.day).clue}”.`, `Golf: ${names[0]}, ${names[1]} and ${names[2]}.`, `As Advertised: ${LEADERS[leaderOf(m.day)].name} leads.`];
         return { ...m, message: { title: darks ? `${darks === 1 ? 'A drawing is' : `${darks} drawings are`} waiting in the dark` : "Today's games are open", body: body.filter(Boolean).slice(0, 4).join(' '), tag: `day-${m.day}`, url: link() } };
       }),
       ...evening.map((m) => ({

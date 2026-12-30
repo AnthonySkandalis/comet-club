@@ -40,6 +40,10 @@ export function seedOf(...parts) {
 }
 export const dice = (...parts) => new Dice(seedOf(...parts));
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+/** The first road of the day there ever was. */
+export const HORDE_EPOCH = '2026-12-30';
+/** Who leads on a road that is the same for everybody: `id` is its date or its code. */
+export const leaderOf = (id) => dice('horde', id, 'leader').pick(Object.keys(LEADERS));
 
 // ---- How hard it is, by how many stops you are into the run (depth). It never stops growing.
 
@@ -59,7 +63,7 @@ const curve = (depth, a, b) => a ** Math.min(depth, LATE) * b ** Math.max(0, dep
 export const might = (depth) => TUNE.might * curve(depth, TUNE.mightUp, TUNE.late);
 export const tough = (depth) => TUNE.tough * curve(depth, TUNE.toughUp, TUNE.late) * Math.min(1, 0.5 + depth * 0.17); // easy does it, on the first few
 export const crowdOf = (depth) => TUNE.crowd + TUNE.crowdUp * Math.min(depth, LATE) + 6 * Math.max(0, depth - LATE);
-export const needOf = (level) => Math.floor(TUNE.need + TUNE.needUp * level + TUNE.needUp2 * level * level);
+export const needOf = (level) => Math.floor(TUNE.need + TUNE.needUp * (level - 1) + TUNE.needUp2 * (level - 1) ** 2);
 /** How many of the crowd get a clear shot. */
 export const shooters = (n) => (n <= 12 ? n : n * (12 / n) ** TUNE.huddle);
 

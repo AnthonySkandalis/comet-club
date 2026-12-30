@@ -840,7 +840,7 @@ function publish(level, shots) {
 
 async function invite() {
   const url = inviteUrl();
-  const text = `Join ${me().club.name} on Comet Club. Nine cats against the vacuums, drawings hidden in the dark, golf round planets, and bragging rights.`;
+  const text = `Join ${me().club.name} on Comet Club. The zombie game from the ads, nine cats against the vacuums, drawings hidden in the dark, golf round planets, and bragging rights.`;
   if (navigator.share) await navigator.share({ text, url });
   else { await navigator.clipboard.writeText(url); toast('Invite link copied'); }
 }

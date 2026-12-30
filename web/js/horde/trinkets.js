@@ -3,6 +3,7 @@
 const INK = '#1D1430', WHITE = '#F7F2DF', RED = '#F0312B', GOLD = '#FFD33D', STEEL = '#A9B0C9', DARK = '#3B3550', PINK = '#FF6FAE', BLUE = '#3E8BFF', GREEN = '#3DDC84', WOOD = '#A8623A', ORANGE = '#FF8A2A';
 const round = (n, r, fn) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; fn(Math.cos(a) * r, Math.sin(a) * r, a, i); } };
 /** A number of corners on a circle, for a plate. */
+const star = (x, y, r) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, d = i % 2 ? r * 0.45 : r; return [x + Math.cos(a) * d, y + Math.sin(a) * d]; });
 const disc = (r, n = 14, x = 0, y = 0) => Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * r, y + Math.sin((i / n) * Math.PI * 2) * r]);
 /** A ring lying across from left to right, seen from the front. */
 const hoop = (k, x, y, z, r, fat, from = 0, to = 1, n = 12) => { for (let i = 0; i < n; i++) { const a = (from + (i / n) * (to - from)) * Math.PI * 2, b = (from + ((i + 1) / n) * (to - from)) * Math.PI * 2; k.tube(x + Math.cos(a) * r, y + Math.sin(a) * r, z, x + Math.cos(b) * r, y + Math.sin(b) * r, z, fat, fat, 6, 1, false); } };
@@ -101,6 +102,21 @@ export const STANDS = {
   },
   shelter(k) {
     k.paint('#8A90AD').ball(0, 0.1, 0.5, 1.7, 1.5, 1.1, 14, 8, 0, 0.52).paint('#A9B0C9').box(0, 0, -0.3, 1.5, 1.7, 0.7).paint('#5A5370').box(0, 0, -0.64, 1, 1.4, 0.08).paint(GOLD, 128).box(0, 1.42, -0.64, 0.9, 0.08, 0.06).paint(STEEL); hoop(k, 0, 0.76, -0.72, 0.2, 0.045); k.box(0, 0.74, -0.74, 0.4, 0.05, 0.04).box(0, 0.56, -0.74, 0.05, 0.4, 0.04).paint(GREEN).ball(-1.3, 0.1, -0.2, 0.42, 0.3, 0.4).ball(1.35, 0.1, -0.1, 0.36, 0.26, 0.36);
+  },
+  reviews(k) {
+    k.paint(WOOD); for (const x of [-1.05, 1.05]) k.box(x, 0, 0.1, 0.16, 2.3, 0.16);
+    k.paint('#9A6B45'); for (let i = 0; i < 6; i++) k.box(-1.05 + i * 0.42, 0.42, 0, 0.39, 1.9, 0.12);
+    // Three reviews, pinned up: one star, five stars, one star
+    [[-0.62, 1.42, 1, 0.08], [0.6, 1.32, 5, -0.06], [-0.1, 0.62, 1, -0.03]].forEach(([x, y, n, r]) => {
+      k.at(x, y, -0.08, 0, 0, r).paint(WHITE).box(0, 0, 0, 1.06, 0.68, 0.04).paint(RED).ball(0, 0.68, -0.03, 0.05);
+      for (let i = 0; i < 5; i++) k.paint(i < n ? GOLD : '#CFC8DE').plate(star(-0.36 + i * 0.18, 0.5, 0.09), -0.03, 0.03);
+      k.paint('#8F87A8').box(-0.04, 0.27, -0.03, 0.78, 0.06, 0.02).box(-0.14, 0.14, -0.03, 0.58, 0.06, 0.02).home();
+    });
+  },
+  cross(k) {
+    k.paint('#8A90AD').ball(-1.5, 1.5, 0.6, 0.62, 0.3, 0.3).ball(-1, 1.62, 0.6, 0.5, 0.36, 0.3).ball(-0.62, 1.48, 0.6, 0.4, 0.24, 0.26).ball(1.15, 0.86, 0.6, 0.5, 0.24, 0.26).ball(1.55, 0.98, 0.6, 0.46, 0.32, 0.3);
+    k.paint(WHITE, 128).at(0.86, 1.78, 0).plate(disc(0.3, 20), 0, 0.06).home().paint(INK);
+    for (const s of [-1, 1]) k.at(0.86, 1.78, -0.05, 0, 0, s * 0.785).box(0, -0.18, 0, 0.07, 0.36, 0.03).home();
   },
   stop(k) { k.paint(STEEL).tube(0.95, 0, 0.1, 0.95, 2.2, 0.1, 0.045, 0.045, 6).paint(RED).at(0.95, 2.05, 0.04).plate(disc(0.3, 16), 0, 0.07).home().paint(WHITE).box(0.95, 2, -0.02, 0.4, 0.1, 0.04).box(0.95, 1.2, 0.04, 0.34, 0.44, 0.04).paint(WOOD).box(-0.4, 0.4, 0.3, 1.5, 0.08, 0.4).paint(DARK).box(-0.95, 0, 0.3, 0.08, 0.42, 0.34).box(0.15, 0, 0.3, 0.08, 0.42, 0.34); },
 };

@@ -9,13 +9,12 @@ import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, tale, build, DEEDS } from './save.js';
 import { begin, chart, FAIR, MODES, everything, Run } from './run.js';
 import { LEADERS, ROWS } from './data.js';
-import { dice, seedOf, statsOf } from './rules.js';
+import { leaderOf, seedOf, statsOf } from './rules.js';
 import { closeStudio } from './scene.js';
-import { icon, num } from './base.js';
+import { THEMES, icon, num } from './base.js';
 import { trip, place } from './trip.js';
 import { hub, setOut, hideout, leaders, book, road } from './pages.js';
 
-export const THEME = { bg: '#2A1A4A', ink: '#F7F2DF', hot: '#B6F02C', a: '#FF5C8A', b: '#4CC9FF', c: '#3B2766', onHot: '#221338' };
 const VERSION = 1; // of a run in progress: raise it when old ones can't be finished any more
 const REACH = [0.95, 1.3, 1.8];
 
@@ -108,9 +107,9 @@ export function createApp(kit) {
       store.set('horde.threat', threat);
     },
     /** The road of the day: the same for everybody. */
-    daily: (day) => ({ day, key: dayKeyOf(day), leader: dice('horde', day, 'leader').pick(Object.keys(LEADERS)), slot: slotAt(dayKeyOf(day)) }),
+    daily: (day) => ({ day, key: dayKeyOf(day), leader: leaderOf(day), slot: slotAt(dayKeyOf(day)) }),
     /** A road with a name: easy, medium and hard are threat levels zero, five and ten. */
-    coded(code) { const { tier } = parseCode(code, 1, false); return { code, key: codeKeyOf(code), threat: tier * 5, leader: dice('horde', code, 'leader').pick(Object.keys(LEADERS)), slot: slotAt(codeKeyOf(code)) }; },
+    coded(code) { const { tier } = parseCode(code, 1, false); return { code, key: codeKeyOf(code), threat: tier * 5, leader: leaderOf(code), slot: slotAt(codeKeyOf(code)) }; },
     start(what) {
       const { key, day = '', code = '', leader, threat = 0 } = what;
       const st = begin({ seed: seedOf('horde', day || code), mode: day ? 'daily' : 'code', day, code, threat, leader, rank: FAIR.rank, up: FAIR.up, open: everything() });
@@ -201,7 +200,7 @@ export function createApp(kit) {
     page(id, what) {
       if (!here) { here = true; load(); }
       slot = null;
-      applyTheme(THEME);
+      applyTheme(THEMES[0]);
       if (!id) return hub(app);
       if (id === 'run') { const s = slotAt('horde.run'); return s?.st ? play(s) : kit.go('horde'); }
       if (id === 'new') return setOut(app);

@@ -1,12 +1,13 @@
 // A run, page by page: the map, whatever you meet on it, and what it was all worth. The rules are in run.js. This only
 // shows what `now` says, and passes on what you tap.
 import { h } from '../ui.js';
-import { icon, num, count, option, coin, pips, bar, face, bossPic, pic, reading, table, purse, tally, crewSheet, toRank } from './base.js';
+import { THEMES, icon, num, count, option, coin, pips, bar, face, bossPic, pic, reading, table, purse, tally, crewSheet, toRank } from './base.js';
 import { SPECIALISTS, PERKS, RELICS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, TOP } from './data.js';
 import { Run } from './run.js';
 import { DEEDS } from './save.js';
 import { PERK_SLOTS, dice } from './rules.js';
 import { road } from './play.js';
+import { applyTheme } from '../art.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] !== undefined) e.setAttribute(k, attrs[k]); e.append(...kids.flat().filter(Boolean)); return e; };
@@ -42,11 +43,11 @@ function chart(run, go) {
 
 const folk = (color, ...at) => at.map(([i, x, y = 0, turn = 0]) => ['folk' + i, x, y, turn, 1, color]);
 const STAND = {
-  pins: () => [[['e_pins']], { tall: 2.35, yaw: 0.25 }], skip: () => [[['cross', 0, 0, -0.3]], { tall: 1.5, yaw: 0.2, scale: 0.8 }],
+  pins: () => [[['e_pins']], { tall: 2.35, yaw: 0.25 }], skip: (c) => [[['e_cross', 0, 0, -0.1], ...folk(c, [2, -0.5, -0.5, -0.5], [4, 0.1, -0.6, 0.1])], { tall: 2.2, yaw: 0.12 }],
   busstop: (c) => [[['e_stop'], ...folk(c, [0, -0.85, -0.5, 0.2], [1, -0.3, -0.55], [2, 0.2, -0.45, -0.1], [4, 0.62, -0.6, -0.3])], { tall: 2.35, yaw: 0.2 }],
   merge: (c) => [[['e_merge', 0.25], ...folk(c, [3, -1.55, -0.3, -0.7], [1, -2, 0.1, -0.7])], { tall: 1.9, yaw: 0.2 }],
   vending: (c) => [[['e_vending', -0.4], ...folk(c, [2, 0.85, -0.3, 2.4])], { tall: 2.25, yaw: 0.25 }],
-  reviews: () => [[['board']], { tall: 4.6, yaw: 0.2 }], wheel: (c) => [[['e_wheel', -0.2], ...folk(c, [5, 1.1, -0.2, 0.5])], { tall: 2.35, yaw: 0.15 }],
+  reviews: () => [[['e_reviews']], { tall: 2.3, yaw: 0.2 }], wheel: (c) => [[['e_wheel', -0.2], ...folk(c, [5, 1.1, -0.2, 0.5])], { tall: 2.35, yaw: 0.15 }],
   pro: () => [[['gamer', -0.5, 0, 0.2, 1.25], ['r_trophy', 0.75, -0.2, 0, 0.8], ['r_crown', 1.4, 0.2, 0, 0.6]], { tall: 1.8 }],
   gate: () => [[['gate', -1.5], ['gate', 1.5], ['bar:3', 0, 0, 0, 1, '#9B5CFF'], ['pane:3', 0, 0, 0, 1, '#9B5CFF']], { tall: 3.2, yaw: 0.35 }],
   gym: () => [[['coach', -0.45, 0, 0, 1.2], ['r_dumbbell', 0.75, -0.3]], { tall: 1.7 }], trial: () => [[['lecturer', -0.5, 0, 0.1, 1.2], ['r_contract', 0.7, -0.4, -0.2]], { tall: 1.7 }],
@@ -63,7 +64,7 @@ const scenery = (id, color) => { const [cast, o] = (STAND[id] || STAND.busstop)(
 /** slot is { key, st }: where it's kept, and all there is to know about it. */
 export function trip(app, slot) {
   const run = new Run(slot.st), { st, b } = run, { kit } = app;
-  const page = (...nodes) => kit.show(h(`div.page.horde.trip.w${st.world % 3}`, {}, purse(app, run, kit.back('horde')), ...nodes));
+  const page = (...nodes) => { applyTheme(THEMES[st.world % 3]); kit.show(h(`div.page.horde.trip.w${st.world % 3}`, {}, purse(app, run, kit.back('horde')), ...nodes)); };
   /** Does something, puts it away, and shows whatever comes next. */
   const then = (fn, sound = 'tick') => () => { app.play(sound); fn(); app.save(); draw(); };
   const head = (title, ...text) => h('header.say2', {}, h('h1', {}, title), text.filter(Boolean).map((t) => h('p', {}, t)));
@@ -209,8 +210,8 @@ function ending(app, slot, run) {
   const { st, b } = run, { stats } = st, { kit } = app;
   const { books, fresh } = app.settle(slot), won = Boolean(stats.wins), L = LEADERS[b.leader], fair = st.mode !== 'free';
   if (fresh) app.play(won ? 'fanfare' : 'over');
-  const score = h('b.big', {}, num(st.score)), tins = h('b');
-  const where = st.world > 2 || stats.endless ? `Stop ${st.been.length}, ${place(st.world)}.` : won ? 'All three worlds.' : `Stop ${st.been.length} of ${run.rows * 3}, ${place(st.world)}.`;
+  const score = h(`b.big${st.score >= 1e5 ? '.long' : ''}`, {}, num(st.score)), tins = h('b');
+  const where = st.world > 2 || stats.endless || st.mode === 'daily' ? `Stop ${st.been.length}, ${place(st.world)}.` : won ? 'All three worlds.' : `Stop ${st.been.length} of ${run.rows * 3}, ${place(st.world)}.`;
   const up = books.after > books.before;
   const points = app.points(b.leader), rank = app.rank(b.leader);
   const page = h(`div.page.horde.ending.w${st.world % 3}`, {}, h('header.top', {}, h('div', {}, h('h1', {}, won ? 'As advertised' : dice('over', st.seed, st.been.length).pick(OVER)), h('p', {}, st.quit && !won ? `You went home. ${where}` : where)), kit.back('horde')),
@@ -223,6 +224,7 @@ function ending(app, slot, run) {
       h('div.pair', {}, h('button.btn.line', { type: 'button', onclick: () => kit.go('horde/home') }, 'Hideout'), h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'))),
     Object.keys(stats.tally).length > 0 && h('section', {}, h('h2', {}, 'Who did the work'), tally(stats.tally, 8)),
     h('button.text', { type: 'button', onclick: () => crewSheet(run) }, 'Look at the crew once more'));
+  applyTheme(THEMES[st.world % 3]);
   kit.show(page);
   climb(app, tins, books.pay.n, (n) => `+${num(n)}`);
   if (fresh) climb(app, score, st.score);
