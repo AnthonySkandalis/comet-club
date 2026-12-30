@@ -12,6 +12,7 @@ import { createBump } from './bump.js';
 import { createOnce } from './once.js';
 import { createMachine } from './machine.js';
 import { createNine } from './nine.js';
+import { createHorde } from './horde.js';
 import { clock, tierOfDay } from './room-engine.js';
 import { wordsOfDay } from './word-engine.js';
 import { bumpNumber } from './bump-engine.js';
@@ -74,7 +75,7 @@ function resultsFor(day, round = roundFor(day)) {
   return courseFor(bank, day).map((l, i) => (round.shots[i] ? playHole(l, round.shots[i]) : null));
 }
 const isDone = (day) => { const r = resultsFor(day); return r.length === 3 && r.every(Boolean); };
-const playedOn = (d) => Boolean(store.get('round.' + d) && isDone(d)) || [...timed, ...social, nine].some((g) => g.counted(d));
+const playedOn = (d) => Boolean(store.get('round.' + d) && isDone(d)) || [...timed, ...social, nine, horde].some((g) => g.counted(d));
 function localStreak() {
   let d = playedOn(today) ? today : addDays(today, -1);
   let n = 0;
@@ -176,6 +177,7 @@ const bump = createBump(kit);
 const once = createOnce(kit);
 const machine = createMachine(kit);
 const nine = createNine(kit);
+const horde = createHorde(kit);
 const social = [machine, bump, once]; // the games made out of what your friends did
 /** What the front page needs to know about a game against the clock. */
 const entry = (g, short, line, art) => ({
@@ -191,6 +193,7 @@ const entry = (g, short, line, art) => ({
  */
 const GAMES = [
   machine, // Sundays only
+  horde,
   nine,
   bump,
   once,
@@ -622,6 +625,12 @@ const FREE = {
     recent: () => nine.codes().map((r) => ({ code: r.code, note: r.done ? 'Finished' : r.at ? `${r.at} of 5 grids` : 'Not started', num: r.done ? String(r.n) : '', theme: themeOfCode(r.code), share: r.share, page: 'nine' })),
     foot: () => null,
   },
+  horde: {
+    blurb: 'A whole run with a name: three worlds, and the same leader, road and cards for everyone. Easy is as it comes, hard is threat level ten. Everybody gets the same hideout, and one go.',
+    parse: horde.code, play: (code) => go(`horde/${encodeURIComponent(code)}`), surprise: (tier) => go(`horde/${encodeURIComponent(horde.surprise(tier))}`), example: 'HARD-KEITH', head: ['Your runs', 'Points'],
+    recent: () => horde.codes().map((r) => ({ ...r, theme: themeOfCode(r.code), page: 'horde' })),
+    foot: () => null,
+  },
 };
 function freePage(which) {
   const game = FREE[which] ? which : store.get('freeGame', 'golf');
@@ -1018,6 +1027,7 @@ function route() {
   if (page === 'draw') return bump.draw();
   if (page === 'machine') return machine.page(isDateKey(id) && isSunday(id) && bumpNumber(id) >= 1 && id <= today ? id : today).catch(oops);
   if (page === 'nine') return Promise.resolve(nine.page(id && decodeURIComponent(id), extra)).catch((e) => { oops(e); go(''); });
+  if (page === 'horde') return horde.page(id && decodeURIComponent(id), extra).catch((e) => { oops(e); go(''); });
   if (page === 'bench') return machine.bench().catch((e) => { oops(e); go('machine'); });
   if (page === 'once') return once.page(isDateKey(id) && onceNumber(id) >= 1 && id <= today ? id : today).catch(oops);
   if (page === 'throw') return once.seat().catch((e) => { oops(e); go('once'); });
@@ -1061,7 +1071,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
     // Refresh the front page when it comes back, and roll over at midnight.
-    if ((!stage || location.hash === '#once') && ['', 'golf', ...[...timed, ...social, nine].map((g) => g.id)].includes(location.hash.slice(1)) && !document.querySelector('dialog,form')) { today = dayKey(); route(); }
+    if ((!stage || location.hash === '#once') && ['', 'golf', ...[...timed, ...social, nine, horde].map((g) => g.id)].includes(location.hash.slice(1)) && !document.querySelector('dialog,form')) { today = dayKey(); route(); }
   });
 
   const invited = store.get('invite');

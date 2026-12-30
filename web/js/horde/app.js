@@ -1,0 +1,227 @@
+// Everything behind the pages: what is kept where, which run you're on, and what the clubhouse gets to hear.
+import { h, toast, act } from '../ui.js';
+import { store, api, signedIn, send } from '../store.js';
+import { sound } from '../sound.js';
+import { COLORS, applyTheme } from '../art.js';
+import { parseCode } from '../generate.js';
+import { isDateKey } from '../engine.js';
+import { createAudio } from './audio.js';
+import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, tale, build, DEEDS } from './save.js';
+import { begin, chart, FAIR, MODES, everything, Run } from './run.js';
+import { LEADERS, ROWS } from './data.js';
+import { dice, seedOf, statsOf } from './rules.js';
+import { closeStudio } from './scene.js';
+import { icon, num } from './base.js';
+import { trip, place } from './trip.js';
+import { hub, setOut, hideout, leaders, book, road } from './pages.js';
+
+export const THEME = { bg: '#2A1A4A', ink: '#F7F2DF', hot: '#B6F02C', a: '#FF5C8A', b: '#4CC9FF', c: '#3B2766', onHot: '#221338' };
+const VERSION = 1; // of a run in progress: raise it when old ones can't be finished any more
+const REACH = [0.95, 1.3, 1.8];
+
+export function createApp(kit) {
+  const audio = createAudio();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let dev = store.get('horde.dev');
+  if (!dev) { dev = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => (n % 36).toString(36)).join(''); store.set('horde.dev', dev); }
+
+  // ---- What you keep
+
+  let meta;
+  /** Another tab may have been busy in the meantime. */
+  const load = () => { const kept = tidy(store.get('horde.meta')); meta = kept ? { ...(meta ? merge(meta, kept) : kept), dev } : meta || fresh(dev); return meta; };
+  const keepMeta = () => store.set('horde.meta', meta);
+  let busy = null, again = false;
+  /** Tells the clubhouse what you have, and hears what you did elsewhere. Resolves to whether that was news. */
+  async function sync() {
+    if (!signedIn()) return false;
+    if (busy) { again = true; return busy; }
+    busy = (async () => {
+      const played = store.get('horde.played', []), was = JSON.stringify(meta);
+      const { save } = await api('POST', 'crew', { save: meta, played });
+      store.set('horde.played', store.get('horde.played', []).filter((d) => !played.includes(d)));
+      const theirs = tidy(save);
+      if (!theirs) return false;
+      meta = merge(meta, theirs);
+      reward(meta);
+      keepMeta();
+      return JSON.stringify(meta) !== was;
+    })();
+    try { return await busy; } catch { return false; } finally { busy = null; if (again) { again = false; later(); } }
+  }
+  let soon = 0;
+  const later = () => { clearTimeout(soon); soon = setTimeout(sync, 2500); };
+
+  // ---- Runs. A slot is { key, st, books?, result? }: where it's kept, all there is to know about it, and what it was worth.
+
+  const slotAt = (key) => { const s = store.get(key); return s && (!s.st || s.st.v === VERSION) ? { key, ...s } : null; };
+  const keep = ({ key, ...rest }) => store.set(key, rest);
+  const dayKeyOf = (day) => 'horde.day.' + day, codeKeyOf = (code) => 'horde.code.' + code;
+  let slot = null;
+  const where = (st) => {
+    const run = new Run(st), rows = MODES[st.mode].rows || ROWS;
+    return { leader: st.b.leader, place: place(st.world), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: st.b.crew, level: st.b.level, room: run.s.cap };
+  };
+
+  const app = {
+    kit, audio, calm, mouse: false,
+    get color() { return COLORS[kit.color()] || COLORS[0]; },
+    get meta() { return meta; },
+    get reach() { return REACH[store.get('horde.reach', 1)] || REACH[1]; },
+    play: (name) => audio.play(name),
+    knows: (key) => Boolean(store.get('horde.knows', {})[key] || meta.seen[key]),
+    know(key) { const k = store.get('horde.knows', {}); if (!k[key]) store.set('horde.knows', { ...k, [key]: 1 }); },
+    forget() { store.del('horde.knows'); },
+    get steering() { return store.get('horde.reach', 1); },
+    set steering(i) { store.set('horde.reach', i); },
+    get lead() { return store.get('horde.leader'); },
+    get lastThreat() { return store.get('horde.threat', 0); },
+
+    // What you have
+    get tins() { return tinsOf(meta); },
+    get tale() { return tale(meta); },
+    get open() { return openTo(meta); },
+    get threats() { return threatOpen(meta); },
+    points: (l) => pointsOf(meta, l),
+    rank: (l) => rankFor(meta, l),
+    sync,
+    /** Something in the hideout goes up a level. */
+    build(id) {
+      load();
+      if (!build(meta, id)) return false;
+      const news = reward(meta);
+      keepMeta();
+      later();
+      if (news.length) toast(news.map((d) => `${DEEDS[d].name}: ${num(DEEDS[d].gives.tins || 0)} tins`).join('. '));
+      return true;
+    },
+
+    // Runs
+    where,
+    /** The run you're in the middle of, if there is one. */
+    get going() { const s = slotAt('horde.run'); return s?.st && !s.books ? s : null; },
+    begin(leader, threat) {
+      const { sp, relics } = openTo(meta);
+      const st = begin({ seed: crypto.getRandomValues(new Uint32Array(1))[0], mode: 'free', threat, leader, rank: rankFor(meta, leader), up: meta.up, open: { sp, relics } });
+      keep({ key: 'horde.run', st });
+      store.set('horde.leader', leader);
+      store.set('horde.threat', threat);
+    },
+    /** The road of the day: the same for everybody. */
+    daily: (day) => ({ day, key: dayKeyOf(day), leader: dice('horde', day, 'leader').pick(Object.keys(LEADERS)), slot: slotAt(dayKeyOf(day)) }),
+    /** A road with a name: easy, medium and hard are threat levels zero, five and ten. */
+    coded(code) { const { tier } = parseCode(code, 1, false); return { code, key: codeKeyOf(code), threat: tier * 5, leader: dice('horde', code, 'leader').pick(Object.keys(LEADERS)), slot: slotAt(codeKeyOf(code)) }; },
+    start(what) {
+      const { key, day = '', code = '', leader, threat = 0 } = what;
+      const st = begin({ seed: seedOf('horde', day || code), mode: day ? 'daily' : 'code', day, code, threat, leader, rank: FAIR.rank, up: FAIR.up, open: everything() });
+      keep({ key, st });
+    },
+    giveUp(s) { new Run(s.st).giveUp(); keep(s); },
+    save() {
+      if (!slot) return;
+      keep(slot);
+      if (slot.key === 'horde.run') { const w = where(slot.st); store.set('horde.at', slot.st.over ? null : `${LEADERS[w.leader].name}, ${w.place}, stop ${Math.max(1, w.stop)}`); }
+    },
+    /** A run goes into the books, once. */
+    settle(s) {
+      if (s.books) return { books: s.books, fresh: false };
+      const { st } = s, { stats } = st;
+      load();
+      s.best = st.mode !== 'code' && st.score > (meta.best[st.mode === 'daily' ? 'daily' : 'score'] || 0);
+      s.books = settle(meta, st);
+      s.result = {
+        score: st.score, stops: st.been.length, kills: stats.kills, bosses: stats.bosses, most: stats.most, level: st.b.level, secs: Math.round(stats.ticks / 60), won: stats.wins ? 1 : 0, leader: st.b.leader, crew: st.b.sp.map((m) => m.id),
+      };
+      keepMeta();
+      // Only the last one can be looked at again. Of the others, the result is enough.
+      const last = store.get('horde.last');
+      if (last && last !== s.key) { const old = store.get(last); if (old?.books) { if (old.result && last !== 'horde.run') store.set(last, { result: old.result }); else store.del(last); } }
+      store.set('horde.last', s.key);
+      keep(s);
+      store.set('horde.at', slotAt('horde.run')?.books ? null : store.get('horde.at'));
+      const today = kit.today();
+      for (const list of ['horde.days', 'horde.played']) store.set(list, [...new Set([...store.get(list, []), today, ...(st.day ? [st.day] : [])])].slice(-60));
+      if (st.mode !== 'free') send(`horde/${encodeURIComponent(st.day || st.code)}`, s.result).catch(() => {});
+      sync();
+      return { books: s.books, fresh: true };
+    },
+    isBest: (s) => Boolean(s.best),
+    pageOf: (s) => (s.st.day ? `horde/${s.st.day}` : s.st.code ? `horde/${encodeURIComponent(s.st.code)}` : 'horde'),
+    /** Codes you've played, most recent first. */
+    remember(code) {
+      const all = [code, ...store.get('horde.codes', []).filter((c) => c !== code)];
+      for (const c of all.slice(12)) store.del(codeKeyOf(c));
+      store.set('horde.codes', all.slice(0, 12));
+    },
+
+    /** Tells friends, with a small picture of every stop. */
+    share: act(async (s) => {
+      const { st, result: r } = s;
+      const hand = statsOf(st.b).hand, maps = {}, SIGN = { fight: '\u{1F9DF}', elite: '\u{1F47F}', shop: '\u{1F6D2}', event: '\u2753', supply: '\u{1F381}', camp: '\u26FA', boss: '\u{1F479}' };
+      const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, MODES[st.mode].rows || ROWS, hand))[row][lane]?.k] || '').join('');
+      const what = st.day ? `As Advertised, ${kit.nice(st.day, { day: 'numeric', month: 'long' })}` : st.code ? `As Advertised, ${st.code}` : 'As Advertised';
+      const text = `${what}: ${num(r.score)} points with ${LEADERS[r.leader].name}. ${r.won ? 'Won it' : `Got to stop ${r.stops}`}.\n${signs}${r.won ? '\u{1F3C6}' : '\u{1FAA6}'}`;
+      const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : kit.inviteUrl();
+      if (navigator.share) await navigator.share({ text, url });
+      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copied. Paste it to your friends.'); }
+    }),
+    dare: (code) => kit.dare(code)(),
+
+    /** On or off, with a picture of which. */
+    switchButton(what) {
+      const b = h('button.btn.line.switch', { type: 'button', onclick: () => { if (what === 'sound') { sound.on = !sound.on; if (sound.on) audio.wake(); } else audio.music = !audio.music; draw(); setTimeout(() => audio.play('tick'), 80); } });
+      const draw = () => { const on = what === 'sound' ? sound.on : audio.music; b.replaceChildren(icon(what === 'sound' ? (on ? 'on' : 'off') : on ? 'note' : 'noteoff'), what === 'sound' ? 'Sound' : 'Music'); b.setAttribute('aria-pressed', String(on)); };
+      draw();
+      return b;
+    },
+  };
+
+  // ---- Coming and going
+
+  let here = false;
+  const wake = () => { if (here) audio.wake(); };
+  for (const t of ['pointerdown', 'pointerup', 'keydown']) addEventListener(t, wake, { capture: true, passive: true });
+  addEventListener('hashchange', () => { if (here && !/^#horde(\/|$)/.test(location.hash)) { here = false; slot = null; audio.stop(); closeStudio(); } });
+  document.addEventListener('visibilitychange', () => { if (here && !document.querySelector('.stage.road')) audio.hush(document.hidden); });
+
+  function play(s) {
+    slot = s;
+    try { trip(app, s); } catch (e) {
+      // Something about this run doesn't add up any more. What it was worth still counts.
+      console.error(e);
+      slot = null;
+      kit.show(h('div.page.horde', {}, h('header.top', {}, h('div', {}, h('h1', {}, 'That didn\u2019t work'), h('p', {}, 'This run can\u2019t go on. You can still have the tins for it.')), kit.back('horde')),
+        h('button.btn.hot', { type: 'button', onclick: () => { app.giveUp(s); play(s); } }, 'Take the tins'), h('button.btn.line', { type: 'button', onclick: () => play(s) }, 'Try again')));
+    }
+  }
+
+  return {
+    app,
+    /** #horde/id/what */
+    page(id, what) {
+      if (!here) { here = true; load(); }
+      slot = null;
+      applyTheme(THEME);
+      if (!id) return hub(app);
+      if (id === 'run') { const s = slotAt('horde.run'); return s?.st ? play(s) : kit.go('horde'); }
+      if (id === 'new') return setOut(app);
+      if (id === 'home') return hideout(app);
+      if (id === 'crew') return leaders(app);
+      if (id === 'book') return book(app, what);
+      const today = kit.today();
+      if (id === 'today' || isDateKey(id)) {
+        const d = app.daily(id === 'today' || id > today ? today : id);
+        if (what !== 'play') return road(app, d);
+        if (!d.slot) { if (d.day !== today) return kit.go(`horde/${d.day}`); app.start(d); d.slot = slotAt(d.key); }
+        return d.slot.st ? play(d.slot) : kit.go(`horde/${d.day}`);
+      }
+      const code = parseCode(id, 1, false)?.code;
+      if (!code) { toast('That code doesn\u2019t work'); return kit.go('free/horde'); }
+      const c = app.coded(code);
+      app.remember(code);
+      if (what !== 'play') return road(app, c);
+      if (!c.slot) { app.start(c); c.slot = slotAt(c.key); }
+      return c.slot.st ? play(c.slot) : kit.go(`horde/${encodeURIComponent(code)}`);
+    },
+  };
+}

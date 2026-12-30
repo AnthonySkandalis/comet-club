@@ -127,6 +127,12 @@ export class Run {
   get depth() { const { from = 0, step = 1 } = MODES[this.st.mode]; return from + step * (this.st.world * this.rows + Math.max(0, this.st.row)); }
   get node() { return this.st.row >= 0 ? this.st.map[this.st.row][this.st.lane] : null; }
 
+  /** What a gift at the next stop comes to. */
+  promise(kind) {
+    const { step = 1 } = MODES[this.st.mode], depth = this.depth + (this.st.row < 0 ? 0 : step);
+    return kind === 'people' ? 8 + Math.floor(depth * 0.3) : kind === 'cash' ? Math.round((28 + depth * 1.5) * (1 + this.s.cash)) : 1;
+  }
+
   // ---- Walking the map
 
   /** The lanes you can take from here. */

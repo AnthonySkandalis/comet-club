@@ -18,6 +18,8 @@ export const sound = {
     }
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   },
+  /** For a game that brings its own instruments: there should only ever be one of these. */
+  get desk() { return ctx && { ctx, out }; },
 };
 function tone(freq, to, dur, { type = 'sine', vol = 0.3, at = 0 } = {}) {
   if (!ctx || !sound.on || ctx.state !== 'running') return;

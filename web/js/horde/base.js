@@ -5,6 +5,8 @@ import { portrait } from './scene.js';
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, TOP, RANKS } from './data.js';
 import { statsOf, kitOf, needOf } from './rules.js';
 
+/** A sheet that knows which game it belongs to. */
+export const note = (title, ...kids) => { const d = sheet(title, ...kids); d.classList.add('horde'); return d; };
 export const num = (n) => Math.round(n).toLocaleString('en-GB');
 export const count = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
 export const GOLD = '#FFD33D';
@@ -21,16 +23,17 @@ function work() {
 }
 /** Somebody or something, drawn as soon as there is time. `now` is for when there has to be time. */
 export function pic(name, o = {}, now = false) {
-  const c = h('canvas.pic', { 'aria-hidden': 'true', style: { width: (o.size || 72) + 'px', height: (o.size || 72) + 'px' } });
+  const c = h('canvas.pic', { 'aria-hidden': 'true', style: { width: Math.round((o.size || 72) * (o.wide || 1)) + 'px', height: (o.size || 72) + 'px' } });
   if (now) return portrait(name, o, c);
   queue.push([c, name, o]);
   if (!busy) { busy = true; requestAnimationFrame(work); }
   return c;
 }
-/** How to look at each kind of thing. */
+/** How to look at each kind of thing. Some people hold something in front of their face. */
+const TURN = { nana: -0.62, kiki: -0.6, lolly: -0.66, bouncer: 0.6, butcher: 0.3 };
 const POSE = {
-  sp: (id, size, o) => ['' + id, { size, face: 1, ...o }], leader: (id, size, o) => [id, { size, face: 1, ...o }], relic: (id, size, o) => ['r_' + id, { size, tall: 1.2, yaw: 0.1, scale: 1.02, ...o }],
-  gun: (id, size, o) => ['gun_' + id, { size, tall: 1.3, yaw: 1.25, scale: 1.55, ...o }],
+  sp: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], leader: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], relic: (id, size, o) => ['r_' + id, { size, tall: 1.2, yaw: 0.1, scale: 1.02, ...o }],
+  gun: (id, size, o) => [[['gun_' + id, -0.46]], { size, tall: 1.34, yaw: 1.25, scale: 1.72, ...o }],
 };
 const BOSSY = { bus: 3.2, commuter: 3.4, tank: 3, hand: 1.7, butcher: 1.4, harbour: 1.5, zero: 1.4 };
 const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, nest: 1.5, doll: 1.4, dog: 1, crawler: 0.8 };
@@ -80,7 +83,7 @@ export function reading(b, o) {
 const RARE = ['', '.rare', '.epic', '.gold'];
 export function cardOption(b, o, props = {}) {
   const { foot, ...r } = reading(b, o);
-  return option({ ...r, cls: `${RARE[o.rare || 0]}${o.k === 'perk' || o.k === 'people' || o.k === 'cash' ? '.flat' : ''}${o.k === 'duo' ? '.two' : ''}`, foot: foot && h('span.foot', {}, foot[0], foot[1] && h('small', {}, foot[1])), ...props });
+  return option({ ...r, cls: `${RARE[o.rare || 0]}${o.k === 'perk' || o.k === 'people' || o.k === 'cash' ? '.flat' : ''}${o.k === 'duo' ? '.two' : ''}`, foot: foot && h('span.under', {}, foot[0], foot[1] && h('small', {}, foot[1])), ...props });
 }
 
 /** The cards on the table, with everything you can do about them. Calls done() once there are none left. */
@@ -137,7 +140,7 @@ export function crewSheet(run) {
     return h('details.member', {}, h('summary', {}, face('sp', m.id, 48, m.evo ? { gold: 1 } : {}), h('span', {}, h('b', {}, m.evo ? d.evo.name : d.name), h('small', {}, d.gun)), pips(m.lv)),
       h('ol', {}, d.says.map((t, i) => h(i < m.lv ? 'li.on' : 'li', {}, icon(i < m.lv ? 'tick' : 'lock'), t)), h(m.evo ? 'li.on' : 'li', {}, icon(m.evo ? 'tick' : 'star'), h('span', {}, h('b', {}, `${d.evo.name}: `), d.evo.says, !m.evo && ` Needs level five and ${PERKS[d.with].name}.`))));
   };
-  sheet('Your crew',
+  note('Your crew',
     h('div.member.boss', {}, h('div.top3', {}, face('leader', b.leader, 60, b.rank >= 10 ? { gold: 1 } : {}), h('span', {}, h('b', {}, L.name), h('small', {}, `Rank ${b.rank}. ${plus.says}`), h('small', {}, h('b', {}, `${L.ult.name}: `), b.rank >= 7 ? `${L.ult.says} ${L.ult.more}` : L.ult.says)))),
     h('p', {}, `${count(b.crew, 'person', 'people')} with ${GUNS[b.gun].name.toLowerCase()}. ${GUNS[b.gun].says}`),
     b.sp.length > 0 && h('section', {}, h('h3', {}, 'Specialists'), b.sp.map(learn)),

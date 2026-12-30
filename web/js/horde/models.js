@@ -1,6 +1,6 @@
 // Everybody and everything on the road, made of clay. A model is only made when somebody asks for it.
 import { Clay, GLOW } from './clay.js';
-import { TRINKETS } from './trinkets.js';
+import { TRINKETS, STANDS, YARD } from './trinkets.js';
 
 const INK = '#1D1430';
 const SKIN = ['#F6C49A', '#C98A5B', '#8A5636', '#FFD9BC', '#E3A272', '#5F3A26'];
@@ -490,6 +490,8 @@ function house(c, d) {
 }
 
 for (const id in TRINKETS) M['r_' + id] = () => { const k = new Clay(); TRINKETS[id](k); return k; };
+for (const id in STANDS) M['e_' + id] = () => { const k = new Clay(); STANDS[id](k); return k; };
+for (const id in YARD) M['y_' + id] = () => { const k = new Clay(); YARD[id](k); return k; };
 
 /** Makes one. 'bar:5' is a bar of five wide. Throws when there is no such thing, because that is a typing mistake. */
 export function model(name, fine = 1) {

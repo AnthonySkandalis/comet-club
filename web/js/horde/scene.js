@@ -47,7 +47,7 @@ export class View {
     this.stage = new Stage(canvas);
     this.o = { color: '#3E74FF', calm: false, ...o };
     this.dust = Array.from({ length: DUST }, () => ({ T: 0, t: 0 }));
-    this.at = 0;
+    this.speck = 0;
     this.t = 0;
     this.scale = 1; // of the picture: goes down when the phone can't keep up
     this.slow = 0;
@@ -97,7 +97,7 @@ export class View {
 
   /** One little thing: shape, place, speed, size, how long, colour, and the rest. */
   puff(k, x, y, h, vx, vy, vh, size, T, c, o) {
-    const d = this.dust[(this.at = (this.at + 1) % DUST)];
+    const d = this.dust[(this.speck = (this.speck + 1) % DUST)];
     d.k = k; d.x = x; d.y = y; d.h = h; d.vx = vx; d.vy = vy; d.vh = vh; d.size = size; d.t = 0; d.T = T; d.c = c;
     d.g = o?.g ?? 0; d.grow = o?.grow ?? 0; d.e = o?.e ?? 0; d.turn = o?.turn ?? 0; d.spin = o?.spin ?? 0; d.stay = o?.stay ?? 0; d.tall = o?.tall ?? 1; d.a = o?.a ?? 1; d.drag = o?.drag ?? 0;
     return d;
@@ -189,6 +189,13 @@ export class View {
     stage.look([x, h, z], [x, h - Math.sin(pitch), z - Math.cos(pitch)], 55, { roll: this.o.calm ? 0 : clamp((this.f.x - this.was) * -0.02, -0.01, 0.01) });
   }
 
+  /** Steps on the road for every pixel, where the crew stands. The camera follows a little, so that counts too. */
+  get unit() { return 24.9 / (this.stage.canvas.clientHeight || 844) / 0.64; }
+  /** Which x on the road is under a place on the screen, at the crew's feet. */
+  under(px) { const c = this.stage.canvas.getBoundingClientRect(); return ((px - c.left - c.width / 2) * 24.9) / (c.height || 1) + this.x * 0.36; }
+  /** And the other way round: where something is on the screen, in pixels. */
+  at(x, y, h = 0) { const c = this.stage.canvas, [a, b] = this.stage.spot(x, h, -y); return [((a + 1) / 2) * c.clientWidth, ((1 - b) / 2) * c.clientHeight]; }
+
   mesh(name, rough) {
     const key = rough ? name + '~' : name;
     if (!this.stage.has(key)) this.stage.mesh(key, model(name, rough ? 0.62 : 1));
@@ -247,7 +254,7 @@ export class View {
   }
 
   /** Is there a billboard about here? Then nobody builds a house in front of it. */
-  ad(side, y) { const n = Math.round((y + this.far - 24) / 62); return n >= 0 && (n % 2 ? 1 : -1) === side && Math.abs(n * 62 + 24 - this.far - y + 4) < 8; }
+  ad(side, y) { const n = Math.round((y + this.far - 24) / 62); return n >= 0 && (n % 2 ? 1 : -1) === side && Math.abs(n * 62 + 24 - this.far - y + 5) < 11; }
 
   // ---- Lying on the ground: puddles, warnings, burnt patches
 
@@ -650,30 +657,33 @@ const HEAR = {
 let studio;
 const album = new Map(); // what has been drawn before
 /**
- * Draws a model on a canvas. o: { size, face: just the top half, tint, gold, yaw, scale, tall: how high it is, gun: what
- * it holds, walk, dark: only the outline }.
+ * Draws a model on a canvas, or a few: [[model, x, further away, turned by, size, colour], ...]. o: { size, wide: how much
+ * wider than high, face: just the top half, tint, gold, yaw, scale, tall: how high it is, walk, dark: only the outline }.
  */
 export function portrait(name, o = {}, c = document.createElement('canvas')) {
-  const size = Math.round((o.size || 72) * Math.min(window.devicePixelRatio || 1, 2.5));
-  c.width = c.height = size;
+  const ratio = Math.min(window.devicePixelRatio || 1, 2.5), size = Math.round((o.size || 72) * ratio), wide = Math.round(size * (o.wide || 1));
+  c.width = wide;
+  c.height = size;
   const key = JSON.stringify([name, size, o]);
   const pen = c.getContext('2d');
   if (album.has(key)) { pen.drawImage(album.get(key), 0, 0); return c; }
   try {
     if (!studio || studio.gl.isContextLost()) studio = new Stage(document.createElement('canvas'), { clear: true });
-    const s = studio;
-    s.size(size, size);
-    for (const m of [name, o.gun]) if (m && !s.has(m)) s.mesh(m, model(m));
+    const s = studio, cast = Array.isArray(name) ? name : [[name]];
+    s.size(wide, size);
     s.begin();
     const tall = o.tall || 1.36, mid = o.face ? tall * 0.74 : tall * 0.5, r = (o.face ? tall * 0.36 : tall * 0.62) / (o.scale || 1), d = r / Math.tan((14 * Math.PI) / 180), yaw = Math.PI + (o.yaw ?? 0.42);
-    s.put(name, 0, 0, 0, yaw, 1, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(o.tint || '#7F92BD'), 0, 0, o.gold ? -0.75 : 0, 0, 1);
-    if (o.gun) s.put(o.gun, 0, 0, 0, yaw, 1);
+    for (const [m, x = 0, y = 0, turn = 0, big = 1, tint] of cast) {
+      if (!s.has(m)) s.mesh(m, model(m));
+      s.put(m, x, 0, -y, yaw + turn, big, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(tint || o.tint || '#7F92BD'), 0, 0, o.gold ? -0.75 : 0, 0, 1);
+    }
     s.look([0, mid + d * 0.2, d * 0.98], [0, mid, 0], 28, { near: 0.1, far: 60 });
-    s.paint({ ...LOOKS[0], sun: norm([-0.5, 0.75, 0.6]), fog: [500, 1], line: Math.max(1.6, 110 / (o.size || 72)) * (844 / size) * Math.min(window.devicePixelRatio || 1, 2.5) }, { floor: false, shadows: false });
+    s.paint({ ...LOOKS[0], sun: norm([-0.5, 0.75, 0.6]), fog: [500, 1], line: Math.max(1.6, 110 / (o.size || 72)) * (844 / size) * ratio }, { floor: false, shadows: false });
     pen.drawImage(s.canvas, 0, 0);
-    if (o.dark) { pen.globalCompositeOperation = 'source-in'; pen.fillStyle = o.dark; pen.fillRect(0, 0, size, size); pen.globalCompositeOperation = 'source-over'; }
+    if (o.dark) { pen.globalCompositeOperation = 'source-in'; pen.fillStyle = o.dark; pen.fillRect(0, 0, wide, size); pen.globalCompositeOperation = 'source-over'; }
     const kept = document.createElement('canvas');
-    kept.width = kept.height = size;
+    kept.width = wide;
+    kept.height = size;
     kept.getContext('2d').drawImage(c, 0, 0);
     if (album.size > 220) album.delete(album.keys().next().value);
     album.set(key, kept);
