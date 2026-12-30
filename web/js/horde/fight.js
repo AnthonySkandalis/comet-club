@@ -34,7 +34,7 @@ const POWER_TIME = 8.5;
 
 // What is kept when a fight is put away. Everything else is worked out again.
 const KEEP = ['t', 'id', 'x', 'tx', 'far', 'next', 'pace', 'bitten', 'free', 'charge', 'acc', 'w', 'z', 'things', 'shots', 'air', 'pools', 'zones', 'pets', 'mates', 'later',
-  'until', 'power', 'up', 'tally', 'count', 'graves', 'ups', 'over', 'end', 'met', 'fury'];
+  'until', 'power', 'up', 'tally', 'count', 'graves', 'ups', 'over', 'end', 'met', 'fury', 'tail'];
 
 export class Fight {
   /** spec: { seed, depth, world, kind: fight | elite | boss, scene, boss, first }. b is the crew, and it changes on the way. */
@@ -43,9 +43,10 @@ export class Fight {
     this.b = b;
     this.world = spec.world;
     this.might = might(spec.depth);
-    this.tough = tough(spec.depth);
+    this.tough = tough(spec.depth, b.threat);
     this.out = []; // what just happened, for whoever is watching. Nobody empties it but them.
     this.quiet = false;
+    this.tired = 1;
     this.ids = new Map();
     this.head = new Int16Array(COLS * LANES);
     this.link = new Int16Array(2048);
@@ -61,7 +62,7 @@ export class Fight {
     } else {
       Object.assign(this, {
         t: 0, id: 0, x: 0, tx: 0, far: 0, next: 0, pace: PACE, bitten: 0, free: 0, charge: 0, acc: 0, w: {}, z: [], things: [], shots: [], air: [], pools: [], zones: [],
-        pets: [], mates: [], later: [], until: {}, power: null, up: { rate: 0, dmg: 0 }, tally: {}, graves: [], ups: 0, over: '', end: 0, met: {}, fury: 0,
+        pets: [], mates: [], later: [], until: {}, power: null, up: { rate: 0, dmg: 0 }, tally: {}, graves: [], ups: 0, over: '', end: 0, met: {}, fury: 0, tail: 0,
         count: { kills: 0, worth: 0, cash: 0, lost: 0, joined: 0, most: b.crew, boss: 0, elite: 0, gone: 0, xp: 0, gnome: 0, cure: 0, vet: 0, word: 0, rent: 0 },
       });
       this.refresh();
@@ -101,7 +102,7 @@ export class Fight {
     for (const id in this.w) if (!this.kits[id]) delete this.w[id];
     this.duo = new Set(b.duos);
     this.reach = 1 + this.s.range;
-    this.foe = 1 + this.s.foe * Math.min(1, 0.4 + 0.6 * (this.spec.depth / 7)); // nobody has much to answer with on the first few roads
+    this.foe = 1 + this.s.foe * Math.min(1, 0.6 + this.spec.depth * 0.06);
   }
   /** What depends on the moment. */
   tune() {
@@ -301,6 +302,7 @@ export class Fight {
     if (q.marked >= this.t - 1) d *= 1.4;
     if (this.until.stunned > this.t) d *= 1.5;
     if (q.guard) d *= 1 - q.guard;
+    d *= this.tired;
     if (q.sh > 0 && q.elite) { q.sh -= d; q.calm = 0; if (q.sh <= 0) this.say('shield', { x: q.x, y: q.y }); return false; }
     this.tally[who] = (this.tally[who] || 0) + Math.min(d, q.hp);
     q.hp -= d;
@@ -710,6 +712,10 @@ export class Fight {
     if (this.over || this.ups) return;
     this.t++;
     if (!this.end) this.charge = Math.min(1, this.charge + (DT / 75) * Math.max(0.2, 1 + this.s.ult));
+    // Nobody should have to wait for the last few: the longer they take, the less they can take.
+    const boss = this.spec.kind === 'boss';
+    if (boss ? this.count.boss : this.next >= this.road.items.length) this.tail++;
+    this.tired = 1 + (Math.max(0, this.tail / 60 - (boss ? 135 : 24)) / 18) ** 2;
     this.tune();
     this.steer();
     this.scroll();

@@ -6,11 +6,17 @@ import { bee } from './skills.js';
 import { boss, fallen } from './bosses.js';
 
 const HOLD = { hold: 1 }; // keeps its distance: walks back as fast as the crew walks on
+const MOST = 320; // a phone can only draw so many
 const ELITE = { hp: 0, v: 3.4, r: 1.05, cost: 14, heavy: 1, bite: 4 };
 
 export function spawn(f, k, x, y, o = {}) {
   const def = ZOMBIES[k] || ELITE;
   const hp = (def.hp ? def.hp * f.tough : f.might * 11) * (o.hp || 1) * f.foe;
+  // Whoever there is no room for lends one of the others a hand.
+  for (let i = 0; i < 5 && f.z.length >= MOST && !def.heavy; i++) {
+    const q = f.dice.pick(f.z);
+    if (!q.h && !q.boss && !q.dead) { q.hp += hp; q.max += hp; q.c += o.c ?? def.cost; return q; }
+  }
   const q = {
     i: ++f.id, k, x: clamp(x, -4.6, 4.6), y, r: def.r * (o.size || 1), hp, max: hp, c: o.c ?? def.cost, ph: f.dice.next() * 6.28, t: 0,
     v: def.v * (o.v || 1) * f.dice.range(0.88, 1.12) * (1 + 0.05 * Math.min(4, f.world)), b: (def.bite || 1) + (def.heavy ? f.s.bite : 0),
@@ -30,7 +36,7 @@ export function spawn(f, k, x, y, o = {}) {
   if (f.s.slip && !q.h && f.dice.chance(f.s.slip)) q.slip = f.dice.range(12, 40);
   f.z.push(q);
   f.ids.set(q.i, q);
-  if (!f.met[k] && k !== 'elite') { f.met[k] = 1; f.say('new', { z: k }); }
+  if (!f.met[k] && ZOMBIES[k]) { f.met[k] = 1; f.say('new', { z: k }); }
   return q;
 }
 

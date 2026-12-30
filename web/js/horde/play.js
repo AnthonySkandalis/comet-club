@@ -59,7 +59,7 @@ export function road(app, run, { over, leave }) {
   let calling = 0;
   const call = () => {
     if (calling || !queue.length) return;
-    const [art, name, text] = queue.shift(), c = h('div.call', {}, art, h('span', {}, h('b', {}, name), text));
+    const [art, name, text] = queue.shift(), c = h('div.call', {}, art(), h('span', {}, h('b', {}, name), text));
     calls.replaceChildren(c);
     calling = setTimeout(() => { c.classList.add('away'); calling = setTimeout(() => { calling = 0; c.remove(); call(); }, 220); }, 4600);
   };
@@ -108,7 +108,7 @@ export function road(app, run, { over, leave }) {
   let sore = 0;
   const HEAR = {
     elite: (e) => { shout(e.name, e.traits.map((t) => `${TRAITS[t].name}: ${TRAITS[t].says}`).join('. '), 2.8, '.bad'); },
-    boss: (e) => { shout(BOSSES[e.id].name, BOSSES[e.id].line, 2.8, '.boss'); if (!app.knows('b.' + e.id)) { app.know('b.' + e.id); queue.push([icon('boss'), 'How to', BOSSES[e.id].says]); setTimeout(call, 2600); } },
+    boss: (e) => { shout(BOSSES[e.id].name, BOSSES[e.id].line, 2.8, '.boss'); if (!app.knows('b.' + e.id)) { app.know('b.' + e.id); queue.push([() => icon('boss'), 'How to', BOSSES[e.id].says]); setTimeout(call, 2600); } },
     power: (e) => shout(POWER[e.p].name, '', 1.4, '.good'),
     taught: (e) => { shout(SPECIALISTS[e.id].name, `Now level ${e.lv}`, 1.8, '.good'); },
     last: () => shout('Last lot', '', 1.3),
@@ -120,7 +120,7 @@ export function road(app, run, { over, leave }) {
     down: (e) => { faces[e.id]?.classList.add('off'); shout(`${SPECIALISTS[e.id].name} is down`, 'Back after this road.', 1.6, '.bad'); buzz(40); },
     angry: (e) => shout(e.stage > 1 ? 'Really angry now' : 'Now it\u2019s angry', '', 1.4, '.bad'),
     elitedown: () => shout('Out of office', '', 1.4, '.good'),
-    new: (e) => introduce('z.' + e.z, beast(e.z, 52, { face: ['dog', 'crawler', 'nest'].includes(e.z) ? 0 : 1 }), ZOMBIES[e.z].name, ZOMBIES[e.z].says),
+    new: (e) => introduce('z.' + e.z, () => beast(e.z, 52, { face: ['dog', 'crawler', 'nest'].includes(e.z) ? 0 : 1 }), ZOMBIES[e.z].name, ZOMBIES[e.z].says),
     bite: (e) => { const t = performance.now(); if (t - sore < 160) return; sore = t; buzz(Math.min(45, 10 + e.n * 6)); hurt.style.opacity = String(Math.min(0.85, 0.32 + e.n * 0.1)); setTimeout(() => { hurt.style.opacity = '0'; }, 70); },
     leave: () => buzz(50),
     gate: (e) => { if (!(e.g === 'people' && e.v < 0) && e.g !== 'crowd') buzz(12); },
@@ -164,8 +164,8 @@ export function road(app, run, { over, leave }) {
 
   // ---- Everything that stops it
 
-  const open = (...nodes) => { cover.replaceChildren(...nodes); cover.hidden = false; };
-  const close = () => { cover.hidden = true; cover.replaceChildren(); busy = ''; ramp = 0.6; acc = 0; last = performance.now(); };
+  const open = (...nodes) => { cover.replaceChildren(...nodes); cover.hidden = false; el.classList.add('covered'); };
+  const close = () => { cover.hidden = true; el.classList.remove('covered'); cover.replaceChildren(); busy = ''; ramp = 0.6; acc = 0; last = performance.now(); };
   /** A level: pick a card, or a few. */
   function level() {
     busy = 'level';

@@ -50,19 +50,19 @@ export const leaderOf = (id) => dice('horde', id, 'leader').pick(Object.keys(LEA
 /** The numbers that everything hangs on. Found by letting bots play a few thousand runs: see scripts/horde-bot.mjs. */
 export const TUNE = {
   might: 160, mightUp: 1.2, // damage a second by a decent crew: what crates, gates and bosses are measured in
-  tough: 4, toughUp: 1.28, // how much more health zombies have than on the first road
+  tough: 4, toughUp: 1.285, // how much more health zombies have than on the first road
   crowd: 230, crowdUp: 26, // zombies on a road, in shamblers
   need: 60, needUp: 9, needUp2: 0.08, // experience for the next level
   gate: 1.3, // what it takes to talk a gate up
   huddle: 0.25, // the more people, the more often somebody stands in somebody else's way
-  boss: 70, // seconds of might
+  boss: 74, // seconds of might
   late: 1.2, // and past the third world
-  harder: 0.1, // more health for every threat level
+  harder: 0.13, // more health for every threat level
 };
 const LATE = ROWS * 3;
 const curve = (depth, a, b) => a ** Math.min(depth, LATE) * b ** Math.max(0, depth - LATE);
 export const might = (depth) => TUNE.might * curve(depth, TUNE.mightUp, TUNE.late);
-export const tough = (depth) => TUNE.tough * curve(depth, TUNE.toughUp, TUNE.late) * Math.min(1, 0.45 + depth * 0.14); // easy does it, on the first few
+export const tough = (depth, threat = 0) => TUNE.tough * curve(depth, TUNE.toughUp, TUNE.late) * Math.min(1, 0.45 + depth * 0.14 + threat * 0.03); // easy does it on the first few, unless you asked for it
 export const crowdOf = (depth) => TUNE.crowd + TUNE.crowdUp * Math.min(depth, LATE) + 6 * Math.max(0, depth - LATE);
 export const needOf = (level) => Math.floor(TUNE.need + TUNE.needUp * (level - 1) + TUNE.needUp2 * (level - 1) ** 2);
 /** How many of the crowd get a clear shot. */

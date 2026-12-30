@@ -4,7 +4,8 @@
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP } from './data.js';
 import { dice, statsOf, clamp, canEvolve, openDuos, PERK_SLOTS } from './rules.js';
 
-export const MODES = { free: {}, daily: { rows: 4, from: 5, step: 2 }, code: {} };
+// The road of the day has shorter worlds and is steeper, and you get something to swim with.
+export const MODES = { free: {}, daily: { rows: 4, from: 3, step: 1.5, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
 /** What everybody gets when it has to be fair. */
 export const FAIR = { rank: 5, up: { bunks: 4, range: 3, workshop: 3, canteen: 4, radio: 1, list: 1, cashbox: 2 } };
 const LANES = [0, 1, 2];
@@ -102,12 +103,10 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   const start = LEADERS[leader].start;
   const id = start === '?' ? run.d('start').pick(st.open.sp) : start;
   if (id) b.sp.push({ id, lv: rank >= 9 ? 3 : rank >= 3 ? 2 : 1, evo: 0 }); else st.picks++;
-  if (mode === 'daily') {
-    // Straight in at the deep end, with something to swim with.
-    b.crew += 12;
-    st.picks += 5;
-    b.cash += 25;
-  }
+  const { crew = 0, picks = 0, cash = 0 } = MODES[mode];
+  b.crew += crew;
+  st.picks += picks;
+  b.cash += cash;
   st.map = chart(seed, 0, run.rows, s.hand);
   if (st.picks) run.deal();
   return st;

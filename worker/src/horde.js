@@ -8,6 +8,12 @@ import { parseCode } from '../../web/js/generate.js';
 
 const LIMITS = { score: 2e7, stops: 999, kills: 2e6, bosses: 200, most: 500, level: 999, secs: 200000 };
 
+/** Could this have happened? A zombie is worth something, a stop a little more, and a win quite a lot. */
+export const believable = (r) => Object.keys(LIMITS).every((k) => Number.isInteger(r[k]) && r[k] >= 0 && r[k] <= LIMITS[k])
+  && r.stops >= 1 && r.secs >= 3 && Object.hasOwn(LEADERS, r.leader)
+  && Array.isArray(r.crew) && r.crew.length <= 12 && r.crew.every((s) => Object.hasOwn(SPECIALISTS, s))
+  && r.score <= 20000 + r.stops * 9000 + r.kills * 700 && r.kills <= 3000 + r.secs * 60;
+
 export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
   /** A date for the road of the day, or the code of any other. */
   const levelOf = (raw) => {
@@ -15,11 +21,6 @@ export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
     if (parseCode(raw, 1, false)?.code !== raw) throw new Oops(404, "That code doesn't work");
     return {};
   };
-  /** Could this have happened? A zombie is worth something, a stop a little more, and a win quite a lot. */
-  const believable = (r) => Object.keys(LIMITS).every((k) => Number.isInteger(r[k]) && r[k] >= 0 && r[k] <= LIMITS[k])
-    && r.stops >= 1 && r.secs >= 3 && Object.hasOwn(LEADERS, r.leader)
-    && Array.isArray(r.crew) && r.crew.length <= 12 && r.crew.every((s) => Object.hasOwn(SPECIALISTS, s))
-    && r.score <= 20000 + r.stops * 9000 + r.kills * 700 && r.kills <= 3000 + r.secs * 60;
 
   return {
     /** { save, played }: everything your phone has, and the days on which you finished a run. You get back what all of your devices have together. */

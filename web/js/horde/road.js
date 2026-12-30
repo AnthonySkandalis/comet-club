@@ -93,11 +93,11 @@ export function plan(spec, s = { more: 0 }) {
   const w = stream('waves');
   const budget = crowdOf(depth) * (scene.foes || 1) * (spec.foes || 1) * (1 + s.more);
   if (kind === 'boss') {
-    // A short run-up, and then the boss, with a few friends dropping in for as long as it takes.
+    // A short run-up, and then the boss, with a few friends dropping in for two minutes and a half.
     const per = budget / 15;
     for (let i = 0; i < 3; i++) add(8 + i * 17, 'wave', { who: wave(w, fauna, per * (0.8 + i * 0.25), depth) });
     add(62, 'boss', { id: spec.boss });
-    for (let i = 0; i < 46; i++) add(118 + i * 27, 'wave', { who: wave(w, fauna, per * (0.62 + i * 0.03), depth), rest: 1 });
+    for (let i = 0; i < 30; i++) add(118 + i * 27, 'wave', { who: wave(w, fauna, per * (0.62 + i * 0.03), depth), rest: 1 });
   } else {
     const n = Math.round(secs / 3.9);
     const share = Array.from({ length: n }, (_, i) => 0.55 + 0.9 * (i / n) + (i % 4 === 3 ? 0.55 : 0) + (i === n - 1 ? 1.5 : 0));

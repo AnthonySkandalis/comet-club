@@ -270,13 +270,13 @@
 .stage.horde .way i { display: block; height: 100%; border-radius: 5px; background: #fff; transform-origin: 0 50%; transform: scaleX(var(--k)); }
 .stage.horde .way .ic { position: absolute; right: -15px; top: -7px; width: 20px; height: 20px; padding: 3px; border-radius: 50%; background: var(--deep); }
 .stage.horde .top2 > .coin { padding: 9px 11px; border-radius: 14px; background: rgb(28 16 51 / .78); }
-.stage.horde .foe { position: absolute; inset: calc(var(--sat) + 68px) 0 auto; margin: 0 auto; width: min(78%, 420px); display: grid; gap: 5px; }
+.stage.horde .foe { position: absolute; inset: calc(var(--sat) + 68px) 0 auto; margin: 0 auto; width: min(84%, 420px); display: grid; gap: 5px; }
 .stage.horde .foe > div { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.stage.horde .foe b { font: 400 17px/1.1 Dela, sans-serif; -webkit-text-stroke: 5px var(--deep); paint-order: stroke fill; }
-.stage.horde .foe small { font-size: 14px; font-weight: 700; -webkit-text-stroke: 4px var(--deep); paint-order: stroke fill; text-align: right; }
+.stage.horde .foe b { font: 400 min(17px, 4.3vw)/1.1 Dela, sans-serif; white-space: nowrap; -webkit-text-stroke: 5px var(--deep); paint-order: stroke fill; }
+.stage.horde .foe small { font-size: min(14px, 3.5vw); font-weight: 700; white-space: nowrap; -webkit-text-stroke: 4px var(--deep); paint-order: stroke fill; text-align: right; }
 .stage.horde .bar.red { height: 17px; border: 3px solid var(--deep); background: rgb(28 16 51 / .7); }
 .stage.horde .bar.red i { background: #FF4B5C; transition: transform .1s; }
-.stage.horde .shouts { position: absolute; inset: 25% 10px auto; text-align: center; }
+.stage.horde .shouts { position: absolute; inset: max(25%, calc(var(--sat) + 192px)) 10px auto; text-align: center; }
 .stage.horde .shout { display: grid; gap: 7px; justify-items: center; animation: hshout .26s cubic-bezier(.2, 1.7, .4, 1); }
 .stage.horde .shout b { font: 400 clamp(30px, 9.6vw, 44px)/1 Dela, sans-serif; -webkit-text-stroke: 9px var(--deep); paint-order: stroke fill; text-wrap: balance; }
 .stage.horde .shout span { font-size: 17px; font-weight: 700; line-height: 1.25; max-width: 20em; -webkit-text-stroke: 5px var(--deep); paint-order: stroke fill; text-wrap: balance; }
@@ -284,6 +284,7 @@
 .stage.horde .shout.bad b { color: #FF7D92; }
 .stage.horde .shout.boss b { color: var(--gold); font-size: clamp(34px, 11vw, 54px); }
 @keyframes hshout { from { transform: scale(.45); opacity: 0; } }
+.stage.horde.covered :is(.calls, .shouts) { visibility: hidden; }
 .stage.horde .calls { position: absolute; inset: calc(var(--sat) + 116px) 10px auto; display: grid; justify-items: center; }
 .stage.horde .call { display: flex; align-items: center; gap: 11px; max-width: 360px; padding: 6px 16px 6px 7px; border-radius: 18px; background: rgb(28 16 51 / .9); font-size: 15px; line-height: 1.25; animation: hcall .3s cubic-bezier(.2, 1.2, .4, 1); transition: opacity .2s; }
 .stage.horde .call.away { opacity: 0; }
