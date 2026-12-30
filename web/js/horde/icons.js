@@ -1,0 +1,36 @@
+// Small pictures for everything that isn't a person or a thing: drawn with one pen, like the rest of the club's.
+const P = {
+  // The page
+  back: '<path d="M15 5l-7 7 7 7"/>', next: '<path d="M9 5l7 7-7 7"/>', cross: '<path d="M6 6l12 12M18 6L6 18"/>', tick: '<path d="M5 13l5 5 9-11"/>', pause: '<path d="M9 5v14M15 5v14"/>', play: '<path d="M8 5l11 7-11 7z"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', star: '<path d="M12 3l2.700 5.800 6.300.8-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.8z"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500h.01"/>',
+  share: '<path d="M12 15V3m0 0L8 7m4-4l4 4M6 11H5v10h14V11h-1"/>', on: '<path d="M4 9v6h4l5 4V5L8 9zM17 9c1.500 2 1.500 4 0 6"/>', off: '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>',
+  note: '<path d="M9 18V6l10-2v11"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="15" r="2.500"/>', noteoff: '<path d="M9 18V6l10-2v11M3 3l18 18"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="15" r="2.500"/>',
+  roll: '<path d="M4 12a8 8 0 0 1 14-5.300L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.300L4 15M4 20v-5h5"/>', strike: '<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>',
+  book: '<path d="M4 5c3-1.500 5.500-1.500 8 0v15c-2.500-1.500-5-1.500-8 0zM20 5c-3-1.500-5.500-1.500-8 0v15c2.500-1.500 5-1.500 8 0z"/>', cup: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4c0 3 1 4.500 3.500 5M17 6h3c0 3-1 4.500-3.500 5M12 14v4M8 20h8"/>',
+  // What you have
+  people: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2.300.7 3.500 2.500 3.500 5.500"/>', cash: '<circle cx="12" cy="12" r="9"/><path d="M15 9c-.6-1-1.700-1.500-3-1.500-1.800 0-3 .9-3 2.200 0 3 6 1.500 6 4.600 0 1.300-1.200 2.200-3 2.200-1.400 0-2.500-.5-3-1.500M12 5.500v13"/>',
+  tins: '<ellipse cx="12" cy="6" rx="7" ry="2.600"/><path d="M5 6v12c0 1.400 3 2.600 7 2.600s7-1.200 7-2.600V6M5 10.500c0 1.400 3 2.600 7 2.600s7-1.200 7-2.600"/>', card: '<rect x="5" y="3" width="14" height="18" rx="2.500"/><path d="M12 8l1.300 2.700 2.900.4-2.100 2 .5 2.900-2.600-1.400-2.600 1.400.5-2.900-2.100-2 2.900-.4z"/>', level: '<path d="M6 12l6-6 6 6M6 18l6-6 6 6"/>',
+  heart: '<path d="M12 20s-8-5-8-11a4.500 4.500 0 0 1 8-3 4.500 4.500 0 0 1 8 3c0 6-8 11-8 11z"/>', training: '<path d="M2 9l10-5 10 5-10 5zM6 11.500V16c2 2 10 2 12 0v-4.500M22 9v6"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.500 2"/>',
+  // Stops on the map
+  fight: '<path d="M5 13a7 7 0 1 1 14 0v3l-2 1v3H7v-3l-2-1z"/><path d="M9 11.500h.01M15 11.500h.01M10 20v-2.500M14 20v-2.500" stroke-width="3"/>', elite: '<path d="M5 16a7 7 0 0 1 14 0v2l-2 1v2H7v-2l-2-1zM6 8L5 3l4 2.500L12 2l3 3.500L19 3l-1 5"/><path d="M9.200 15h.01M14.800 15h.01" stroke-width="3"/>',
+  boss: '<path d="M12 3a8 8 0 0 0-8 8c0 3 1.500 4.500 3 5.500V20h10v-3.500c1.500-1 3-2.500 3-5.500a8 8 0 0 0-8-8z"/><circle cx="9" cy="11.500" r="1.800"/><circle cx="15" cy="11.500" r="1.800"/><path d="M10.500 20v-2.500M13.500 20v-2.500"/>', shop: '<path d="M4 9l1.500-5h13L20 9M4 9a2.700 2.700 0 0 0 5.300 0 2.700 2.700 0 0 0 5.400 0A2.700 2.700 0 0 0 20 9M5.500 12v8h13v-8M10 20v-5h4v5"/>',
+  camp: '<path d="M12 4L3 20h18zM12 4l-2-2M12 4l2-2M9 20l3-6 3 6"/>', event: '<path d="M8 9a4 4 0 1 1 6 3.500c-1.500.9-2 1.500-2 3"/><path d="M12 19.500h.01" stroke-width="3"/>', supply: '<path d="M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9"/>',
+  // Perks
+  rate: '<path d="M3 7h8M3 12h11M3 17h8M14 5l3 2-3 2M17 10l3 2-3 2M14 15l3 2-3 2"/>', dmg: '<path d="M13 2L5 13h6l-1 9 9-12h-6z"/>', crit: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/>', pierce: '<path d="M2 12h19M17 8l4 4-4 4M9 4v5M9 15v5M13 4v5M13 15v5"/>',
+  bounce: '<path d="M2 6l7 12 5-11 6 10M20 12v5h-5"/>', blast: '<path d="M12 2l2 5 5-2-2 5 5 2-5 2 2 5-5-2-2 5-2-5-5 2 2-5-5-2 5-2-2-5 5 2z"/>', fire: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.500 2-4.500.3 1.500 1 2.300 2 2.500C9.500 9 10 6 12 3z"/>', cold: '<path d="M12 2v20M3.500 7l17 10M20.500 7l-17 10M9 3.500l3 2.500 3-2.500M9 20.500l3-2.500 3 2.500"/>',
+  shock: '<path d="M8 2l-3 9h5l-3 11 12-14h-6l3-6z"/>', push: '<path d="M4 4v16M8 12h12M16 8l4 4-4 4"/>', armour: '<path d="M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6z"/>', range: '<path d="M3 12h14M17 7v10M21 9v6M3 9v6M7 10v4M11 10v4"/>', skill: '<path d="M14.500 6.500a4 4 0 0 1 5-1l-2.500 2.500 1 2 2 1 1-1a4 4 0 0 1-5.500 3.500L9 20a2.100 2.100 0 0 1-3-3l6.500-6.500a4 4 0 0 1 2-4z"/>',
+  recruit: '<path d="M3 5h18v11h-9l-5 4v-4H3zM8 10.500h.01M12 10.500h.01M16 10.500h.01"/>', xp: '<path d="M4 5c3-1.500 5.500-1.500 8 0v15c-2.500-1.500-5-1.500-8 0zM20 5c-3-1.500-5.500-1.500-8 0v15c2.500-1.500 5-1.500 8 0z"/>', ult: '<path d="M3 9h11a5 5 0 1 1-5 5V9M14 14h.01M17 3v2M21 5l-1.500 1.500"/>', hivis: '<path d="M8 3L4 6v15h16V6l-4-3c0 2.500-8 2.500-8 0zM4 13h16M4 17h16M12 5v16"/>',
+  // The hideout
+  bunks: '<path d="M4 3v18M20 3v18M4 9h16M4 18h16M7 9V7h4v2M7 18v-2h4v2"/>', workshop: '<path d="M4 20l8-8M10 6l4-3 7 7-3 4-2-2-3 1-2-2 1-3z"/>', canteen: '<path d="M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21v-8M17 13c-2.500 0-3-2-3-5s1.500-5 3-5z"/>', track: '<rect x="2" y="6" width="20" height="12" rx="6"/><rect x="6.500" y="10" width="11" height="4" rx="2"/>',
+  sewing: '<path d="M20 4L6 18l-2 2M18.500 3.500a1.600 1.600 0 0 1 2 2M14 10c4 0 6 2 5 5s-5 2-7 1-5-.5-5 2"/>', library: '<path d="M4 4h4v16H4zM8 4h4v16H8zM13 5l4-1 4 15-4 1zM4 8h8"/>', kitchen: '<path d="M4 10h16v7a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3zM2 12h2M20 12h2M7 10V8h10v2M9 5c0-1.500 1.500-1 1.500-2.500M13.500 5c0-1.500 1.500-1 1.500-2.500"/>', office: '<path d="M6 4h12v17H6zM9 3h6v3H9zM9 11h6M9 15h6"/>',
+  cashbox: '<rect x="3" y="9" width="18" height="11" rx="2"/><path d="M3 13h18M8 9V6a4 4 0 0 1 8 0v3M12 13v3"/>', siren: '<path d="M7 18v-5a5 5 0 0 1 10 0v5M4 21h16v-3H4zM12 5V2M5 8L3 6M19 8l2-2"/>', lookout: '<path d="M4 18a4 4 0 1 0 6 0L9 5H6zM20 18a4 4 0 1 1-6 0l1-13h3zM10 11h4"/>', radio: '<path d="M12 10v11M8 21l4-11 4 11M9.500 17h5M8 6a5.500 5.500 0 0 0 0 7M16 6a5.500 5.500 0 0 1 0 7M5 3.500a9.500 9.500 0 0 0 0 12M19 3.500a9.500 9.500 0 0 1 0 12"/>',
+  list: '<path d="M5 3h14v18H5zM8.500 8h7M8.500 12h7M8.500 16h4M7 14l10-4"/>', cannery: '<ellipse cx="12" cy="6" rx="7" ry="2.600"/><path d="M5 6v12c0 1.400 3 2.600 7 2.600s7-1.200 7-2.600V6M9 13.500l2 2 4-4"/>', spare: '<path d="M6 21V3h12v18M3 21h18M14.500 12h.01"/>', coffee: '<path d="M5 9h12v7a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM17 10.500h2a2 2 0 0 1 0 5h-2M9 6c0-1.500 1.500-1.500 1.500-3M13 6c0-1.500 1.500-1.500 1.500-3"/>', flares: '<path d="M10 21V10h4v11zM12 7V3M7 8L4.500 5.500M17 8l2.500-2.500M6 12H3M21 12h-3"/>',
+};
+P.shield = P.armour;
+export const has = (n) => Boolean(P[n]);
+/** An icon as an element. */
+export function icon(n, size) {
+  const t = document.createElement('template');
+  t.innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"${size ? ` width="${size}" height="${size}"` : ''}>${P[n] || P.event}</svg>`;
+  return t.content.firstChild;
+}

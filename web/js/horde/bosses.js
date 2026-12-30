@@ -110,7 +110,7 @@ const ACTS = {
   },
   cargo(f, q, a) {
     go(q, 0, AWAY);
-    if (a === 0) { const free = f.dice.int(0, 2); LANES.forEach((x, i) => { if (i !== free) f.things.push({ k: 'wreck', x, y: 36 + i * 3, w: 1.3, look: 4, fall: 40 }); }); f.say('cargo', {}); }
+    if (a === 0) { const free = f.dice.int(0, 2); LANES.forEach((x, i) => { if (i !== free) f.things.push({ k: 'wreck', x, y: 36 + i * 3, w: 1.3, look: 4, t: f.t }); }); f.say('cargo', {}); }
     return a > 40;
   },
   crew(f, q, a) {

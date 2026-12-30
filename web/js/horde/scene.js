@@ -52,7 +52,7 @@ export class View {
     this.scale = 1; // of the picture: goes down when the phone can't keep up
     this.slow = 0;
     this.plain = false; // round shadows, for the same reason
-    this.seen = new Map(); // text boards per road
+    this.still = false; // the page says when nobody is supposed to move
   }
   destroy() { this.stage.destroy(); }
   fit() {
@@ -84,6 +84,7 @@ export class View {
     this.folk = [];
     this.squad = {};
     this.comers = [];
+    this.notes = new WeakMap(); // what a gate had on it last time, so that it can jump when it is hit
     Object.assign(this, { marks: [], words: [], bodies: [], zaps: [], throws: [], goers: [], bits: 0, shaking: 0, flash: 0, frost: 0, hurry: 0, won: 0, fell: 0, plane: 0, sight: f.t < 5 && !this.o.calm ? 1 : 0, coins: 0, slowly: 0 });
     for (const d of this.dust) d.T = 0;
     this.gang(f, 0, true);
@@ -158,8 +159,9 @@ export class View {
     this.t += dt;
     stage.time = this.t % 1000;
     this.tint = this.tintOf || (this.tintOf = rgb(this.o.color));
-    this.alpha = f.over || f.ups ? 0 : alpha;
-    this.go = f.over || f.ups ? 0 : f.pace; // how fast the road goes by
+    const still = f.over || f.ups || this.still;
+    this.alpha = still ? 0 : alpha;
+    this.go = still ? 0 : f.pace; // how fast the road goes by
     this.x = this.was + (f.x - this.was) * alpha;
     this.far = f.far + f.pace * DT * this.alpha;
     this.shaking = Math.max(0, this.shaking - dt * 1.9);
@@ -283,11 +285,12 @@ export class View {
       const y = o.y - (o.k === 'ad' || o.k === 'cross' ? 0 : this.go * DT * this.alpha), hit = clamp((o.hit || 0) / 4, 0, 1);
       if (o.k === 'gate') {
         if (y > FAR + 1) continue;
-        const swell = o.hit ? 1 : 0;
+        const had = this.notes.get(o) || [];
+        this.notes.set(o, [o.a.acc, o.b.acc]);
         for (const [g, from, to, side] of [[o.a, -R, o.mid, -1], [o.b, o.mid, R, 1]]) {
           const wide = Math.round((to - from) * 10) / 10, x = (from + to) / 2, c = g.g === 'people' && g.v < 0 ? RED : GATE[g.g], gone = o.used === side;
           if (gone) continue;
-          const lift = swell && (side < 0 ? g.acc !== o.oa : g.acc !== o.ob) ? 0.35 : 0;
+          const lift = o.hit && g.acc !== had[side < 0 ? 0 : 1] ? 0.35 : 0;
           this.put('bar:' + wide, x, y, 0, 0, 1, c, 0, 0, 0, lift);
           this.put('pane:' + wide, x, y, 0, 0, 1, c, 0, 0, 0, lift * 0.5, 0, 0, 0, o.used ? 0.3 : 0.6);
           if (o.used) continue;
@@ -296,7 +299,6 @@ export class View {
           stage.text(says, x, 1.35, -y + 0.45, size, 1, 1, 1, 1);
           stage.text(g.red && g.v > 0 ? 'TALKED ROUND' : UNDER[g.g], x, 3.02, -y + 0.1, 0.46, 1, 1, 1, 1);
         }
-        o.oa = o.a.acc; o.ob = o.b.acc;
         for (const x of [-R - 0.08, o.mid, R + 0.08]) this.put('gate', x, y, 0);
       }
       if (o.k === 'crate') {
@@ -307,8 +309,8 @@ export class View {
       if (o.k === 'barrel') this.put('barrel', o.x, y, 0, 0, 1.05, WHITE, 0, 0, 0, hit * 0.7, hit * 0.06);
       if (o.k === 'mine') this.put('mine', o.x, y, 0, 0, 1.15, WHITE, 0, 0, 0, Math.sin(t * 9 + o.x) > 0.5 ? 0.35 : 0);
       if (o.k === 'wreck') {
-        const drop = o.look === 4 ? Math.max(0, 1 - (o.age = (o.age || 0) + 1) / 26) : 0;
-        if (o.age === 26) { this.smoke(8, o.x, y, 0.3, SMOKE, 3, 0.7); this.shake(0.35); }
+        const drop = o.look === 4 ? Math.max(0, 1 - (f.t - o.t) / 26) : 0;
+        if (o.look === 4 && !drop && !this.notes.has(o)) { this.notes.set(o, 1); this.smoke(8, o.x, y, 0.3, SMOKE, 3, 0.7); this.shake(0.35); }
         this.put('wreck' + o.look, o.x, y, drop * drop * 16, o.look === 4 ? 0 : 0.5 - roll(o.x * 9) * 1.1);
         if (o.look !== 4 && rnd() < 0.05) this.puff(4, o.x, y + 1.2, 1.2, rnd(-0.2, 0.2), 0, 1.5, 0.3, 1.1, [0.45, 0.42, 0.52], { grow: 1, e: rnd(9) });
       }
@@ -329,7 +331,7 @@ export class View {
     const { f, t } = this, a = this.alpha;
     if (q.y > FAR + 12) return;
     const x = q.x + (q.dx || 0) * a, y = q.y + (q.dy || 0) * a, i = q.i;
-    const look = q.elite ? q.look : q.k, def = ZOMBIES[look], s = (q.r / def.r) * 1.14;
+    const look = q.elite ? q.look : q.k, s = (q.r / (ZOMBIES[look]?.r || 0.5)) * 1.14; // 0.5: Patient Zero's copies
     const name = look === 'shambler' ? 'shambler' + (i % 3) : look, still = q.ice > 0 || q.stun > 0 || f.on('stop');
     const v = q.run && q.go <= q.run ? 12 : q.v;
     let ph = q.ph + (q.t / 60) * (2.2 + v * 2.4), swing = look === 'crawler' ? 0 : clamp(0.32 + v * 0.13, 0.3, 1), lean = 0, h = (q.up || 0) * 1, squash = 0;
@@ -382,7 +384,7 @@ export class View {
   crew(dt) {
     const { f, t, tint } = this;
     this.gang(f, dt);
-    const slide = clamp((f.x - this.was) * 2.2, -0.45, 0.45), walking = f.over !== 'lost' && !f.ups;
+    const slide = clamp((f.x - this.was) * 2.2, -0.45, 0.45), walking = f.over !== 'lost' && !f.ups && !this.still;
     this.step = (this.step || 0) + (walking ? dt * (6 + this.go * 1.35) : 0);
     const { step } = this, win = this.won > 0, swing = walking && !win ? 0.62 : 0.1;
     const hop = (ph) => (win ? Math.max(0, Math.sin(t * 9 + ph)) * 0.45 : 0);
@@ -643,27 +645,40 @@ const HEAR = {
   bossdown(v, e) { for (let i = 0; i < 5; i++) v.blast(e.x + rnd(-2, 2), e.y + rnd(-2, 2), rnd(2, 4), BRIGHT[i % BRIGHT.length]); v.chips(40, e.x, e.y, 1.4, [...BRIGHT, GOLD], 10, 0.24); v.shake(1); v.slowly = 1.1; },
 };
 
-// ---- Pictures of people for the pages, drawn once each on a stage of their own
+// ---- Pictures of people and things for the pages, drawn on a stage of their own
 
 let studio;
-/** A picture of a model on a canvas of its own. o: { size, face: just the top half, tint, gold, yaw, scale } */
-export function portrait(name, o = {}) {
-  const c = document.createElement('canvas'), size = Math.round((o.size || 72) * Math.min(window.devicePixelRatio || 1, 2.5));
+const album = new Map(); // what has been drawn before
+/**
+ * Draws a model on a canvas. o: { size, face: just the top half, tint, gold, yaw, scale, tall: how high it is, gun: what
+ * it holds, walk, dark: only the outline }.
+ */
+export function portrait(name, o = {}, c = document.createElement('canvas')) {
+  const size = Math.round((o.size || 72) * Math.min(window.devicePixelRatio || 1, 2.5));
   c.width = c.height = size;
+  const key = JSON.stringify([name, size, o]);
+  const pen = c.getContext('2d');
+  if (album.has(key)) { pen.drawImage(album.get(key), 0, 0); return c; }
   try {
     if (!studio || studio.gl.isContextLost()) studio = new Stage(document.createElement('canvas'), { clear: true });
-    const s = studio, m = o.shape || name;
+    const s = studio;
     s.size(size, size);
-    if (!s.has(m)) s.mesh(m, model(m));
+    for (const m of [name, o.gun]) if (m && !s.has(m)) s.mesh(m, model(m));
     s.begin();
-    const tall = o.tall || 1.36, face = o.face, mid = face ? tall * 0.74 : tall * 0.5, r = (face ? tall * 0.36 : tall * 0.62) / (o.scale || 1), d = r / Math.tan((14 * Math.PI) / 180);
-    s.put(m, 0, 0, 0, Math.PI + (o.yaw ?? 0.42), 1, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(o.tint || '#7F92BD'), 0, 0, o.gold ? -0.75 : 0, 0, 1);
-    if (o.gun) { if (!s.has(o.gun)) s.mesh(o.gun, model(o.gun)); s.put(o.gun, 0, 0, 0, Math.PI + (o.yaw ?? 0.42), 1); }
+    const tall = o.tall || 1.36, mid = o.face ? tall * 0.74 : tall * 0.5, r = (o.face ? tall * 0.36 : tall * 0.62) / (o.scale || 1), d = r / Math.tan((14 * Math.PI) / 180), yaw = Math.PI + (o.yaw ?? 0.42);
+    s.put(name, 0, 0, 0, yaw, 1, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(o.tint || '#7F92BD'), 0, 0, o.gold ? -0.75 : 0, 0, 1);
+    if (o.gun) s.put(o.gun, 0, 0, 0, yaw, 1);
     s.look([0, mid + d * 0.2, d * 0.98], [0, mid, 0], 28, { near: 0.1, far: 60 });
     s.paint({ ...LOOKS[0], sun: norm([-0.5, 0.75, 0.6]), fog: [500, 1], line: Math.max(1.6, 110 / (o.size || 72)) * (844 / size) * Math.min(window.devicePixelRatio || 1, 2.5) }, { floor: false, shadows: false });
-    c.getContext('2d').drawImage(s.canvas, 0, 0);
+    pen.drawImage(s.canvas, 0, 0);
+    if (o.dark) { pen.globalCompositeOperation = 'source-in'; pen.fillStyle = o.dark; pen.fillRect(0, 0, size, size); pen.globalCompositeOperation = 'source-over'; }
+    const kept = document.createElement('canvas');
+    kept.width = kept.height = size;
+    kept.getContext('2d').drawImage(c, 0, 0);
+    if (album.size > 220) album.delete(album.keys().next().value);
+    album.set(key, kept);
   } catch { /* no pictures, then */ }
   return c;
 }
 /** For when the pages are put away. */
-export function closeStudio() { studio?.destroy(); studio = null; }
+export function closeStudio() { studio?.destroy(); studio = null; album.clear(); }
