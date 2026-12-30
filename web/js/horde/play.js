@@ -67,16 +67,17 @@ export function road(app, run, { over, leave }) {
 
   let hinted = '';
   const tell = (text) => { if (text === hinted) return; hinted = text; hint.hidden = !text; hint.textContent = text; };
+  const tricky = () => (app.mouse ? 'Click, or press space, for your leader\u2019s trick' : 'Tap your leader for a trick');
   let walked = 0, stood = f.x;
   /** The ropes, one at a time, and only when there's something to do with them. */
   const teach = () => {
-    if (!learning) { tell(f.charge >= 1 && !app.knows('trick') ? 'Tap your leader for a trick' : ''); return; }
+    if (!learning) { tell(f.charge >= 1 && !app.knows('trick') ? tricky() : ''); return; }
     walked += Math.abs(f.x - stood);
     stood = f.x;
     const gate = f.things.find((o) => o.k === 'gate' && o.y > 1 && o.y < 34), crate = f.things.find((o) => o.k === 'crate' && o.y > 1 && o.y < 24);
     if (walked < 4 && f.far < 60) tell(app.mouse ? 'Move the mouse. They shoot by themselves' : 'Drag anywhere to move. They shoot by themselves');
     else if (gate) tell(f.far < 110 ? 'Blue brings people, red takes them. Shoot a gate to talk it up' : 'Shoot a gate to talk it up');
-    else if (f.charge >= 1 && !app.knows('trick')) tell(app.mouse ? 'Click, or press space, for your leader\u2019s trick' : 'Tap your leader for a trick');
+    else if (f.charge >= 1 && !app.knows('trick')) tell(tricky());
     else if (crate) tell('Shoot the crate open before you get there');
     else tell('');
   };
@@ -129,7 +130,7 @@ export function road(app, run, { over, leave }) {
 
   // ---- One after the other
 
-  let busy = '', last = performance.now(), acc = 0, raf = 0, ramp = 0, shown = 0, kept = performance.now(), gone = false;
+  let busy = '', last = performance.now(), acc = 0, raf = 0, ramp = 0, shown = 0, kept = performance.now(), gone = false, idle = 0;
   const held = new Set();
   /** Puts the road away, exactly as it is. */
   const keep = () => { kept = performance.now(); if (!f.over && !gone) { st.saved = f.freeze(); app.save(); } };
@@ -157,6 +158,9 @@ export function road(app, run, { over, leave }) {
       if (f.over) finish(); else if (f.ups) level();
       if (now - kept > 9000 && !busy) keep();
     }
+    // Nobody moves while you think it over, so there's no need to keep drawing them.
+    idle = on || busy === 'over' ? 0 : idle + dt;
+    if (idle > 1.5) return;
     view.still = Boolean(busy);
     try { view.draw(busy ? 0 : acc / DT, dt * speed); } catch (e) { if (!view.stage.gl.isContextLost()) throw e; }
     if (now - shown > 80) { shown = now; hud(); audio.watch(f); }
@@ -255,12 +259,12 @@ export function road(app, run, { over, leave }) {
     }),
     on(window, 'keyup', (e) => held.delete(KEYS[e.key])),
     on(window, 'blur', () => held.clear()),
-    on(window, 'resize', () => view.fit()),
+    on(window, 'resize', () => { view.fit(); idle = 0; }),
     on(document, 'visibilitychange', () => { if (document.hidden) { if (busy) audio.hush(true); else pause(); keep(); } else if (busy !== 'pause') audio.hush(false); }),
     on(window, 'pagehide', keep),
     on(el, 'contextmenu', (e) => e.preventDefault()),
     on(canvas, 'webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); if (!gone && !f.over) pause(); }),
-    on(canvas, 'webglcontextrestored', () => { if (gone) return; look(); view.sight = 0; last = performance.now(); raf = requestAnimationFrame(frame); }),
+    on(canvas, 'webglcontextrestored', () => { if (gone) return; look(); view.sight = 0; idle = 0; last = performance.now(); raf = requestAnimationFrame(frame); }),
   ];
   let awake;
   navigator.wakeLock?.request('screen').then((w) => { if (gone) w.release(); else awake = w; }).catch(() => {});

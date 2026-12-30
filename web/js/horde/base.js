@@ -97,7 +97,7 @@ export function cardOption(b, o, props = {}) {
 
 /** The cards on the table, with everything you can do about them. Calls done() once there are none left. */
 export function table(app, run, title, done) {
-  const box = h('div.deal', { role: 'dialog', 'aria-label': 'Pick a card' });
+  const box = h('div.deal', { role: 'dialog', 'aria-label': 'Pick a card', tabindex: '-1' });
   let striking = false;
   const draw = (fresh) => {
     const { st, b } = run;
@@ -120,7 +120,15 @@ export function table(app, run, title, done) {
     // Nobody should pick a card because they happened to be tapping there.
     if (fresh) { box.dataset.wait = '1'; box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); setTimeout(() => { delete box.dataset.wait; }, 260); }
   };
+  // One, two, three, for people with a keyboard
+  const keys = (e) => {
+    if (!box.isConnected) { removeEventListener('keydown', keys); return; }
+    if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    box.querySelectorAll('.offers > button')[Number(e.key) - 1]?.click();
+  };
+  addEventListener('keydown', keys);
   draw(true);
+  requestAnimationFrame(() => box.focus({ preventScroll: true }));
   return box;
 }
 

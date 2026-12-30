@@ -63,7 +63,7 @@ export function createApp(kit) {
   };
 
   const app = {
-    kit, audio, calm, mouse: false,
+    kit, audio, calm, mouse: matchMedia('(hover: hover) and (pointer: fine)').matches,
     get color() { return COLORS[kit.color()] || COLORS[0]; },
     get meta() { return meta; },
     get reach() { return REACH[store.get('horde.reach', 1)] || REACH[1]; },

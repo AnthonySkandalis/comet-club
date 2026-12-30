@@ -40,6 +40,9 @@ const signed = (n) => (n < 0 ? '\u2212' + -n : '+' + n);
 
 /** Something that sparks, falls or drifts. There are always this many of them, most of them asleep. */
 const DUST = 760;
+/** What this phone turned out to manage, for as long as the page is open: 0 is everything, 4 is small and with round shadows. */
+const phone = { level: 0, first: 0, sure: false };
+const SHARP = [1, 0.82, 0.67, 0.55, 0.55];
 
 export class View {
   /** o: { color, calm: less moving about, gold, close: for a picture that isn't as tall as a phone } */
@@ -49,27 +52,33 @@ export class View {
     this.dust = Array.from({ length: DUST }, () => ({ T: 0, t: 0 }));
     this.speck = 0;
     this.t = 0;
-    this.scale = 1; // of the picture: goes down when the phone can't keep up
     this.slow = 0;
-    this.plain = false; // round shadows, for the same reason
+    this.frames = 0;
     this.still = false; // the page says when nobody is supposed to move
   }
   destroy() { this.stage.destroy(); }
   fit() {
     const c = this.stage.canvas, w = c.clientWidth || 390, h = c.clientHeight || 844;
-    const px = Math.min(window.devicePixelRatio || 1, 2) * this.scale;
+    const px = Math.min(window.devicePixelRatio || 1, 2) * SHARP[phone.level];
     this.stage.size(Math.max(2, Math.round(w * px)), Math.max(2, Math.round(h * px)));
     this.wide = w / h;
   }
   /** Gives up a little sharpness when frames take too long. */
   pace(dt) {
-    if (dt > 0.25) return;
+    if (dt > 0.25 || phone.sure) return;
     this.slow = this.slow * 0.96 + dt * 0.04;
-    this.frames = (this.frames || 0) + 1;
-    if (this.frames < 90 || this.slow < 0.023) return;
+    if (++this.frames < 90 || this.slow < 0.023) return;
     this.frames = 0;
-    if (this.scale > 0.62) { this.scale *= 0.82; this.fit(); } else this.plain = true;
+    phone.first ||= this.slow;
+    if (phone.level < 4) phone.level++;
+    else {
+      // Saving its battery: then it's thirty pictures a second whatever we do, and they might as well be sharp.
+      if (this.slow > phone.first * 0.85) phone.level = 0;
+      phone.sure = true;
+    }
+    this.fit();
   }
+  get plain() { return phone.level > 3; }
 
   // ---- A road begins
 

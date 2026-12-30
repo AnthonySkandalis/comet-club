@@ -19,7 +19,7 @@ const RHYTHM = ['x...x...x.x.x...', 'x..x..x...x.....', '..x.x.x.....x.x.', 'x.x
 
 export function createAudio() {
   let bus, band, hall, noise, ctx;
-  let song = null, mood = '', world = 0, heat = 0, hushed = false, timer = 0, step = 0, at = 0;
+  let song = null, mood = '', heat = 0, hushed = false, timer = 0, step = 0, at = 0, trim = 1;
   const music = () => store.get('horde.music', true);
 
   function ready() {
@@ -46,13 +46,19 @@ export function createAudio() {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return true;
   }
-  const shape = (g, t, vol, dur, rise = 0.004) => { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + rise); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); };
+  const shape = (g, t, vol, dur, rise = 0.004) => {
+    const v = Math.max(0.0002, vol);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + rise);
+    g.gain.exponentialRampToValueAtTime(v * 0.02, t + dur);
+    g.gain.linearRampToValueAtTime(0, t + dur + 0.015);
+  };
   function tone(from, to, dur, vol = 0.2, type = 'sine', wait = 0, out = bus, rise) {
     const t = ctx.currentTime + wait, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type;
     o.frequency.setValueAtTime(from, t);
     if (to !== from) o.frequency.exponentialRampToValueAtTime(Math.max(18, to), t + dur);
-    shape(g, t, vol, dur, rise);
+    shape(g, t, out === bus ? vol * trim : vol, dur, rise);
     o.connect(g).connect(out);
     o.start(t);
     o.stop(t + dur + 0.02);
@@ -65,7 +71,7 @@ export function createAudio() {
     f.Q.value = q;
     f.frequency.setValueAtTime(from, t);
     if (to !== from) f.frequency.exponentialRampToValueAtTime(Math.max(30, to), t + dur);
-    shape(g, t, vol, dur, rise);
+    shape(g, t, out === bus ? vol * trim : vol, dur, rise);
     n.connect(f).connect(g).connect(out);
     n.start(t, Math.random() * 0.8);
     n.stop(t + dur + 0.02);
@@ -78,8 +84,8 @@ export function createAudio() {
   // ---- Weapons
 
   const GUN = {
-    pistol: [1700, 0.05, 0.13, 210, 70], smg: [2300, 0.035, 0.1, 260, 60], rifle: [1300, 0.09, 0.16, 170, 90], sawnoff: [800, 0.13, 0.2, 130, 120], nailgun: [3400, 0.025, 0.11, 420, 70],
-    assault: [1900, 0.045, 0.13, 200, 62], crossbow: [2600, 0.04, 0.1, 520, 110], flare: [900, 0.12, 0.13, 300, 110], potato: [420, 0.12, 0.2, 110, 120],
+    pistol: [1700, 0.1, 0.55, 210, 90], smg: [2100, 0.075, 0.44, 240, 72], rifle: [1300, 0.14, 0.5, 170, 100], sawnoff: [800, 0.18, 0.55, 130, 130], nailgun: [3000, 0.05, 0.5, 420, 75],
+    assault: [1800, 0.085, 0.5, 200, 74], crossbow: [2400, 0.07, 0.4, 520, 120], flare: [900, 0.18, 0.36, 300, 120], potato: [420, 0.16, 0.5, 110, 130],
   };
   function gunfire(f) {
     const [freq, dur, vol, low, ms] = GUN[f.b.gun] || GUN.pistol;
@@ -101,7 +107,7 @@ export function createAudio() {
     bolt: () => { if (every('bolt', 110)) { hiss(6000, 300, 0.24, 0.17, 'bandpass', 0, 0.5); tone(90, 40, 0.24, 0.2); } },
     boom: (e) => { if (every('boom', 55)) boom(Math.min(4, e.r), 0.55 + 0.12 * Math.min(4, e.r)); },
     pulse: (e) => { tone(e.r > 20 ? 120 : 95, 32, e.r > 20 ? 0.5 : 0.22, e.r > 20 ? 0.5 : 0.3); if (e.r > 20) hiss(300, 60, 0.6, 0.2, 'lowpass'); },
-    dead: (e) => { if (e.h) { tone(190, 48, 0.3, 0.18, 'sawtooth'); hiss(700, 120, 0.25, 0.16, 'lowpass'); } else if (every('dead', 48)) { const p = rnd(0.8, 1.3); tone(230 * p, 90 * p, 0.09, 0.09, 'triangle'); hiss(900 * p, 300, 0.05, 0.06); } },
+    dead: (e) => { if (e.h) { tone(190, 48, 0.3, 0.18, 'sawtooth'); hiss(700, 120, 0.25, 0.16, 'lowpass'); } else if (every('dead', 48)) { const p = rnd(0.8, 1.3); tone(230 * p, 90 * p, 0.11, 0.24, 'triangle'); hiss(900 * p, 300, 0.07, 0.2); } },
     bite: (e) => { if (every('bite', 90)) { tone(260, 80, 0.16, 0.2 + 0.03 * Math.min(5, e.n), 'square'); hiss(500, 160, 0.12, 0.2, 'lowpass'); } },
     spared: () => { if (every('spared', 90)) tone(1500, 1900, 0.07, 0.07, 'triangle'); },
     join: (e) => { if (every('join', 70)) { const n = Math.min(5, 1 + Math.ceil(e.n / 4)); for (let i = 0; i < n; i++) tone(hz(67 + i * 3), hz(70 + i * 3), 0.1, 0.12, 'triangle', i * 0.05); } },
@@ -125,11 +131,11 @@ export function createAudio() {
     plane: () => { tone(55, 82, 2, 0.24, 'sawtooth', 0, bus, 0.9); hiss(200, 700, 2, 0.16, 'lowpass', 0, 1, bus, 1); },
     trick: (e) => { hiss(300, 3800, 0.34, 0.2); chord([55, 62, 67, 74], 0.03, 0.5, 0.15, 'sawtooth', 0.08); if (e.id === 'lolly') tone(2200, 2350, 0.7, 0.14, 'square'); },
     throw: () => { if (every('throw', 110)) hiss(500, 1500, 0.24, 0.1, 'bandpass', 0, 2); },
-    land: (e) => { if (!every('land', 60)) return; if (e.look === 'beam' || e.look === 'pinch') { tone(1400, 160, 0.4, 0.18, 'sawtooth'); hiss(3000, 400, 0.35, 0.16); } else if (e.look === 'gun') hiss(1800, 500, 0.08, 0.16); else if (e.look === 'spit' || e.look === 'ticket') hiss(900, 260, 0.13, 0.15, 'lowpass'); else boom(Math.min(3, e.r || 2), 0.8); },
+    land: (e) => { if (!every('land', 60)) return; if (e.look === 'beam' || e.look === 'pinch') { tone(1400, 160, 0.4, 0.18, 'sawtooth'); hiss(3000, 400, 0.35, 0.16); } else if (e.look === 'gun') hiss(1800, 500, 0.1, 0.7); else if (e.look === 'spit' || e.look === 'ticket') hiss(900, 260, 0.16, 0.6, 'lowpass'); else boom(Math.min(3, e.r || 2), 0.8); },
     call: () => { tone(520, 900, 0.5, 0.13, 'sawtooth'); tone(531, 880, 0.5, 0.1, 'square'); },
     shield: () => { hiss(4200, 1800, 0.2, 0.16, 'highpass'); tone(700, 320, 0.12, 0.1, 'triangle'); }, shieldup: () => tone(200, 640, 0.35, 0.1, 'triangle'),
     slip: () => { if (every('slip', 200)) tone(500, 1500, 0.2, 0.07); },
-    chew: () => { if (every('chew', 120)) hiss(700, 300, 0.06, 0.12); },
+    chew: () => { if (every('chew', 120)) hiss(700, 300, 0.09, 0.8); },
     roller: () => { hiss(160, 90, 1.4, 0.3, 'lowpass', 0, 1, bus, 0.3); tone(48, 42, 1.4, 0.2, 'sawtooth', 0, bus, 0.3); },
     down: () => { tone(300, 60, 0.45, 0.2, 'triangle'); hiss(400, 100, 0.2, 0.16, 'lowpass'); },
     rise: () => { chord([48, 55, 60, 64, 67, 72, 76], 0.07, 0.9, 0.12); hiss(400, 5000, 0.8, 0.1); },
@@ -151,12 +157,27 @@ export function createAudio() {
     clear: () => chord([60, 64, 67, 72, 76, 79, 84], 0.07, 0.42, 0.13),
   };
   const PLAY = {
-    tick: () => tone(700, 640, 0.04, 0.09), pick: () => chord([67, 74], 0.06, 0.2, 0.14), gold: () => chord([60, 64, 67, 72, 76, 79, 84, 88], 0.045, 0.5, 0.13), strike: () => { hiss(1200, 300, 0.16, 0.2); tone(240, 110, 0.14, 0.14, 'square'); },
-    roll: () => { for (let i = 0; i < 5; i++) hiss(2200, 1500, 0.035, 0.15, 'bandpass', i * 0.045); }, go: () => { hiss(300, 1600, 0.22, 0.12); tone(330, 440, 0.12, 0.12, 'triangle'); }, join: () => chord([67, 71, 74], 0.05, 0.16, 0.13), relic: () => chord([64, 71, 76, 83], 0.07, 0.42, 0.12),
-    buy: () => { tone(1320, 1320, 0.05, 0.1, 'square'); tone(1760, 1760, 0.2, 0.1, 'square', 0.06); hiss(3000, 1800, 0.06, 0.12); }, cash: () => { tone(1320, 1320, 0.05, 0.1, 'square'); tone(1980, 1980, 0.18, 0.1, 'square', 0.05); },
-    level: () => chord([67, 72, 76, 79, 84], 0.06, 0.4, 0.14), ready: () => chord([79, 86], 0.09, 0.4, 0.09), build: () => { for (let i = 0; i < 3; i++) hiss(1500, 700, 0.06, 0.24, 'bandpass', i * 0.13); chord([60, 67, 72, 76], 0.06, 0.4, 0.13, 'triangle', 0.42); },
+    tick: () => tone(700, 640, 0.05, 0.26), pick: () => chord([67, 74], 0.06, 0.2, 0.2), gold: () => chord([60, 64, 67, 72, 76, 79, 84, 88], 0.045, 0.5, 0.13), strike: () => { hiss(1200, 300, 0.16, 0.4); tone(240, 110, 0.14, 0.24, 'square'); },
+    roll: () => { for (let i = 0; i < 5; i++) hiss(2200, 1500, 0.05, 0.4, 'bandpass', i * 0.045); }, go: () => { hiss(300, 1600, 0.22, 0.36); tone(330, 440, 0.14, 0.32, 'triangle'); }, join: () => chord([67, 71, 74], 0.05, 0.16, 0.18), relic: () => chord([64, 71, 76, 83], 0.07, 0.42, 0.12),
+    buy: () => { tone(1320, 1320, 0.05, 0.15, 'square'); tone(1760, 1760, 0.2, 0.15, 'square', 0.06); hiss(3000, 1800, 0.06, 0.3); }, cash: () => { tone(1320, 1320, 0.05, 0.15, 'square'); tone(1980, 1980, 0.18, 0.15, 'square', 0.05); },
+    level: () => chord([67, 72, 76, 79, 84], 0.06, 0.4, 0.14), ready: () => chord([79, 86], 0.09, 0.4, 0.14), build: () => { for (let i = 0; i < 3; i++) hiss(1500, 700, 0.06, 0.24, 'bandpass', i * 0.13); chord([60, 67, 72, 76], 0.06, 0.4, 0.13, 'triangle', 0.42); },
     lost: () => { [58, 57, 56].forEach((n, i) => tone(hz(n), hz(n) * 0.985, 0.34, 0.17, 'sawtooth', i * 0.36, bus, 0.03)); tone(hz(55), hz(48), 1.3, 0.19, 'sawtooth', 1.08, bus, 0.04); },
     over: () => chord([55, 58, 62], 0.12, 0.9, 0.1), fanfare: () => { chord([60, 64, 67, 72], 0.11, 0.3, 0.15, 'square'); chord([72, 76, 79], 0, 1.1, 0.12, 'square', 0.5); }, won: () => { chord([48, 55, 60, 64, 67, 72, 76, 79, 84], 0.09, 1, 0.13); },
+  };
+
+  // How far each of them is turned up. Measured, not guessed.
+  const TRIM = {
+    zap: 3, bolt: 1.6, beam: 2.3, shot: 1.5, bite: 1.4, spared: 4.4, join: 1.6, cash: 1.4, raise: 3.7, gate: 1.4, open: 1.4, smash: 2.9, crit: 3.5, ice: 2.1, frost: 3, geyser: 2.8, clang: 2.2, bonk: 2.2, vet: 1.4,
+    cured: 1.8, throw: 6.9, call: 1.3, shield: 1.6, shieldup: 1.8, slip: 2, new: 4, last: 2.7, jump: 1.3, swing: 3.3, cargo: 1.9, split: 1.3, spent: 2,
+  };
+  // For how long the band makes way
+  const DUCK = { boss: 1.9, elite: 1.2, bossdown: 1.6, angry: 0.8, trick: 0.5, rise: 0.9, power: 0.3, leave: 0.4, lost: 2.4, fanfare: 1.6, won: 1.6, gold: 0.7, level: 0.4 };
+  const duck = (secs) => {
+    if (!secs || hushed || !song) return;
+    const t = ctx.currentTime;
+    band.gain.cancelScheduledValues(t);
+    band.gain.setTargetAtTime(level() * 0.35, t, 0.03);
+    band.gain.setTargetAtTime(level(), t + secs, 0.3);
   };
 
   // ---- Playing along
@@ -194,7 +215,7 @@ export function createAudio() {
     const b = s.bass[n];
     if (b !== '.' && (!calm || n % 4 === 0)) pluck(s.root + c[0] + Number(b) - 12, t, len * 1.8, 0.34 * loud, 'sawtooth', calm ? 380 : 620);
     if (s.chop[n] === 'x' && (!calm || n % 8 === 4)) for (const x of c) pluck(s.root + x + 12, t, calm ? len * 6 : len * 1.3, 0.055, calm ? 'triangle' : 'square', 1900);
-    if (n === 0 && calm) for (const x of c) tone(hz(s.root + x + 12), hz(s.root + x + 12), len * 17, 0.035, 'triangle', wait, out, 0.4);
+    if (n === 0 && calm) for (const x of c) tone(hz(s.root + x + 12), hz(s.root + x + 12), len * 17, 0.06, 'triangle', wait, out, 0.4);
     if (mood !== 'end') {
       if (!calm && s.kick[n] === 'x') tone(135, 42, 0.15, 0.42, 'sine', wait, out);
       if (!calm && s.snare[n] === 'x') { hiss(1900, 1300, 0.11, 0.2, 'bandpass', wait, 0.7, out); tone(200, 120, 0.08, 0.12, 'triangle', wait, out); }
@@ -209,12 +230,18 @@ export function createAudio() {
     for (; at < ctx.currentTime + 0.16; step++) { try { sixteenth(step, at); } catch { /* one note less */ } at += 15 / SONGS[song].bpm; }
   }
   const volume = (v, secs = 0.25) => { if (ctx) { band.gain.cancelScheduledValues(ctx.currentTime); band.gain.setTargetAtTime(v, ctx.currentTime, secs / 3); } };
-  const level = () => (mood === 'title' ? 0.3 : mood === 'map' || mood === 'end' ? 0.36 : 0.32);
+  const level = () => (mood === 'title' ? 0.7 : mood === 'map' || mood === 'end' ? 0.9 : 0.75);
 
   return {
     /** One of the sounds a page makes. */
-    play(name) { if (ready()) PLAY[name]?.(); },
-    hear(e, f) { if (ready()) FIGHT[e.k]?.(e, f); },
+    play(name) { if (ready()) { duck(DUCK[name]); PLAY[name]?.(); } },
+    hear(e, f) {
+      if (!FIGHT[e.k] || !ready()) return;
+      duck(DUCK[e.k]);
+      trim = TRIM[e.k] || 1;
+      FIGHT[e.k](e, f);
+      trim = 1;
+    },
     /** How exciting it is right now, so that the band knows. */
     watch(f) { const near = f.z.length ? Math.min(1, f.z.reduce((n, q) => n + (q.y < 24 ? 1 : 0), 0) / 26) : 0; heat += (Math.max(near, f.z.some((q) => q.boss || q.elite) ? 0.8 : 0) - heat) * 0.06; },
     /** title, map, road, elite, boss or end. */
@@ -222,7 +249,6 @@ export function createAudio() {
       const next = name === 'title' ? 'title' : name === 'boss' || name === 'elite' ? 'boss' : 'w' + (w % 3);
       if (next !== song) { song = next; step = 0; if (ctx) at = ctx.currentTime + 0.1; } else if (name !== mood) step = Math.ceil(step / 16) * 16;
       mood = name;
-      world = w;
       heat = 0;
       if (!timer) timer = setInterval(conduct, 45);
       if (ready() && !hushed) volume(level());

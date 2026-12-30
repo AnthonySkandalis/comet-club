@@ -59,6 +59,11 @@
 
 /* Cards on the table */
 .horde .deal { display: grid; gap: 14px; }
+.horde .deal:focus { outline: none; }
+@media (hover: hover) and (pointer: fine) {
+  .horde .deal .offers { counter-reset: card; }
+  .horde .deal .offer::after { counter-increment: card; content: counter(card); position: absolute; top: 10px; right: 13px; font-size: 13px; font-weight: 700; line-height: 1; opacity: .5; }
+}
 .horde .deal-top { text-align: center; }
 .horde .deal-top h2 { font-size: 30px; }
 .horde .deal-top p { margin-top: 4px; font-weight: 600; }
@@ -260,7 +265,7 @@
 .stage.horde .top2 { position: absolute; z-index: 2; inset: calc(var(--sat) + 8px) 0 auto; max-width: 560px; margin: 0 auto; padding: 0 10px; display: flex; align-items: center; gap: 9px; pointer-events: none; }
 .stage.horde .top2 .icon { pointer-events: auto; background: rgb(28 16 51 / .78); color: #fff; }
 .stage.horde .gauges { flex: 1; min-width: 0; display: grid; gap: 5px; }
-.stage.horde .line { display: flex; align-items: center; gap: 7px; }
+.stage.horde .line:not(.btn) { display: flex; align-items: center; gap: 7px; }
 .stage.horde .lvl { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 11px; background: rgb(28 16 51 / .78); }
 .stage.horde .lvl b { font: 400 14px/1 Dela, sans-serif; min-width: 1.1em; }
 .stage.horde .lvl .ic { width: 15px; height: 15px; }
@@ -292,7 +297,7 @@
 .stage.horde .call .ic { width: 34px; height: 34px; margin: 6px; }
 @keyframes hcall { from { transform: translateY(-20px); opacity: 0; } }
 .stage.horde .tip { position: absolute; inset: auto 0 calc(var(--sab) + 118px); margin: 0 auto; width: fit-content; max-width: min(84%, 340px); padding: 9px 17px; border-radius: 20px; background: rgb(28 16 51 / .88); text-align: center; line-height: 1.3; text-wrap: balance; }
-.stage.horde .squad { position: absolute; left: 10px; bottom: calc(var(--sab) + 12px); display: flex; gap: 4px; }
+.stage.horde .squad { position: absolute; left: max(10px, 50% - 270px); bottom: calc(var(--sab) + 12px); display: flex; gap: 4px; }
 .stage.horde .squad canvas { border-radius: 11px; background: rgb(28 16 51 / .6); }
 .stage.horde .squad canvas.off { filter: grayscale(1); opacity: .4; }
 .stage.horde .trick2 { position: absolute; right: max(10px, 50% - 270px); bottom: calc(var(--sab) + 12px); width: 84px; display: grid; justify-items: center; gap: 4px; color: #fff; }
