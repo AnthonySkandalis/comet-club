@@ -115,6 +115,15 @@ export function createApp(kit) {
       const st = begin({ seed: seedOf('horde', day || code), mode: day ? 'daily' : 'code', day, code, threat, leader, rank: FAIR.rank, up: FAIR.up, open: everything() });
       keep({ key, st });
     },
+    /** What the clubhouse knows about a road. If you took it on another device, that was your go. Says whether that's news. */
+    heard(what, runs) {
+      const mine = runs.find((p) => p.id === store.get('me')?.id);
+      if (!mine || slotAt(what.key)) return false;
+      const { score, stops, won } = mine;
+      keep({ key: what.key, result: { score, stops, won, elsewhere: 1 } });
+      return true;
+    },
+    slot: slotAt,
     giveUp(s) { new Run(s.st).giveUp(); keep(s); },
     save() {
       if (!slot) return;
@@ -194,10 +203,17 @@ export function createApp(kit) {
     }
   }
 
+  /** Asks the clubhouse, but not for long. */
+  async function taken(what) {
+    if (!signedIn()) return false;
+    const d = await Promise.race([api('GET', `horde/${encodeURIComponent(what.day || what.code)}`), new Promise((ok) => { setTimeout(ok, 1500); })]).catch(() => null);
+    return Boolean(d) && app.heard(what, d.runs);
+  }
+
   return {
     app,
     /** #horde/id/what */
-    page(id, what) {
+    async page(id, what) {
       if (!here) { here = true; load(); }
       slot = null;
       applyTheme(THEMES[0]);
@@ -211,7 +227,13 @@ export function createApp(kit) {
       if (id === 'today' || isDateKey(id)) {
         const d = app.daily(id === 'today' || id > today ? today : id);
         if (what !== 'play') return road(app, d);
-        if (!d.slot) { if (d.day !== today) return kit.go(`horde/${d.day}`); app.start(d); d.slot = slotAt(d.key); }
+        if (!d.slot) {
+          const was = location.hash;
+          if (d.day !== today || await taken(d)) return kit.go(`horde/${d.day}`);
+          if (location.hash !== was) return undefined;
+          app.start(d);
+          d.slot = slotAt(d.key);
+        }
         return d.slot.st ? play(d.slot) : kit.go(`horde/${d.day}`);
       }
       const code = parseCode(id, 1, false)?.code;
@@ -219,7 +241,13 @@ export function createApp(kit) {
       const c = app.coded(code);
       app.remember(code);
       if (what !== 'play') return road(app, c);
-      if (!c.slot) { app.start(c); c.slot = slotAt(c.key); }
+      if (!c.slot) {
+        const was = location.hash;
+        if (await taken(c)) return kit.go(`horde/${encodeURIComponent(code)}`);
+        if (location.hash !== was) return undefined;
+        app.start(c);
+        c.slot = slotAt(c.key);
+      }
       return c.slot.st ? play(c.slot) : kit.go(`horde/${encodeURIComponent(code)}`);
     },
   };

@@ -238,12 +238,13 @@ export function road(app, what) {
   const board = kit.leaderboard('Leaderboard', async (scope) => {
     const d = await api('GET', `horde/${id}?scope=${scope}`);
     if (!d.open) return 'Scores stay secret until you have finished your own run.';
+    if (app.heard(what, d.runs)) road(app, { ...what, slot: app.slot(what.key) });
     return d.runs.map((p) => ({ ...p, ticks: 0 }));
   }, { empty: 'Nobody has finished this one yet.', num: (p) => num(p.score), note: (p) => `${p.won ? 'Won it' : `Stop ${p.stops}`}, ${count(p.kills, 'zombie')}` });
   page(app, 'day2', day ? (old ? kit.nice(day, { day: 'numeric', month: 'long' }) : 'Today\u2019s road') : code, day ? (old ? 'A road from before.' : `${kit.nice(day)}. How far do you get?`) : ['Easy. Just as it comes.', 'Medium. Threat level five.', 'Hard. Threat level ten.'][threat / 5], 'horde',
     h('div.stand', {}, pic([[leader, 0, 0, 0, 1.2], ...(SPECIALISTS[L.start] ? [[L.start, 1.05, 0.4, -0.2, 0.95]] : [])], { size: 180, wide: 1.8, tall: 1.75, yaw: 0.25 }, true)),
     r ? h('div.total', {}, h(`b.big${r.score >= 1e5 ? '.long' : ''}`, {}, num(r.score)), h('span', {}, 'points')) : h('p', {}, `${L.name} leads, at rank five, and the hideout is the same for everybody. ${day ? 'It starts hard and gets harder. ' : 'Three worlds, and a boss at the end of each. '}One go each.`),
-    r && !r.elsewhere && h('p', {}, `${L.name} got ${r.won ? 'all the way' : `to stop ${r.stops}`}, with ${count(r.most, 'person', 'people')} at most. ${count(r.kills, 'zombie')} didn\u2019t.`),
+    r && h('p', {}, r.elsewhere ? 'You took this one on another device.' : `${L.name} got ${r.won ? 'all the way' : `to stop ${r.stops}`}, with ${count(r.most, 'person', 'people')} at most. ${count(r.kills, 'zombie')} didn\u2019t.`),
     h('div.stack', {}, half ? play('Carry on') : !r && !old && play(day ? 'Take the road' : 'Start'), r && slot.st && h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'), code && h('button.btn.line', { type: 'button', onclick: () => app.dare(code) }, 'Dare a friend')),
     board, day && h('div.days', {}, step(-1, 'Day before'), step(1, 'Day after')));
   app.audio.mood('title');

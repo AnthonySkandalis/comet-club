@@ -79,7 +79,7 @@ export function createHorde(kit) {
       const was = location.hash;
       let g;
       try { g = await load(); } catch (e) { console.error(e); throw new Error('As Advertised didn\u2019t load. Check your connection.'); } finally { clearTimeout(wait); }
-      if (location.hash === was) g.page(id, what);
+      if (location.hash === was) await g.page(id, what);
     },
     codes: () => store.get('horde.codes', []).map((c) => { const s = store.get('horde.code.' + c), r = s?.result; return { code: c, note: r ? (r.won ? 'Won it' : `Got to stop ${r.stops}`) : half(s) ? 'Halfway' : 'Not started', num: r ? short(r.score) : '', share: dare(c) }; }),
   };

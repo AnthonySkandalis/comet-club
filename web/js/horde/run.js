@@ -5,7 +5,7 @@ import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES
 import { dice, statsOf, clamp, canEvolve, openDuos, PERK_SLOTS } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
-export const MODES = { free: {}, daily: { rows: 4, from: 3, step: 1.5, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
+export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
 /** What everybody gets when it has to be fair. */
 export const FAIR = { rank: 5, up: { bunks: 4, range: 3, workshop: 3, canteen: 4, radio: 1, list: 1, cashbox: 2 } };
 const LANES = [0, 1, 2];
@@ -76,7 +76,7 @@ function fair(nodes, camp) {
     for (const t of me.to) walk(r + 1, t, n + more);
   };
   for (const l of LANES) if (nodes[0][l]) walk(0, l, 0);
-  return camp > 3 ? least >= 3 && most >= 4 : least >= 1;
+  return least >= Math.ceil(camp / 2) && (camp <= 3 || most >= 4);
 }
 function bossFor(d, world, hand) {
   if (world < 3) { const id = d.pick(WORLDS[world].bosses); return world === 2 && hand ? 'hand' : id; }

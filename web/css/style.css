@@ -104,7 +104,7 @@ button { cursor: pointer; background: none; border: 0; padding: 0; touch-action:
 .pick { display: flex; justify-content: space-between; gap: 10px; border-bottom: 2.5px solid var(--ink); margin-top: -8px; }
 .pick a { color: inherit; text-decoration: none; font-family: Dela; font-size: clamp(13px, 4.1vw, 17px); white-space: nowrap; min-height: 44px; display: grid; place-items: center; opacity: .6; border-bottom: 5px solid transparent; }
 .pick .short { display: none; }
-@media (max-width: 519px) { .pick .long { display: none; } .pick .short { display: block; } .pick a { font-size: 17px; } }
+@media (max-width: 519px) { .pick .long { display: none; } .pick .short { display: block; } .pick a { font-size: clamp(13px, 4.5vw, 17px); } }
 .pick a[aria-current] { opacity: 1; border-color: var(--hot); }
 
 /* Elbow Room. The board is always light, so its ink never changes. */
