@@ -105,10 +105,9 @@ void main() {
 const GROUND_V = HEAD + `
 layout(location=0) in vec2 aPos;
 uniform mat4 uVP;
-uniform vec2 uFog;
+uniform float uNear;
 out vec2 vW;
-out float vF;
-void main() { vW = aPos; gl_Position = uVP * vec4(aPos.x, 0.0, aPos.y, 1.0); vF = 0.0; }`;
+void main() { vW = vec2(aPos.x, min(aPos.y, uNear)); gl_Position = uVP * vec4(vW.x, 0.0, vW.y, 1.0); }`;
 const GROUND_F = HEAD + `
 in vec2 vW;
 uniform float uFar, uTime;
@@ -449,6 +448,8 @@ export class Stage {
     const v = [r[0], u[0], -f[0], 0, r[1], u[1], -f[1], 0, r[2], u[2], -f[2], 0, -dot(r, eye), -dot(u, eye), dot(f, eye), 1];
     const p = [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (far + near) / (near - far), -1, 0, 0, (2 * far * near) / (near - far), 0];
     for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { let n = 0; for (let k = 0; k < 4; k++) n += p[k * 4 + j] * v[i * 4 + k]; this.vp[i * 4 + j] = n; }
+    // The ground starts a little in front of the camera. Its corners are so far out that a renderer can lose its way when they pass right beside it.
+    this.near = f[2] < -0.1 ? eye[2] + (4 + f[1] * eye[1]) / f[2] : 1e3;
     Object.assign(this, { eye, right: r, up: u });
   }
   /** Where a place in the world is on the screen, from -1 to 1. */
@@ -498,6 +499,7 @@ export class Stage {
       gl.useProgram(this.ground.p);
       let { u } = this.ground;
       gl.uniformMatrix4fv(u.uVP, false, this.vp);
+      gl.uniform1f(u.uNear, this.near);
       gl.uniform1f(u.uFar, look.far % 4200);
       gl.uniform1f(u.uTime, this.time);
       gl.uniform1i(u.uWorld, look.world);

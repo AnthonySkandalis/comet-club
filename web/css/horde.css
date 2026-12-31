@@ -323,6 +323,8 @@
 .stage.horde .fail > b { font: 400 clamp(44px, 15vw, 72px)/1 Dela, sans-serif; color: #FF5C6E; -webkit-text-stroke: 12px var(--deep); paint-order: stroke fill; transform: rotate(-4deg); animation: hfail .5s cubic-bezier(.2, 1.7, .4, 1); text-wrap: balance; }
 @keyframes hfail { from { transform: rotate(9deg) scale(3); opacity: 0; } }
 @media (max-height: 480px) { .horde .advert { aspect-ratio: auto; height: 136px; } }
+@media (max-height: 800px), (max-width: 559px) { .stage.horde .tip { bottom: calc(var(--sab) + 20px); } .stage.horde .tip:not([hidden]) ~ .squad { visibility: hidden; } }
+@media (max-width: 559px) { .stage.horde .tip { left: 10px; right: 104px; margin: 0; width: auto; max-width: none; padding: 9px 12px; font-size: min(16px, 4.4vw); } }
 @media (max-height: 620px) { .stage.horde .offer { min-height: 76px; } .horde .deal { gap: 9px; } .horde .deal-top h2 { font-size: 23px; } }
 @media (max-width: 300px) { .horde .offer .what { grid-column: 2 / -1; } .horde .offer .art { align-self: start; } .horde .offer .what ~ * { grid-column: 2 / -1; justify-self: start; margin-top: 7px; } }
 @media (max-width: 359px) { .horde .offer { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 0 10px; } .horde .offer .art { width: 62px; height: 62px; } .horde .offer .art canvas { width: 62px !important; height: 62px !important; } .horde .album { grid-template-columns: repeat(3, minmax(0, 1fr)); } .horde .purse .coins { padding: 9px 10px; gap: 5px; } }
