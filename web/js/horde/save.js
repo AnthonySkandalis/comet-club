@@ -151,7 +151,8 @@ const turned = (st) => Boolean(st.quit && !st.stats.roads);
 export function payOf(st) {
   const s = st.stats, lines = [];
   if (turned(st)) return { lines, n: 0 };
-  lines.push(['roads', s.roads, Math.round(s.roads * 8 + s.worth * 0.012)]);
+  const walked = Math.round(s.roads * 8 + s.worth * 0.012);
+  lines.push(s.roads ? ['roads', s.roads, walked] : ['half', 0, Math.max(5, walked)]);
   if (s.elites) lines.push(['elites', s.elites, s.elites * 14]);
   if (s.bosses) lines.push(['bosses', s.bosses, s.bosses * 40 + 15 * Math.max(0, s.bosses - 1)]);
   if (s.wins) lines.push(['win', 1, 120]);
@@ -159,7 +160,7 @@ export function payOf(st) {
   if (st.threat) { const x = Math.round(n * 0.1 * st.threat); lines.push(['threat', st.threat, x]); n += x; }
   const more = Math.round(n * statsOf(st.b).tins);
   if (more) { lines.push(['more', 0, more]); n += more; }
-  return { lines, n: Math.max(5, n) };
+  return { lines, n };
 }
 export const pointsFor = (st) => (turned(st) ? 0 : Math.round((st.stats.roads * 20 + st.stats.elites * 15 + st.stats.bosses * 110 + (st.stats.wins ? 350 : 0) + 20) * (1 + 0.08 * st.threat)));
 

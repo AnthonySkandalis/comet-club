@@ -198,7 +198,7 @@ const pickBy = (st, list) => list[(st.been.length + (st.seed % 97)) % list.lengt
 // ---- What it was all worth
 
 const OVER = ['Can you do better?', 'So close', 'And that\u2019s that', 'Nobody\u2019s perfect', 'It looked easier in the ad', 'You were the 99%'];
-const PAY = { roads: (n) => count(n, 'road'), elites: (n) => count(n, 'elite'), bosses: (n) => count(n, 'boss', 'bosses'), win: () => 'The win', threat: (n) => `Threat level ${n}`, more: () => 'Extra tins' };
+const PAY = { half: () => 'Half a road', roads: (n) => count(n, 'road'), elites: (n) => count(n, 'elite'), bosses: (n) => count(n, 'boss', 'bosses'), win: () => 'The win', threat: (n) => `Threat level ${n}`, more: () => 'Extra tins' };
 /** Lets a number run up to where it's going. */
 function climb(app, el, n, label = (x) => num(x)) {
   if (app.calm) { el.textContent = label(n); return; }

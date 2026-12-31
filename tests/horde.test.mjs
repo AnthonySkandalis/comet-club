@@ -268,6 +268,10 @@ test('turning round at the first corner is no job', () => {
     assert.deepEqual(m, S.fresh('a'), 'as if nothing happened');
     assert.ok(believable(resultOf({ st })), 'but it was your go');
   }
+  // Whoever was bitten there did try.
+  const { st } = new Run(begin(opts('free', 9)));
+  st.over = 'lost';
+  assert.deepEqual(S.payOf(st), { lines: [['half', 0, 5]], n: 5 });
   const none = resultOf({ st: begin(opts('daily', 9)) });
   assert.ok(!believable({ ...none, score: 5000 }), 'no points without a road');
   assert.ok(!believable({ ...none, score: 1e6, stops: 3, secs: 90, kills: 200 }));
@@ -302,6 +306,7 @@ test('whole runs in every mode: they end, they add up, and the clubhouse believe
     assert.deepEqual(back, st, 'nothing in it that a phone can\u2019t write down');
     // Into the books, and nothing in there changes on its way to another device.
     const tins = S.tinsOf(m), { pay, deeds } = S.settle(m, st);
+    assert.equal(pay.lines.reduce((n, l) => n + l[2], 0), pay.n, 'the bill adds up');
     assert.equal(S.tinsOf(m), tins + pay.n + deeds.reduce((n, d) => n + (S.DEEDS[d].gives.tins || 0), 0));
     assert.deepEqual(S.tidy(JSON.parse(JSON.stringify(m))), m);
   }
