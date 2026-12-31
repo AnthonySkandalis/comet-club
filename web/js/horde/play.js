@@ -7,7 +7,7 @@ import { healthOf } from './bosses.js';
 import { DT } from './road.js';
 import { ZOMBIES, TRAITS, BOSSES, LEADERS, SPECIALISTS, GUNS } from './data.js';
 import { needOf, clamp } from './rules.js';
-import { icon, num, beast, face, bar, table, crewSheet } from './base.js';
+import { icon, num, beast, face, bar, table, crewSheet, note } from './base.js';
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SAYS = {
@@ -17,11 +17,24 @@ const SAYS = {
 /** Sets something on an element only when it's different: that saves the browser a lot of work. */
 const put = (el, k, v) => { if (el['_' + k] === v) return; el['_' + k] = v; if (k === 'text') el.textContent = v; else el.style.setProperty(k, v); };
 
+/** Who got you, and what helps against that. */
+const BY = {
+  spit: 'Something spat at you. Get out of the circle.', acid: 'You stood in a puddle. Walk round those.', blaze: 'You stood in a fire.', fire: 'You stood where the burning one came down.', rock: 'You stood where the rock came down.',
+  gun: 'A soldier shot you. Step out of the line.', rush: 'You were run over. Step aside when he looks at you.', mine: 'You stepped on a mine.', barrel: 'You walked into a barrel. Shoot them while they\u2019re still far away.', wreck: 'You walked into a parked car.',
+};
+const WHO = { big: 'Big Dave', nest: 'the Nest' };
+function byWhom(f) {
+  if (f.spec.kind === 'boss') return `${BOSSES[f.spec.boss].name} got you. ${BOSSES[f.spec.boss].says}`;
+  const z = ZOMBIES[f.how];
+  return BY[f.how] || (z ? `The last bite came from ${WHO[f.how] || `${/^[AEIOU]/.test(z.name) ? 'an' : 'a'} ${z.name.toLowerCase()}`}. ${z.says}` : '');
+}
+
 /**
- * Plays the road that `run` is on. Calls over() when it's behind you, however that went, and leave() when somebody has to
- * go and do something else. Returns { el, destroy }, or nothing if this device can't draw it.
+ * Plays the road that `run` is on. Calls over() when it's behind you, however that went, leave() when somebody has to go
+ * and do something else, and save() now and then: that says whether the run is still ours. Returns { el, destroy }, or
+ * nothing if this device can't draw it.
  */
-export function road(app, run, { over, leave }) {
+export function road(app, run, { over, leave, save }) {
   const { st, b } = run, { audio } = app;
   const f = new Fight(st.road, b, st.saved || undefined);
   const canvas = h('canvas', { 'aria-hidden': 'true' });
@@ -76,7 +89,7 @@ export function road(app, run, { over, leave }) {
     stood = f.x;
     const gate = f.things.find((o) => o.k === 'gate' && o.y > 1 && o.y < 34), crate = f.things.find((o) => o.k === 'crate' && o.y > 1 && o.y < 24);
     if (walked < 4 && f.far < 60) tell(app.mouse ? 'Move the mouse. They shoot by themselves' : 'Drag anywhere to move. They shoot by themselves');
-    else if (gate) tell(f.far < 110 ? 'Blue brings people, red takes them. Shoot a gate to talk it up' : 'Shoot a gate to talk it up');
+    else if (gate) tell(f.far < 110 ? 'Blue gates bring people, red ones take them. Shoot at one, and its number goes up' : 'Shoot at a gate, and its number goes up');
     else if (f.charge >= 1 && !app.knows('trick')) tell(tricky());
     else if (crate) tell('Shoot the crate open before you get there');
     else tell('');
@@ -130,10 +143,10 @@ export function road(app, run, { over, leave }) {
 
   // ---- One after the other
 
-  let busy = '', last = performance.now(), acc = 0, raf = 0, ramp = 0, shown = 0, kept = performance.now(), gone = false, idle = 0;
+  let busy = '', last = performance.now(), acc = 0, raf = 0, ramp = 0, shown = 0, kept = performance.now(), gone = false, idle = 0, blind = 0;
   const held = new Set();
   /** Puts the road away, exactly as it is. */
-  const keep = () => { kept = performance.now(); if (!f.over && !gone) { st.saved = f.freeze(); app.save(); } };
+  const keep = (quiet) => { kept = performance.now(); if (!f.over && !gone) { st.saved = f.freeze(); save(quiet); } };
   const frame = (now) => {
     if (gone) return;
     raf = requestAnimationFrame(frame);
@@ -162,7 +175,10 @@ export function road(app, run, { over, leave }) {
     idle = on || busy === 'over' ? 0 : idle + dt;
     if (idle > 1.5) return;
     view.still = Boolean(busy);
-    try { view.draw(busy ? 0 : acc / DT, dt * speed); } catch (e) { if (!view.stage.gl.isContextLost()) throw e; }
+    try { view.draw(busy ? 0 : acc / DT, dt * speed); blind = 0; } catch (e) {
+      // Nobody should have to walk on without seeing anything.
+      if (!view.stage.gl.isContextLost()) { console.error(e); if (++blind === 3) pause('The picture is gone. The road isn\u2019t: leave, and come back to this exact spot.'); }
+    }
     if (now - shown > 80) { shown = now; hud(); audio.watch(f); }
   };
 
@@ -188,16 +204,22 @@ export function road(app, run, { over, leave }) {
   function cards() {
     busy = 'level';
     shouts.replaceChildren();
-    open(table(app, run, () => (learning && b.level < 3 ? 'Everybody learns something' : `Level ${b.level}`), () => { f.refresh(); f.tune(); muster(); close(); keep(); }));
+    open(h('button.icon.hold', { type: 'button', 'aria-label': 'Pause', onclick: aside }, icon('pause')),
+      table(app, run, () => (learning && b.level < 3 ? 'Everybody learns something' : `Level ${b.level}`), () => { f.refresh(); f.tune(); muster(); close(); keep(); }, save));
   }
-  function pause() {
+  /** While the cards are on the table nothing moves anyway, but you may still want to go. */
+  function aside() {
+    app.play('tick');
+    const d = note('Paused', h('div.pair', {}, app.switchButton('sound'), app.switchButton('music')), h('button.btn.line', { type: 'button', onclick: () => { d.close(); leave(); } }, 'Leave it for later'), h('p.small', {}, 'It\u2019s saved. The cards stay on the table.'));
+  }
+  function pause(why) {
     if (busy || f.over) return;
     busy = 'pause';
     keep();
     audio.play('tick');
     audio.hush(true);
     held.clear();
-    open(h('div.paused', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p', {}, pick(SAYS.pause)),
+    open(h('div.paused', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p', {}, why || pick(SAYS.pause)),
       h('button.btn.hot', { type: 'button', onclick: () => { audio.hush(false); audio.play('tick'); close(); } }, 'Carry on'),
       h('button.btn.line', { type: 'button', onclick: () => { audio.play('tick'); crewSheet(run); } }, 'Your crew'),
       h('div.pair', {}, app.switchButton('sound'), app.switchButton('music')),
@@ -212,12 +234,13 @@ export function road(app, run, { over, leave }) {
     if (won) { if (learning) app.know('ropes'); } else { audio.play('lost'); buzz([60, 40, 120]); }
     // In the books at once: whoever closes the page now has still lost.
     run.after(f);
-    app.save();
+    save();
     hud();
     if (won) { setTimeout(() => { if (!gone) over(); }, 250); return; }
     setTimeout(() => {
       if (gone) return;
-      open(h('div.fail', {}, h('b', {}, pick(SAYS.lost)), h('button.btn.hot', { type: 'button', onclick: () => over() }, 'See how you did')));
+      const by = byWhom(f);
+      open(h('div.fail', {}, h('b', {}, pick(SAYS.lost)), by && h('p', {}, by), h('button.btn.hot', { type: 'button', onclick: () => over() }, 'See how you did')));
       cover.querySelector('.btn')?.focus({ preventScroll: true });
     }, 1300);
   }
@@ -230,7 +253,7 @@ export function road(app, run, { over, leave }) {
 
   // ---- Fingers, mice and keys
 
-  let finger = null;
+  const fingers = new Map(); // where each of them was: whichever moves, steers
   const on = (target, type, fn, o) => { target.addEventListener(type, fn, o); return () => target.removeEventListener(type, fn, o); };
   const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
   const off = [
@@ -238,21 +261,20 @@ export function road(app, run, { over, leave }) {
       if (busy || e.target.closest('button')) return;
       app.mouse = e.pointerType === 'mouse';
       if (app.mouse) { if (e.button === 0) pull(); return; }
-      if (finger) return;
-      finger = { id: e.pointerId, x: e.clientX };
+      fingers.set(e.pointerId, e.clientX);
       try { el.setPointerCapture(e.pointerId); } catch { /* already gone */ }
     }),
     on(el, 'pointermove', (e) => {
       if (busy) return;
       if (e.pointerType === 'mouse') { app.mouse = true; f.tx = clamp(view.under(e.clientX), -f.room, f.room); return; }
-      if (finger?.id !== e.pointerId) return;
-      f.tx = clamp(f.tx + (e.clientX - finger.x) * view.unit * app.reach, -f.room, f.room);
-      finger.x = e.clientX;
+      if (!fingers.has(e.pointerId)) return;
+      f.tx = clamp(f.tx + (e.clientX - fingers.get(e.pointerId)) * view.unit * app.reach, -f.room, f.room);
+      fingers.set(e.pointerId, e.clientX);
     }),
-    ...['pointerup', 'pointercancel'].map((t) => on(el, t, (e) => { if (finger?.id === e.pointerId) finger = null; })),
+    ...['pointerup', 'pointercancel'].map((t) => on(el, t, (e) => fingers.delete(e.pointerId))),
     on(window, 'keydown', (e) => {
       if (document.querySelector('dialog[open]')) return;
-      if (e.key === 'Escape' || e.key === 'p') { if (busy === 'pause') { audio.hush(false); close(); } else pause(); e.preventDefault(); return; }
+      if (e.key === 'Escape' || e.key === 'p') { if (busy === 'pause') { audio.hush(false); close(); } else if (busy === 'level') { if (!cover.hidden) aside(); } else pause(); e.preventDefault(); return; }
       if (busy) return;
       if (KEYS[e.key]) { held.add(KEYS[e.key]); e.preventDefault(); }
       if (e.key === ' ' && !e.repeat) { pull(); e.preventDefault(); }
@@ -260,8 +282,12 @@ export function road(app, run, { over, leave }) {
     on(window, 'keyup', (e) => held.delete(KEYS[e.key])),
     on(window, 'blur', () => held.clear()),
     on(window, 'resize', () => { view.fit(); idle = 0; }),
-    on(document, 'visibilitychange', () => { if (document.hidden) { if (busy) audio.hush(true); else pause(); keep(); } else if (busy !== 'pause') audio.hush(false); }),
-    on(window, 'pagehide', keep),
+    on(document, 'visibilitychange', () => {
+      if (document.hidden) { if (busy) audio.hush(true); else pause(); keep(true); return; }
+      if (busy !== 'pause') audio.hush(false);
+      if (!f.over) save(); // another tab may have walked on in the meantime, and then this one has to know
+    }),
+    on(window, 'pagehide', () => keep(true)),
     on(el, 'contextmenu', (e) => e.preventDefault()),
     on(canvas, 'webglcontextlost', (e) => { e.preventDefault(); cancelAnimationFrame(raf); if (!gone && !f.over) pause(); }),
     on(canvas, 'webglcontextrestored', () => { if (gone) return; look(); view.sight = 0; idle = 0; last = performance.now(); raf = requestAnimationFrame(frame); }),
@@ -282,7 +308,7 @@ export function road(app, run, { over, leave }) {
     },
     destroy() {
       if (gone) return;
-      if (!f.over) keep();
+      keep(true);
       gone = true;
       cancelAnimationFrame(raf);
       for (const t of [calling, quiet]) clearTimeout(t);

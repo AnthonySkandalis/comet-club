@@ -436,7 +436,7 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
           union all
           select r.player_id, r.day, rank() over (partition by r.day order by r.score desc) as place
           from horde_runs r join players p on p.id = r.player_id
-          where p.club_id = ${me.club_id} and r.day between ${from}::date and ${to}::date
+          where p.club_id = ${me.club_id} and r.score > 0 and r.day between ${from}::date and ${to}::date
         ), scored as (
           select player_id, day >= ${monday}::date as this, case place when 1 then 5 when 2 then 3 when 3 then 2 else 1 end as pts, place = 1 as won from ranked
         ), points as (
@@ -676,7 +676,7 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
       let body = {};
       if (req.method !== 'GET') {
         const raw = await req.text();
-        if (raw.length > 20000) throw new Oops(413, 'Too big');
+        if (raw.length > (key === 'POST /api/crew' ? 80000 : 20000)) throw new Oops(413, 'Too big'); // a hideout grows with every device
         try { body = raw ? JSON.parse(raw) : {}; } catch { throw new Oops(400, 'Bad JSON'); }
         if (!body || typeof body !== 'object') throw new Oops(400, 'Bad JSON');
       }

@@ -114,6 +114,8 @@ export function statsOf(b) {
   s.slow = clamp(s.slow, -0.5, 0.6);
   return s;
 }
+/** Everybody, the leader and the specialists too: this is the number over your heads. */
+export const headsOf = (b) => b.crew + 1 + b.sp.length;
 export const PERK_SLOTS = 6;
 /** A specialist who has nothing left to learn but the last step. */
 export const canEvolve = (b, x) => x.lv >= TOP && !x.evo && (b.perks[SPECIALISTS[x.id].with] || 0) > 0;

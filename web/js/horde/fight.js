@@ -7,7 +7,7 @@
 //   zombie  { i: id, k: kind, x, y, r: radius, hp, max, v: speed, c: what it is worth, h: 1 if it is a big one, ... }
 //   shot    { x, y, vx, vy, d: damage, w: how many bullets it stands for, p: how many it goes through, t: ticks left, s: whose }
 import { GUNS, SPECIALISTS, TOP } from './data.js';
-import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf } from './rules.js';
+import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, headsOf } from './rules.js';
 import { plan, DT, R, PACE, FAR } from './road.js';
 import { skills, travel, trick } from './skills.js';
 import { spawn, walk, fell } from './foes.js';
@@ -46,7 +46,7 @@ export class Fight {
     this.tough = tough(spec.depth, b.threat);
     this.out = []; // what just happened, for whoever is watching. Nobody empties it but them.
     this.quiet = false;
-    this.tired = 1;
+    this.tired = this.grip = 1;
     this.ids = new Map();
     this.head = new Int16Array(COLS * LANES);
     this.link = new Int16Array(2048);
@@ -63,7 +63,7 @@ export class Fight {
       Object.assign(this, {
         t: 0, id: 0, x: 0, tx: 0, far: 0, next: 0, pace: PACE, bitten: 0, free: 0, charge: 0, acc: 0, w: {}, z: [], things: [], shots: [], air: [], pools: [], zones: [],
         pets: [], mates: [], later: [], until: {}, power: null, up: { rate: 0, dmg: 0 }, tally: {}, graves: [], ups: 0, over: '', end: 0, met: {}, fury: 0, tail: 0,
-        count: { kills: 0, worth: 0, cash: 0, lost: 0, joined: 0, most: b.crew, boss: 0, elite: 0, gone: 0, xp: 0, gnome: 0, cure: 0, vet: 0, word: 0, rent: 0 },
+        count: { kills: 0, worth: 0, cash: 0, lost: 0, joined: 0, most: headsOf(b), boss: 0, elite: 0, gone: 0, xp: 0, gnome: 0, cure: 0, vet: 0, word: 0, rent: 0 },
       });
       this.refresh();
       this.free = this.s.free;
@@ -149,7 +149,7 @@ export class Fight {
     const fit = Math.max(0, Math.min(n, cap - b.crew));
     b.crew += fit;
     this.count.joined += fit;
-    this.count.most = Math.max(this.count.most, b.crew);
+    this.count.most = Math.max(this.count.most, this.heads());
     if (fit) this.say('join', { n: fit, x, y });
     if (n > fit) this.earn((n - fit) * 0.5, x, y, 1); // no room: they leave you something for the road
   }
@@ -174,6 +174,7 @@ export class Fight {
       if (m) { this.w[m.id].down = 1; this.say('down', { id: m.id }); continue; }
       if (b.lives > 0) { b.lives--; this.rise(); break; }
       this.over = 'lost';
+      this.how = how;
       this.say('lost', { how });
     }
     if (gone) this.say('bite', { n: gone, x, y, how });
@@ -312,8 +313,13 @@ export class Fight {
     this.kill(q, who);
     return true;
   }
-  /** Pushes somebody back up the road by about this far. */
-  push(q, far) { if (!q.boss) q.py = Math.min(15, Math.sqrt((q.py || 0) ** 2 + 52 * far * (q.h ? 0.35 : 1))); }
+  /** Pushes somebody back up the road by about this far. The more often that happens to them, the less they care. */
+  push(q, far) {
+    if (q.boss) return;
+    far *= ((q.h ? 0.35 : 1) * this.grip) / (1 + 0.05 * (q.shoved || 0));
+    q.shoved = (q.shoved || 0) + far;
+    q.py = Math.min(15, Math.sqrt((q.py || 0) ** 2 + 52 * far));
+  }
   chill(q, much) {
     if (q.ice > 0) return;
     q.chill = Math.min(1, (q.chill || 0) + much * (q.h ? 0.35 : 1));
@@ -323,7 +329,7 @@ export class Fight {
   freezeOne(q, secs) {
     if (q.boss) { q.chill = 1; return; }
     if (!(q.ice > 0)) this.say('ice', { x: q.x, y: q.y, r: q.r });
-    q.ice = Math.max(q.ice || 0, q.h ? secs * 0.5 : secs);
+    q.ice = Math.max(q.ice || 0, (q.h ? secs * 0.5 : secs) * this.grip);
     q.chill = 0.35;
   }
   /** Sets fire to somebody: d damage a second for a few seconds. The hottest fire wins. */
@@ -337,7 +343,7 @@ export class Fight {
     if (!(q.fire > 0) || d >= q.fd) { q.fd = d; q.fw = who; }
     q.fire = Math.max(q.fire || 0, secs);
   }
-  stun(q, secs) { if (!q.boss) q.stun = Math.max(q.stun || 0, q.h ? secs * 0.4 : secs); }
+  stun(q, secs) { if (!q.boss) q.stun = Math.max(q.stun || 0, (q.h ? secs * 0.4 : secs) * this.grip); }
   /** Lightning, from one to the next. */
   spark(q, d, jumps, who, reach = 3.4, strike = 0, from = []) {
     const been = [q.i], path = [...from, q.x, q.y];
@@ -358,7 +364,7 @@ export class Fight {
     this.say('zap', { path });
   }
   /** An explosion. kind 1 is one that has already had its echo, 2 is quiet. */
-  boom(x, y, r, d, who, kind = 0) {
+  boom(x, y, r, d, who, kind = 0, push = 0.9) {
     const { s } = this;
     r *= 1 + s.area;
     d *= 1 + s.blast;
@@ -366,7 +372,7 @@ export class Fight {
     this.around(x, y, r, (q) => {
       const far = Math.hypot(q.x - x, q.y - y);
       this.hurt(q, d * (1 - 0.4 * Math.min(1, far / r)), who, 1);
-      this.push(q, 0.9);
+      this.push(q, push);
     });
     for (const o of this.things) if (o.hp > 0 && o.y > 0 && Math.hypot(o.x - x, o.y - y) < r + 0.7) this.dent(o, d * 0.6);
       else if (o.k === 'mine' && Math.hypot(o.x - x, o.y - y) < r) { o.gone = 1; this.soon(0.1, 'boom', o.x, o.y, 1.6, 60 * this.tough, 'other', 1); }
@@ -541,9 +547,16 @@ export class Fight {
       if (g.acc < unit) break;
       g.acc -= unit;
       g.n = (g.n || 0) + 1;
-      g.v = g.g === 'times' ? Math.min(2, Math.round((g.v + 0.1) * 10) / 10) : g.v + 1;
-      if (g.v === 0) g.v = 1;
-      this.say('raise', { side: g === o.a ? -1 : 1, y: o.y, v: g.v });
+      const was = g.v;
+      if (g.g === 'times') g.v = Math.min(2, Math.round((g.v + 0.1) * 10) / 10);
+      else { // whoever gives more people gives more for every step, too
+        g.part = (g.part || 0) + (g.g === 'people' && g.v > 0 ? 1 + this.s.gate : 1);
+        const more = Math.floor(g.part + 1e-6);
+        g.part -= more;
+        g.v += more;
+        if (g.v === 0) g.v = 1;
+      }
+      if (g.v !== was) this.say('raise', { side: g === o.a ? -1 : 1, y: o.y, v: g.v });
     }
   }
   /** A bullet meets somebody. Says whether it goes on. */
@@ -565,13 +578,15 @@ export class Fight {
     if (s.cold) this.chill(q, s.cold * Math.min(3, s.w) * (1 + this.s.coldX));
     if (s.burn) this.burn(q, s.burn, s.s);
     if (s.shock) { s.shock = 0; this.spark(q, s.d * 1.3 * s.w, 2, 'crowd'); }
-    if (s.blast) { this.boom(q.x, q.y, s.blast, s.d * s.w * x, s.s, s.s === 'crowd' && this.dice.chance(0.6) ? 2 : 0); return false; }
-    if (hot && !this.quiet) this.say('crit', { x: q.x, y: q.y, d: Math.round(s.d * s.w * x), who: s.s });
-    // A shot that stands for a few only spends as many as it needs.
     let w = s.w;
-    const each = s.d * x;
-    if (w > 1 && !q.h) { const need = Math.ceil(q.hp / Math.max(0.01, q.a ? Math.max(each - q.a, each * 0.22) : each)); if (need < w) w = need; }
-    if (q.a && w > 1) for (let k = w; k > 0; k--) this.hurt(q, each, s.s); else this.hurt(q, each * w, s.s);
+    if (s.blast) this.boom(q.x, q.y, s.blast, s.d * w * x, s.s, crowd && this.dice.chance(0.6) ? 2 : 0, 0.3);
+    else {
+      if (hot && !this.quiet) this.say('crit', { x: q.x, y: q.y, d: Math.round(s.d * w * x), who: s.s });
+      // A shot that stands for a few only spends as many as it needs.
+      const each = s.d * x;
+      if (w > 1 && !q.h) { const need = Math.ceil(q.hp / Math.max(0.01, q.a ? Math.max(each - q.a, each * 0.22) : each)); if (need < w) w = need; }
+      if (q.a && w > 1) for (let k = w; k > 0; k--) this.hurt(q, each, s.s); else this.hurt(q, each * w, s.s);
+    }
     if (s.p > 0) { s.p--; return true; }
     s.w -= w;
     if (s.w > 0) return true;
@@ -715,7 +730,9 @@ export class Fight {
     // Nobody should have to wait for the last few: the longer they take, the less they can take.
     const boss = this.spec.kind === 'boss';
     if (boss ? this.count.boss : this.next >= this.road.items.length) this.tail++;
-    this.tired = 1 + (Math.max(0, this.tail / 60 - (boss ? 135 : 24)) / 18) ** 2;
+    const late = Math.max(0, this.tail / 60 - (boss ? 135 : 24));
+    this.tired = 1 + (late / 18) ** 2;
+    this.grip = Math.max(0, 1 - late / 12); // and the harder they are to stop
     this.tune();
     this.steer();
     this.scroll();

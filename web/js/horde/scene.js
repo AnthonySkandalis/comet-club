@@ -255,7 +255,7 @@ export class View {
       const side = n % 2 ? 1 : -1;
       y += 24;
       if (y < -9 || y > 74 || (world === 1 && side > 0) || n < 0) return;
-      const x = side * 9, lines = BOARDS[(n * 7 + (this.f.spec.seed >>> 0) + this.f.spec.depth * 3) % BOARDS.length];
+      const x = side * 9, lines = BOARDS[(n * 7 + (this.f.spec.seed >>> 0) + Math.round(this.f.spec.depth * 3)) % BOARDS.length];
       this.put('board', x, y, 0, 0, 1);
       const size = Math.min(0.78, 5.6 / Math.max(...lines.map((l) => l.length)));
       lines.forEach((l, i) => this.stage.text(l, x, 3.2 - i * 0.92, -y + 0.32, size, i ? 1 : 0.72, i ? 0.83 : 0.95, i ? 0.24 : 0.2, 1));
@@ -672,7 +672,8 @@ let studio;
 const album = new Map(); // what has been drawn before
 /**
  * Draws a model on a canvas, or a few: [[model, x, further away, turned by, size, colour], ...]. o: { size, wide: how much
- * wider than high, face: just the top half, tint, gold, yaw, scale, tall: how high it is, walk, dark: only the outline }.
+ * wider than high, face: just the top half, tint, gold, yaw, scale, tall: how high it is, walk, dark: only the outline, fit:
+ * step back until all of it is in the picture, whatever its shape, or 'low' for something that stands on the ground }.
  */
 export function portrait(name, o = {}, c = document.createElement('canvas')) {
   const ratio = Math.min(window.devicePixelRatio || 1, 2.5), size = Math.round((o.size || 72) * ratio), wide = Math.round(size * (o.wide || 1));
@@ -685,15 +686,29 @@ export function portrait(name, o = {}, c = document.createElement('canvas')) {
     if (!studio || studio.gl.isContextLost()) studio = new Stage(document.createElement('canvas'), { clear: true });
     const s = studio, cast = Array.isArray(name) ? name : [[name]];
     s.size(wide, size);
-    s.begin();
-    const tall = o.tall || 1.36, mid = o.face ? tall * 0.74 : tall * 0.5, r = (o.face ? tall * 0.36 : tall * 0.62) / (o.scale || 1), d = r / Math.tan((14 * Math.PI) / 180), yaw = Math.PI + (o.yaw ?? 0.42);
-    for (const [m, x = 0, y = 0, turn = 0, big = 1, tint, gold = o.gold] of cast) {
-      if (!s.has(m)) s.mesh(m, model(m));
-      s.put(m, x, 0, -y, yaw + turn, big, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(tint || o.tint || '#7F92BD'), 0, 0, gold ? -0.75 : 0, 0, 1);
+    const tall = o.tall || 1.36, yaw = Math.PI + (o.yaw ?? 0.42);
+    let mid = o.face ? tall * 0.74 : tall * 0.5, r = (o.face ? tall * 0.36 : tall * 0.62) / (o.scale || 1), side = 0;
+    const paint = () => {
+      const d = r / Math.tan((14 * Math.PI) / 180);
+      s.begin();
+      for (const [m, x = 0, y = 0, turn = 0, big = 1, tint, gold = o.gold] of cast) {
+        if (!s.has(m)) s.mesh(m, model(m));
+        s.put(m, x, 0, -y, yaw + turn, big, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(tint || o.tint || '#7F92BD'), 0, 0, gold ? -0.75 : 0, 0, 1);
+      }
+      s.look([side, mid + d * 0.2, d * 0.98], [side, mid, 0], 28, { near: 0.1, far: 90 });
+      s.paint({ ...LOOKS[0], sun: norm([-0.5, 0.75, 0.6]), fog: [500, 1], line: Math.max(1.6, 110 / (o.size || 72)) * (844 / size) * ratio }, { floor: false, shadows: false });
+      pen.clearRect(0, 0, wide, size);
+      pen.drawImage(s.canvas, 0, 0);
+    };
+    paint();
+    if (o.fit) for (let i = 0; i < 3; i++) {
+      const [x0, x1, y0, y1] = edges(pen, wide, size), much = Math.max(x1 - x0, y1 - y0) / 0.9;
+      if (!(much > 0)) break;
+      side += ((x0 + x1) / 2 - 0.5) * 2 * r * (wide / size);
+      mid -= ((o.fit === 'low' ? y1 - 0.5 - 0.45 * much : (y0 + y1) / 2 - 0.5)) * 2 * r;
+      r *= much;
+      paint();
     }
-    s.look([0, mid + d * 0.2, d * 0.98], [0, mid, 0], 28, { near: 0.1, far: 60 });
-    s.paint({ ...LOOKS[0], sun: norm([-0.5, 0.75, 0.6]), fog: [500, 1], line: Math.max(1.6, 110 / (o.size || 72)) * (844 / size) * ratio }, { floor: false, shadows: false });
-    pen.drawImage(s.canvas, 0, 0);
     if (o.dark) { pen.globalCompositeOperation = 'source-in'; pen.fillStyle = o.dark; pen.fillRect(0, 0, wide, size); pen.globalCompositeOperation = 'source-over'; }
     const kept = document.createElement('canvas');
     kept.width = wide;
@@ -703,6 +718,13 @@ export function portrait(name, o = {}, c = document.createElement('canvas')) {
     album.set(key, kept);
   } catch { /* no pictures, then */ }
   return c;
+}
+/** Where the picture begins and ends, from 0 to 1: left, right, top, bottom. */
+function edges(pen, w, h) {
+  const { data } = pen.getImageData(0, 0, w, h);
+  let x0 = w, x1 = 0, y0 = h, y1 = 0;
+  for (let y = 0, i = 3; y < h; y++) for (let x = 0; x < w; x++, i += 4) if (data[i] > 30) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; y1 = y + 1; }
+  return [x0 / w, x1 / w, y0 / h, y1 / h];
 }
 /** For when the pages are put away. */
 export function closeStudio() { studio?.destroy(); studio = null; album.clear(); }

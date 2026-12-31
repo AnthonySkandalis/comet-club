@@ -115,6 +115,15 @@ test('every choice by the side of the road leads somewhere, for rich and poor', 
       Object.assign(st.b, structuredClone(crews[who]));
       st.row = 2; st.lane = [0, 1, 2].find((l) => st.map[2][l]); st.now = { k: 'event', id }; st.told = [id];
       if (id === 'merge' && st.b.sp.length < 3) continue; // it doesn't come up
+      if (run.cant(k)) { // too poor for this one, so there's something else to do, and it doesn't get done anyway
+        assert.match(run.cant(k), /^You have \$\d+\.?$/, `${id}.${k}`);
+        assert.ok(EVENTS[id].choices.some(([other]) => !run.cant(other)), `${id} leaves nothing to choose`);
+        const before = JSON.stringify(st.b);
+        run.choose(k);
+        assert.equal(st.now.k, 'event');
+        assert.equal(JSON.stringify(st.b), before);
+        continue;
+      }
       run.choose(k);
       assert.notEqual(st.now.k, 'event', `${id}.${k} does nothing`);
       assert.match(st.now.text, /^[A-Z\u201c0-9].*[.!?\u201d]$/, `${id}.${k}: ${st.now.text}`);

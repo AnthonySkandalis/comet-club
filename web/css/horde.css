@@ -5,6 +5,7 @@
 .horde .ic { width: 22px; height: 22px; flex: none; display: block; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .horde canvas.pic { display: block; flex: none; }
 .horde h3 { font-size: 17px; }
+.horde h1:focus { outline: none; }
 .horde .small:not(.btn) { font-size: 14px; opacity: .85; }
 .horde ul, .horde ol { list-style: none; margin: 0; padding: 0; }
 .horde section > h2 + *, .horde section > h3 + * { margin-top: 10px; }
@@ -47,6 +48,7 @@
 .horde .offer.two .art { width: 96px; display: flex; justify-content: center; align-items: end; }
 .horde .offer.two .art canvas + canvas { margin-left: -8px; }
 .horde .offer.shut { box-shadow: inset 0 0 0 2px var(--faint); background: none; }
+.horde .offer.shut .art { background: var(--c); }
 .horde .offer.sold, .horde .offer.full2 { background: none; box-shadow: inset 0 0 0 2px var(--faint); }
 .horde .offer.sold .art, .horde .offer.sold .what { opacity: .4; }
 .horde .price { display: inline-flex; align-items: center; gap: 5px; font: 400 17px/1 Dela, sans-serif; color: var(--hot); }
@@ -81,9 +83,10 @@
 
 /* Who and what is with you */
 .horde .purse { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px; align-items: center; margin: -8px -6px -8px; }
-.horde .who2 { display: flex; align-items: center; justify-content: flex-end; gap: 1px; min-height: 46px; padding: 2px 6px 2px 0; }
+.horde .who2 { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 1px; min-height: 46px; padding: 2px 6px 2px 0; }
 .horde .who2 canvas:first-child { order: 9; margin-left: 5px; background: var(--c); border-radius: 14px; }
-.horde .purse .coins { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; padding: 10px 14px; border-radius: 15px; background: var(--deep); }
+.horde .purse .coins { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 8px; padding: 10px 14px; border-radius: 15px; background: var(--deep); }
+.horde .coin.brim { color: var(--gold); }
 .horde .coin.lv .bar { width: 48px; background: var(--c); }
 .horde .member { border-bottom: 1.5px solid var(--rule); padding: 7px 0; }
 .horde .member summary, .horde .top3 { display: flex; align-items: center; gap: 11px; list-style: none; cursor: pointer; }
@@ -158,9 +161,8 @@
 .horde .got small { font-weight: 700; font-size: 14px; }
 
 /* What it was worth */
-.horde .total { text-align: center; display: grid; gap: 4px; justify-items: center; }
-.horde .total .big { font-size: clamp(48px, 18vw, 88px); font-weight: 400; font-variant-numeric: tabular-nums; }
-.horde .total .big.long { font-size: clamp(38px, 14.6vw, 72px); }
+.horde .total { text-align: center; display: grid; gap: 9px; justify-items: center; }
+.horde .total .big { font-size: min(88px, 18vw, calc(min(100vw, 480px) * 1.05 / var(--n, 6))); font-weight: 400; font-variant-numeric: tabular-nums; }
 .horde .total span { font-weight: 700; display: flex; align-items: center; gap: 10px; }
 .horde .total em { font-style: normal; padding: 3px 11px; border-radius: 20px; background: var(--hot); color: var(--on-hot); }
 .horde .sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; font-size: 13px; line-height: 1.2; }
@@ -189,6 +191,7 @@
 .horde .daily > div { display: grid; gap: 7px; justify-items: start; }
 .horde .daily > div > * { margin-top: 0 !important; }
 .horde .daily p { font-size: 15px; line-height: 1.32; }
+.horde .daily .text { text-align: left; }
 .horde .nooks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .horde .nook { position: relative; display: grid; gap: 1px; justify-items: start; padding: 10px 14px 13px; text-align: left; border-radius: 19px; background: var(--c); transition: transform .12s; }
 .horde .nook:active { transform: scale(.97); }
@@ -200,6 +203,7 @@
 
 /* Setting out */
 .horde.setout { gap: 18px; }
+.horde .pinned { position: sticky; bottom: calc(var(--sab) + 76px); z-index: 2; box-shadow: 0 0 0 8px var(--bg), 0 12px 0 8px var(--bg); }
 .horde .cast { display: flex; gap: 7px; overflow-x: auto; margin: 0 -20px; padding: 4px 20px; scrollbar-width: none; }
 .horde .cast::-webkit-scrollbar { display: none; }
 .horde .cast button { flex: none; border-radius: 16px; background: var(--c); overflow: hidden; box-shadow: 0 0 0 0 var(--hot); transition: box-shadow .12s; }
@@ -241,8 +245,9 @@
 .horde .chips2 a[aria-current] { background: var(--ink); color: var(--bg); }
 .horde .album { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 .horde .album.wide2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.horde .stamp { display: grid; justify-items: center; align-content: start; gap: 4px; padding: 7px 3px 9px; border-radius: 15px; background: var(--c); font-size: 13px; font-weight: 600; line-height: 1.15; text-align: center; overflow: hidden; }
+.horde .stamp { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 4px; padding: 7px 3px 9px; border-radius: 15px; background: var(--c); font-size: 13px; font-weight: 600; line-height: 1.15; text-align: center; overflow: hidden; }
 .horde .stamp span { overflow-wrap: anywhere; }
+.horde .stamp canvas { max-width: 100%; height: auto !important; }
 .horde .stamp.dim { background: none; box-shadow: inset 0 0 0 2px var(--faint); }
 .horde .deeds li { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 13px; align-items: center; padding: 11px 0; border-bottom: 1.5px solid var(--rule); }
 .horde .deeds li > div { display: grid; gap: 4px; }
@@ -309,11 +314,15 @@
 .stage.horde .cover { position: absolute; inset: 0; z-index: 3; display: grid; align-content: safe center; justify-items: center; overflow-y: auto; padding: calc(var(--sat) + 14px) 14px calc(var(--sab) + 14px); background: rgb(28 16 51 / .8); color: var(--ink); touch-action: pan-y; animation: hcover .18s; }
 @keyframes hcover { from { opacity: 0; } }
 .stage.horde .cover > * { width: 100%; max-width: 440px; }
+.stage.horde .cover > .hold { position: absolute; top: calc(var(--sat) + 8px); left: 10px; width: 44px; background: none; color: #fff; }
 .stage.horde .paused { display: grid; gap: 11px; text-align: center; padding: 0 12px; }
 .stage.horde .paused h2 { font-size: 40px; }
 .stage.horde .paused > p { margin-bottom: 8px; }
 .stage.horde .fail { display: grid; gap: 26px; justify-items: center; text-align: center; padding: 0 12px; }
+.stage.horde .fail > p { max-width: 20em; font-size: 17px; line-height: 1.35; text-wrap: balance; }
 .stage.horde .fail > b { font: 400 clamp(44px, 15vw, 72px)/1 Dela, sans-serif; color: #FF5C6E; -webkit-text-stroke: 12px var(--deep); paint-order: stroke fill; transform: rotate(-4deg); animation: hfail .5s cubic-bezier(.2, 1.7, .4, 1); text-wrap: balance; }
 @keyframes hfail { from { transform: rotate(9deg) scale(3); opacity: 0; } }
+@media (max-height: 480px) { .horde .advert { aspect-ratio: auto; height: 136px; } }
 @media (max-height: 620px) { .stage.horde .offer { min-height: 76px; } .horde .deal { gap: 9px; } .horde .deal-top h2 { font-size: 23px; } }
+@media (max-width: 300px) { .horde .offer .what { grid-column: 2 / -1; } .horde .offer .art { align-self: start; } .horde .offer .what ~ * { grid-column: 2 / -1; justify-self: start; margin-top: 7px; } }
 @media (max-width: 359px) { .horde .offer { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 0 10px; } .horde .offer .art { width: 62px; height: 62px; } .horde .offer .art canvas { width: 62px !important; height: 62px !important; } .horde .album { grid-template-columns: repeat(3, minmax(0, 1fr)); } .horde .purse .coins { padding: 9px 10px; gap: 5px; } }

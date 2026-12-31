@@ -10,7 +10,7 @@ export const FAR = 62; // how far away things come into view
 const SECONDS = [56, 64, 72]; // of walking, by world
 
 /** The first stop somebody can turn up at, so that there is never more than one new thing to learn on a road. */
-const SINCE = { shambler: 0, runner: 0, bucket: 1, dog: 2, big: 3, spitter: 4 };
+const SINCE = { shambler: 0, runner: 0, bucket: 1, dog: 2, big: 3, spitter: 4, leaper: 5 };
 /** How many of them there can be in one wave. */
 const MOST = { big: 3, spitter: 3, screamer: 1, doctor: 1, nest: 1, charger: 2, riot: 5, bloater: 4, soldier: 5, doll: 4 };
 const EXTRAS = { shambler: 10, runner: 4, crawler: 3 };
@@ -26,7 +26,8 @@ const SHAPES = {
 };
 const SHAPE = { blob: 5, rows: 2, file: 2, flanks: 2, wedge: 1.4, loose: 4 };
 
-function wave(d, fauna, budget, depth) {
+/** fauna is who can lead a wave, and rest who walks behind them. */
+function wave(d, fauna, budget, depth, rest) {
   const open = {};
   for (const k in fauna) if ((SINCE[k] ?? 0) <= depth && ZOMBIES[k].cost <= budget * 1.4 + 0.6) open[k] = fauna[k];
   const lead = d.weigh(open);
@@ -40,9 +41,14 @@ function wave(d, fauna, budget, depth) {
   let left = budget - put(lead, ZOMBIES[lead].cost < 1.5 ? 1 : 0.55);
   // Whatever is left over goes to the ones there are always more of.
   const cheap = {};
-  for (const k in EXTRAS) if (fauna[k] && (SINCE[k] ?? 0) <= depth) cheap[k] = EXTRAS[k];
+  for (const k in rest || EXTRAS) if ((rest || fauna[k]) && (SINCE[k] ?? 0) <= depth) cheap[k] = (rest || EXTRAS)[k];
   if (!Object.keys(cheap).length) cheap.shambler = 1;
-  while (left > 0.4) { const k = d.weigh(cheap); all.push(k); left -= ZOMBIES[k].cost; }
+  while (left > 0.4) {
+    let k = d.weigh(cheap);
+    if (ZOMBIES[k].cost > left + 1) k = Object.keys(cheap).sort((a, b) => ZOMBIES[a].cost - ZOMBIES[b].cost)[0];
+    all.push(k);
+    left -= ZOMBIES[k].cost;
+  }
   const at = SHAPES[d.weigh(SHAPE)](d, all.length);
   // The big ones come last, behind the rest.
   return all.sort((a, b) => ZOMBIES[a].cost - ZOMBIES[b].cost).map((k, i) => { const [x, y] = at(i); return [k, Math.max(-4.5, Math.min(4.5, x)), Math.max(0, y)]; });
@@ -95,14 +101,14 @@ export function plan(spec, s = { more: 0 }) {
   if (kind === 'boss') {
     // A short run-up, and then the boss, with a few friends dropping in for two minutes and a half.
     const per = budget / 15;
-    for (let i = 0; i < 3; i++) add(8 + i * 17, 'wave', { who: wave(w, fauna, per * (0.8 + i * 0.25), depth) });
+    for (let i = 0; i < 3; i++) add(8 + i * 17, 'wave', { who: wave(w, fauna, per * (0.8 + i * 0.25), depth, scene.rest) });
     add(62, 'boss', { id: spec.boss });
-    for (let i = 0; i < 30; i++) add(118 + i * 27, 'wave', { who: wave(w, fauna, per * (0.62 + i * 0.03), depth), rest: 1 });
+    for (let i = 0; i < 30; i++) add(118 + i * 27, 'wave', { who: wave(w, fauna, per * (0.62 + i * 0.03), depth, scene.rest), rest: 1 });
   } else {
     const n = Math.round(secs / 3.9);
     const share = Array.from({ length: n }, (_, i) => 0.55 + 0.9 * (i / n) + (i % 4 === 3 ? 0.55 : 0) + (i === n - 1 ? 1.5 : 0));
     const sum = share.reduce((a, b) => a + b);
-    for (let i = 0; i < n; i++) add(6 + (i / n) * length + w.range(-2, 2), 'wave', { who: wave(w, fauna, (budget * share[i]) / sum, depth), last: i === n - 1 ? 1 : 0 });
+    for (let i = 0; i < n; i++) add(6 + (i / n) * length + w.range(-2, 2), 'wave', { who: wave(w, fauna, (budget * share[i]) / sum, depth, scene.rest), last: i === n - 1 ? 1 : 0 });
     if (kind === 'elite') {
       const e = stream('elite');
       add(length * 0.5, 'elite', { name: e.pick(ELITES), traits: e.some(Object.keys(TRAITS), 1 + (s.traits || 0) + (world > 2 ? 1 : 0)), look: e.pick(['big', 'riot', 'bucket', 'spitter', 'soldier', 'charger', 'doctor']) });

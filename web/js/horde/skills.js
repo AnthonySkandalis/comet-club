@@ -3,15 +3,16 @@ import { clamp } from './rules.js';
 import { DT, R } from './road.js';
 
 const each = (f) => (f.s.twice && f.dice.chance(f.s.twice) ? 2 : 1); // the wing mirror
+/** How fast somebody is coming closer, in steps a second. Some keep their distance, and the frozen ones come with the road. */
+const coming = (f, q) => (q.boss || f.on('stop') ? 0 : q.near ?? f.pace + q.v);
 /** Which way to shoot to hit somebody who is walking towards you, as an angle from straight ahead. */
-const aim = (f, q, x, y, v = 46) => Math.atan2(q.x - x, Math.max(0.3, q.y - (Math.hypot(q.x - x, q.y - y) / v) * (f.pace + q.v * 0.7) - y));
+const aim = (f, q, x, y, v = 46) => Math.atan2(q.x - x, Math.max(0.3, q.y - (Math.hypot(q.x - x, q.y - y) / v) * coming(f, q) - y));
 const turnTo = (a, b, most) => a + clamp(b - a, -most, most);
 
-/** Throws something that comes down in T seconds, at somebody or at a place. */
-function lob(f, look, who, x, y, to, o) {
-  const T = Math.round((o.T || 0.72) * 60);
-  const y1 = to.i ? to.y - (f.on('stop') || to.stun > 0 || to.ice > 0 ? 0 : (f.pace + (to.boss ? -f.pace : to.v * 0.8)) * (T / 60)) : to.y;
-  f.air.push({ k: 'lob', look, who, x, y, x0: x, y0: y, x1: clamp(to.x, -4.8, 4.8), y1: Math.max(1.5, y1), t: 0, T, ...o });
+/** Throws something that comes down in `secs`, at where somebody will be by then, or `short` of that. */
+function lob(f, look, who, x, y, to, secs, o, short = 0) {
+  const y1 = to.y - coming(f, to) * secs - short;
+  f.air.push({ k: 'lob', look, who, x, y, x0: x, y0: y, x1: clamp(to.x, -4.8, 4.8), y1: Math.max(1.5, y1), t: 0, T: Math.round(secs * 60), ...o });
 }
 
 const WORK = {
@@ -56,12 +57,12 @@ const WORK = {
   },
   pitcher(f, k, w, x, y) {
     if ((w.cd -= DT * f.rate) > 0) return;
-    const r = k.r * (1 + f.s.area);
-    if (!f.busiest(r, 27 * f.reach)) return;
+    const r = k.r * (1 + f.s.area), q = f.busiest(r, 27 * f.reach);
+    if (!q) return;
     w.cd = k.cd;
     w.n = (w.n || 0) + 1;
     const n = k.n * each(f) * (f.duo.has('innings') && w.n % 3 === 0 ? 2 : 1);
-    for (let i = 0; i < n; i++) lob(f, 'grenade', 'pitcher', x, y, f.busiest(r, 27 * f.reach), { r: k.r, d: k.dmg * f.skillD * f.crit(), T: 0.66 + i * 0.09, bits: k.bits });
+    for (let i = 0; i < n; i++) lob(f, 'grenade', 'pitcher', x, y, (i && f.busiest(r, 27 * f.reach)) || q, 0.66 + i * 0.09, { r: k.r, d: k.dmg * f.skillD * f.crit(), bits: k.bits });
   },
   chef(f, k, w, x, y) {
     spray(f, k, w, x, y, (q, m) => { f.hurt(q, k.dmg * f.skillD * m, 'chef', 1); f.burn(q, k.burn * f.skillD * m, 'chef'); });
@@ -145,14 +146,13 @@ const WORK = {
   },
   plumber(f, k, w, x, y) {
     if ((w.cd -= DT * f.rate) > 0) return;
-    const q = f.busiest(2, 36, 7);
+    const q = f.busiest(2, 32, 6);
     if (!q) return;
     w.cd = k.cd;
     const n = k.n * each(f);
     for (let i = 0; i < n; i++) {
-      const p = i ? f.busiest(2, 36, 7) || q : q;
-      const to = { x: p.x + f.dice.range(-0.6, 0.6), y: clamp(p.y - 7, 4, 20) + f.dice.range(-1, 1) };
-      lob(f, 'pipe', 'plumber', x, y, to, { r: k.r, d: k.dmg * f.skillD, T: 0.5 + i * 0.06, geyser: k.geyser });
+      const p = (i && f.busiest(2, 32, 6)) || q; // and they land just in front of somebody's feet
+      lob(f, 'pipe', 'plumber', x, y, { ...p, x: p.x + f.dice.range(-0.6, 0.6) }, 0.56 + i * 0.06, { r: k.r, d: k.dmg * f.skillD, geyser: k.geyser }, f.dice.range(0.6, 1.8));
     }
   },
   lecturer(f, k, w, x, y) {
@@ -184,9 +184,10 @@ const WORK = {
       f.say('roller', {});
     }
     if ((w.cd -= DT * f.rate) > 0) return;
-    if (!f.busiest(k.r, 26, 4)) return;
+    const q = f.busiest(k.r, 26, 4);
+    if (!q) return;
     w.cd = k.cd;
-    for (let i = k.n * each(f); i > 0; i--) lob(f, 'tar', 'roadworker', x, y, f.busiest(k.r, 26, 4), { r: k.r * (1 + f.s.area), d: k.dmg * f.skillD, T: 0.6 + i * 0.1, slow: k.slow, life: k.life });
+    for (let i = 0, n = k.n * each(f); i < n; i++) lob(f, 'tar', 'roadworker', x, y, (i && f.busiest(k.r, 26, 4)) || q, 0.7 + i * 0.1, { r: k.r * (1 + f.s.area), d: k.dmg * f.skillD, slow: k.slow, life: k.life });
   },
 };
 
@@ -232,7 +233,7 @@ const PET = {
     p.y += (6.4 + (p.n % 2) * 1.7 + Math.sin(f.t * 0.05 + p.n * 1.3) * 0.3 - p.y) * 0.06;
     const q = f.nearest(p.x, p.y, 17 * f.reach);
     const d = k.dmg * f.skillD * (1 + f.s.pets);
-    if (k.bombs && (p.b = (p.b ?? 1 + p.n * 0.3) - DT * f.rate) <= 0 && q) { p.b = 3; lob(f, 'bomb', 'gamer', p.x, p.y, q, { r: 1.25, d: d * 4.5, T: 0.45 }); }
+    if (k.bombs && (p.b = (p.b ?? 1 + p.n * 0.3) - DT * f.rate) <= 0 && q) { p.b = 3; lob(f, 'bomb', 'gamer', p.x, p.y, q, 0.45, { r: 1.25, d: d * 4.5 }); }
     if (p.volley > 0 && q) { f.bullet('gamer', p.x, p.y, aim(f, q, p.x, p.y) + (p.volley - 2) * 0.12, d, { range: 20 * f.reach }); p.volley--; }
     if ((p.cd -= DT * f.rate * k.rate * (1 + f.s.twice)) > 0) return true;
     p.cd = 0;
@@ -255,9 +256,9 @@ const PET = {
     }
     const mad = k.frenzy ? Math.min(1.5, 1 + (w.caught || 0) * 0.01) : 1;
     const tx = q ? q.x : f.x + (p.n % 2 ? 1 : -1) * (f.rad + 0.5 + p.n * 0.2), ty = q ? q.y - 0.2 : 1 + p.n * 0.4;
-    const dx = tx - p.x, dy = ty - p.y, far = Math.hypot(dx, dy) || 1, go = Math.min(far, k.v * mad * DT);
-    p.x += (dx / far) * go;
-    p.y += (dy / far) * go;
+    const dx = tx - p.x, dy = ty - p.y, far = Math.hypot(dx, dy), go = Math.min(1, (k.v * mad * DT) / (far || 1));
+    p.x += dx * go;
+    p.y += dy * go;
     p.a = Math.atan2(dx, dy);
     if (!q || far > q.r + 0.55) return true;
     if (!p.on) {
@@ -330,9 +331,9 @@ const FLY = {
     if (!q || q.dead || q.ghost || q.y < 0) { q = f.nearest(a.x, a.y, 24); a.q = q ? q.i : 0; }
     const v = Math.min(27, 13 + a.t * 0.4);
     if (q) {
-      const dx = q.x - a.x, dy = q.y - a.y, far = Math.hypot(dx, dy) || 1, k = Math.min(1, 0.04 + a.t * 0.004);
-      a.vx += ((dx / far) * v - a.vx) * k;
-      a.vy += ((dy / far) * v - a.vy) * k;
+      const dx = q.x - a.x, dy = q.y - a.y, far = Math.hypot(dx, dy), k = Math.min(1, 0.04 + a.t * 0.004);
+      a.vx += ((dx / (far || 1)) * v - a.vx) * k;
+      a.vy += ((dy / (far || 1)) * v - a.vy) * k;
       if (far < q.r + 0.55) a.t = 999;
     }
     a.x += a.vx * DT;
@@ -360,9 +361,9 @@ const FLY = {
     a.t++;
     let q = f.ids.get(a.q);
     if (!q || q.dead || q.ghost) { q = f.nearest(a.x, a.y, 7, (o) => a.been.includes(o.i)) || f.nearest(a.x, a.y, 7); if (!q) return false; a.q = q.i; }
-    const dx = q.x - a.x, dy = q.y - a.y, far = Math.hypot(dx, dy) || 1, go = Math.min(far, 23 * DT);
-    a.x += (dx / far) * go;
-    a.y += (dy / far) * go;
+    const dx = q.x - a.x, dy = q.y - a.y, far = Math.hypot(dx, dy), go = Math.min(1, (23 * DT) / (far || 1));
+    a.x += dx * go;
+    a.y += dy * go;
     if (far > q.r + 0.4) return a.t < 400;
     f.hurt(q, a.d * f.crit(), a.who, 1);
     f.push(q, 0.5);
@@ -399,7 +400,7 @@ function mate(f, m) {
   if (m.t % 12 === 1 || !m.q) m.q = f.nearest(m.x, m.y, 9)?.i || 0;
   const q = f.ids.get(m.q);
   if (!q || q.dead) { m.q = 0; m.y += 2.6 * DT; return m.y < 46 && m.t < 1500 && m.hp > 0; }
-  const dx = q.x - m.x, dy = q.y - m.y, far = Math.hypot(dx, dy) || 1;
+  const dx = q.x - m.x, dy = q.y - m.y, far = Math.hypot(dx, dy);
   if (far > q.r + 0.5) { m.x += (dx / far) * 4.4 * DT; m.y += (dy / far) * 4.4 * DT; return m.t < 1500; }
   f.hurt(q, m.d * DT, 'mates', 1);
   if (!q.h) f.stun(q, 0.08);
@@ -424,7 +425,9 @@ export function travel(f) {
   n = 0;
   for (let i = 0; i < f.pets.length; i++) { const p = f.pets[i]; if (PET[p.k](f, p)) f.pets[n++] = p; }
   f.pets.length = n;
-  if (f.mates.length) f.mates = f.mates.filter((m) => mate(f, m));
+  n = 0;
+  for (let i = 0; i < f.mates.length; i++) { const m = f.mates[i]; if (mate(f, m)) f.mates[n++] = m; }
+  f.mates.length = n;
 }
 
 // ---- The tricks
@@ -438,7 +441,13 @@ const TRICKS = {
   nana(f, more) { f.last('tea', more ? 8 : 5); f.join(more ? 10 : 5); },
   kiki(f, more) { if (more) f.last('live', 9); else f.until.live = f.t + 1; f.join(more ? 20 : 12); },
   tim(f, more) { f.last('coffee', more ? 9 : 6); },
-  lolly(f, more) { const s = more ? 6 : 4; f.last('stop', s); if (more) f.last('stunned', s); f.zones = []; },
+  lolly(f, more) {
+    const s = more ? 6 : 4;
+    f.last('stop', s);
+    if (more) f.last('stunned', s);
+    f.zones = [];
+    for (const q of f.z) if (q.air > 0) q.air = q.up = 0; // whoever was in the air comes down where they are
+  },
   rocco(f, more, D) { f.air.push({ k: 'bike', x: f.x, y: 0, ph: f.dice.next() * 6, t: 0, i: ++f.id, d: D * 1.15, more: more ? 1 : 0 }); },
   baron(f, more, D) {
     f.last('evict', 0.2);

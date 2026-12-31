@@ -271,7 +271,7 @@ create or replace view active_days as
   union select player_id, day from guesses union select player_id, day from drawings
   union select player_id, day from slides union select player_id, day from machines
   union select player_id, played from nines
-  union select player_id, day from horde_runs where day is not null union select player_id, day from horde_days;
+  union select player_id, day from horde_runs where day is not null and score > 0 union select player_id, day from horde_days;
 -- When a day's table closes in All At Once: once the day is over for everybody in the club who has been around
 -- lately, wherever they live. If nobody has, everybody counts.
 create or replace function closes_at(club int, d date) returns timestamptz language sql stable

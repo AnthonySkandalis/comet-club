@@ -1,18 +1,20 @@
 // As Advertised on the server: what somebody has built up, kept safe between devices, and who got how far on the road
 // of the day. Fights happen on the phone and are too long to play back, so like the times in the puzzles they are taken
 // at their word, as long as they could have happened.
-import { tidy, merge } from '../../web/js/horde/save.js';
-import { LEADERS, SPECIALISTS } from '../../web/js/horde/data.js';
+import { tidy, merge, tale } from '../../web/js/horde/save.js';
+import { LEADERS, SPECIALISTS, THREATS } from '../../web/js/horde/data.js';
 import { isDateKey, addDays } from '../../web/js/engine.js';
 import { parseCode } from '../../web/js/generate.js';
 
 const LIMITS = { score: 2e7, stops: 999, kills: 2e6, bosses: 200, most: 500, level: 999, secs: 200000 };
 
-/** Could this have happened? A zombie is worth something, a stop a little more, and a win quite a lot. */
+/** A zombie is worth something, a stop a little more, and a win quite a lot. */
+const most = (stops, kills) => (stops ? 20000 + stops * 9000 + kills * 700 : 0);
+/** Could this have happened? Whoever gives up before the first stop has had their go too, and gets nothing for it. */
 export const believable = (r) => Object.keys(LIMITS).every((k) => Number.isInteger(r[k]) && r[k] >= 0 && r[k] <= LIMITS[k])
-  && r.stops >= 1 && r.secs >= 3 && Object.hasOwn(LEADERS, r.leader)
-  && Array.isArray(r.crew) && r.crew.length <= 12 && r.crew.every((s) => Object.hasOwn(SPECIALISTS, s))
-  && r.score <= 20000 + r.stops * 9000 + r.kills * 700 && r.kills <= 3000 + r.secs * 60;
+  && (!r.score || (r.stops >= 1 && r.secs >= 3)) && typeof r.leader === 'string' && Object.hasOwn(LEADERS, r.leader)
+  && Array.isArray(r.crew) && r.crew.length <= 12 && r.crew.every((s) => typeof s === 'string' && Object.hasOwn(SPECIALISTS, s))
+  && r.score <= most(r.stops, r.kills) && r.kills <= 3000 + r.secs * 60;
 
 export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
   /** A date for the road of the day, or the code of any other. */
@@ -33,8 +35,9 @@ export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
       for (let i = 0; i < 5; i++) {
         const [row] = await sql`select save, turn from crews where player_id = ${me.id}`;
         const save = row ? merge(theirs, tidy(row.save)) : theirs;
+        const { score = 0, stops = 0, threat = 0 } = save.best, record = Math.min(LIMITS.score, score, most(stops, tale(save).n.kills));
         const [kept] = await sql`insert into crews (player_id, save, turn, score, stops, threat)
-          values (${me.id}, ${JSON.stringify(save)}::jsonb, 1, ${Math.min(2e9, save.best.score || 0)}, ${Math.min(30000, save.best.stops || 0)}, ${Math.min(99, save.best.threat || 0)})
+          values (${me.id}, ${JSON.stringify(save)}::jsonb, 1, ${record}, ${Math.min(LIMITS.stops, stops)}, ${Math.min(THREATS.length + 1, threat)})
           on conflict (player_id) do update set save = excluded.save, turn = crews.turn + 1, score = excluded.score, stops = excluded.stops, threat = excluded.threat, updated_at = now()
             where crews.turn = ${row?.turn ?? 0} returning turn`;
         if (kept) return { save };

@@ -34,7 +34,7 @@ export const SPECIALISTS = {
     name: 'The Farmer', gun: 'Shotgun', with: 'push', kit: { dmg: 48, n: 6, cd: 1, range: 12.5, fan: 0.3, push: 2.4, pierce: 0 },
     up: [{ n: '+2' }, { dmg: '*1.4' }, { cd: '*.8' }, { n: '+3', push: '*1.4' }],
     says: ['Blasts whatever comes close, and pushes it back.', 'Two more pellets.', '40% more damage.', 'Reloads 20% faster.', 'Three more pellets and a harder push.'],
-    evo: { name: 'Both Barrels', says: 'Twice as wide, and the pellets go through.', up: { n: '*1.6', fan: '*1.8', pierce: '+2', range: '*1.25' } },
+    evo: { name: 'Both Barrels', says: 'More pellets, much wider, and they go through.', up: { n: '*1.6', fan: '*1.8', pierce: '+2', range: '*1.25' } },
   },
   birdwatcher: {
     name: 'The Birdwatcher', gun: 'Long rifle', with: 'crit', kit: { dmg: 90, cd: 1.6, n: 1, crit: 0.1, critX: 0 },
@@ -52,7 +52,7 @@ export const SPECIALISTS = {
     name: 'The Chef', gun: 'Flamethrower', with: 'fire', kit: { dmg: 6, len: 8.5, fan: 0.26, burn: 12.5, on: 2.4, off: 1, trail: 0 },
     up: [{ len: '*1.25' }, { burn: '*1.6' }, { fan: '*1.4', dmg: '*1.25' }, { off: '*0', dmg: '*1.2' }],
     says: ['A short, hot flame. They keep burning afterwards.', 'Reaches 25% further.', 'Burns 60% hotter.', 'A wider flame that does more damage.', 'Never turns the gas off.'],
-    evo: { name: 'Flambé', says: 'Twice the reach, and it sets fire to the road.', up: { len: '*1.7', dmg: '*1.6', burn: '*1.5', trail: '+1' } },
+    evo: { name: 'Flambé', says: 'Reaches 70% further, and sets fire to the road.', up: { len: '*1.7', dmg: '*1.6', burn: '*1.5', trail: '+1' } },
   },
   nurse: {
     name: 'The Nurse', gun: 'Darts', with: 'armour', kit: { every: 3.3, n: 1, dmg: 66, cd: 0.8, cure: 0 },
@@ -209,7 +209,7 @@ export const LEADERS = {
     ult: { name: 'Motorbike', says: 'Rides up the road and back, through everything.', more: 'Leaves a trail of fire.' },
   },
   baron: {
-    name: 'The Landlord', line: 'Technically, this is his road.', start: 'plumber', s: { rent: 0.08, cash: 0.2 }, says: '8% interest after every road, and 1% more damage for every $15 you hold, up to 30%.', plus: { s: { rent: 0.12, cash: 0.4 }, says: '12% interest after every road, and 1% more damage for every $15 you hold, up to 60%.' },
+    name: 'The Landlord', line: 'Technically, this is his road.', start: 'plumber', s: { rent: 0.08, cash: 0.2 }, says: '20% more cash, 8% interest after every road, and 1% more damage for every $15 you hold, up to 30%.', plus: { s: { rent: 0.12, cash: 0.4 }, says: '40% more cash, 12% interest after every road, and 1% more damage for every $15 you hold, up to 60%.' },
     ult: { name: 'Eviction', says: 'Hits everything on the road, and whoever it kills pays.', more: 'Hits twice as hard.' },
   },
   crook: {
@@ -260,7 +260,7 @@ export const RELICS = {
   mirror: { name: 'Wing Mirror', tier: 1, says: 'One shot in five is fired twice.', s: { twice: 0.2 } },
   candle: { name: 'Birthday Candle', tier: 1, says: 'One more card at every level.', s: { cards: 1 } },
   gnome: { name: 'Garden Gnome', tier: 1, says: 'Every twelfth zombie you kill explodes.', s: { gnome: 12 } },
-  knife: { name: 'Bread Knife', tier: 1, says: 'Critical hits do 70% more.', s: { critX: 0.7, crit: 0.03 } },
+  knife: { name: 'Bread Knife', tier: 1, says: 'Critical hits do triple damage instead of double.', s: { critX: 1 } },
   kennel: { name: 'Bag of Treats', tier: 1, says: 'Dogs, bees and drones do 40% more damage.', s: { pets: 0.4 } },
   siren: { name: 'Ice Cream Van Chime', tier: 1, says: 'Anything chilled or burning takes 20% more damage.', s: { sick: 0.2 } },
   remote: { name: 'Universal Remote', tier: 1, says: 'The trick keeps a third of its charge.', s: { keep: 0.34 } },
@@ -273,7 +273,7 @@ export const RELICS = {
   bell: { name: 'Lead Coats', tier: 2, says: 'One bite in three doesn\u2019t get through. The crew moves 25% slower.', s: { armour: 0.33, speed: -0.25 } },
   vip: { name: 'VIP Pass', tier: 2, says: 'Room for 30 more people, and blue gates give 30% more. Everything in shops costs half as much again.', s: { cap: 30, gate: 0.3, shop: 0.5 } },
   copier: { name: 'Photocopier', tier: 2, says: 'Every third level counts twice. Zombies have 10% more health.', s: { copy: 3, foe: 0.1 } },
-  hourglass: { name: 'Egg Timer', tier: 2, says: 'Zombies are 18% slower, and so is the trick\u2019s charge by 40%.', s: { slow: 0.18, ult: -0.4 } },
+  hourglass: { name: 'Egg Timer', tier: 2, says: 'Zombies are 18% slower. Your leader\u2019s trick charges 40% slower.', s: { slow: 0.18, ult: -0.4 } },
   jackpot: { name: 'Fruit Machine', tier: 2, says: 'Every card is rare or better. One fewer to choose from.', s: { luck: 3, cards: -1 } },
   engine: { name: 'Loud Engine', tier: 2, says: 'Everybody shoots 35% faster. There are 15% more zombies.', s: { rate: 0.35, more: 0.15 } },
 };
@@ -335,7 +335,8 @@ export const WORLDS = [
 ];
 export const ROWS = 7; // stops in a world, the boss included
 
-// ---- Roads. What makes one different from the next. gates, crates, foes: more or less than usual.
+// ---- Roads. What makes one different from the next. gates, crates, foes: more or less than usual. only: who leads the
+// ---- waves there, and rest: who walks behind them.
 
 export const SCENES = {
   plain: { name: 'Open road', says: 'Nothing special. Zombies.', from: 0, odds: 5 },
@@ -345,11 +346,11 @@ export const SCENES = {
   petrol: { name: 'Petrol spill', says: 'Red barrels everywhere. They go off.', from: 0, odds: 2, barrels: 7, foes: 1.15 },
   jam: { name: 'Traffic jam', says: 'Wrecks in the way. Go round, or shoot until they blow up.', from: 0, odds: 2, wrecks: 7 },
   mines: { name: 'Minefield', says: 'Watch where you walk.', from: 1, odds: 1.6, mines: 16 },
-  gym: { name: 'Gym night', says: 'Fewer of them, but all of them big.', from: 1, odds: 1.6, only: { big: 5, shambler: 4, bloater: 2, charger: 2, bucket: 3 }, foes: 1.1 },
+  gym: { name: 'Gym night', folk: 1, says: 'Fewer of them, but all of them big.', from: 1, odds: 1.6, only: { big: 5, charger: 2.5, doll: 1.5, bloater: 2 }, rest: { bloater: 3, doll: 1, bucket: 2 }, foes: 1.05 },
   fog: { name: 'Fog', says: 'You see them late.', from: 1, odds: 1.4, fog: 1, foes: 0.95 },
   nursery: { name: 'Nesting ground', says: 'Hundreds of small ones.', from: 1, odds: 1.5, only: { crawler: 12, doll: 1.5, shambler: 3 }, foes: 1.15 },
-  ghosts: { name: 'Old cemetery', says: 'Now you see them.', from: 2, odds: 1.5, only: { phantom: 6, shambler: 6, doctor: 0.8, crawler: 2 } },
-  barracks: { name: 'Barracks', says: 'They kept their helmets on.', from: 2, odds: 1.5, only: { soldier: 5, riot: 2, bucket: 4, runner: 2 } },
+  ghosts: { name: 'Old cemetery', says: 'Now you see them.', from: 2, odds: 1.5, only: { phantom: 8, shambler: 2, doctor: 1 }, rest: { phantom: 3, shambler: 2, crawler: 1 } },
+  barracks: { name: 'Barracks', says: 'They kept their helmets on.', from: 2, odds: 1.5, only: { soldier: 5, riot: 2.5, bucket: 3 }, rest: { bucket: 5, soldier: 1, riot: 0.5 } },
 };
 
 // ---- The hideout: what tins buy, for good. Costs go up by `more` with every level.
@@ -394,25 +395,25 @@ export const THREATS = [
   { says: 'The last boss doesn\u2019t come alone.', s: { duel: 1 } },
 ];
 
-// ---- Events. What the choices do is in run.js, by the same names.
+// ---- Events. What the choices do is in run.js, by the same names. folk: somebody might want to come along.
 
 export const EVENTS = {
   pins: { name: 'Pull the pin', says: 'A man in a dressing gown is stuck behind two golden pins. Above one of them is a heap of coins. Above the other is a lot of lava. He won\u2019t say which.', choices: [['left', 'Pull the left one'], ['right', 'Pull the right one'], ['leave', 'Leave him to it']] },
-  skip: { name: 'The tiny \u2715', says: 'There is a \u2715 in the sky, no bigger than a fingernail. If you could hit exactly that, you could skip whatever comes next.', choices: [['tap', 'Aim for the \u2715'], ['wait', 'Wait the full 30 seconds']] },
-  busstop: { name: 'Bus stop', says: 'Nine people are waiting for a bus that isn\u2019t coming. They have been queueing properly this whole time.', choices: [['invite', 'Ask them along'], ['bags', 'Offer to look after their bags']] },
+  skip: { name: 'The tiny \u2715', folk: 1, says: 'There is a \u2715 in the sky, no bigger than a fingernail. If you could hit exactly that, you could skip whatever comes next.', choices: [['tap', 'Aim for the \u2715'], ['wait', 'Wait the full 30 seconds']] },
+  busstop: { name: 'Bus stop', folk: 1, says: 'Ten people are waiting for a bus that isn\u2019t coming. They have been queueing properly this whole time.', choices: [['invite', 'Ask them along'], ['bags', 'Offer to look after their bags']] },
   merge: { name: 'Merge', says: 'A machine hums at the side of the road. The picture on it shows two people going in, and one coming out, slightly larger.', choices: [['merge', 'Put two specialists in'], ['walk', 'Absolutely not']] },
   vending: { name: 'Vending machine', says: 'It still works. It takes notes, and it doesn\u2019t give change.', choices: [['buy', 'Put $45 in'], ['kick', 'Kick it'], ['walk', 'Walk on']] },
   reviews: { name: 'The comments', says: 'Somebody has nailed ten years of reviews to a barn door. They are all about you.', choices: [['read', 'Read every single one'], ['burn', 'Burn the barn']] },
   wheel: { name: 'Daily spin', says: 'A large wheel with eight prizes on it, all of them amazing. It seems to slow down in odd places.', choices: [['spin', 'Spin it'], ['walk', 'Come back tomorrow']] },
   pro: { name: 'Level 99 player', says: 'He has every hat. He\u2019ll train one of your people personally, for a fee: eight of the others have to go and watch his videos.', choices: [['train', 'Send eight people off'], ['walk', 'Mute him']] },
-  gate: { name: 'A gate in a field', says: 'No road, no fence. Just a gate, with \u00d72 on it. Somebody has tried to paint over a line of small print.', choices: [['through', 'Walk through it'], ['around', 'Walk around it']] },
+  gate: { name: 'A gate in a field', folk: 1, says: 'No road, no fence. Just a gate, with \u00d72 on it. Somebody has tried to paint over a line of small print.', choices: [['through', 'Walk through it'], ['around', 'Walk around it']] },
   gym: { name: 'The gym is open', says: 'Twenty-four hours, it says on the door, and they meant it. The rowing machines are still warm.', choices: [['train', 'Train a perk'], ['raid', 'Raid the vending corner']] },
   trial: { name: 'Free trial', says: 'A souvenir of your choice, no strings attached. The man with the clipboard keeps his thumb over one paragraph.', choices: [['sign', 'Sign'], ['read', 'Move his thumb']] },
-  shelter: { name: 'The shelter', says: 'A concrete door, a light under it, and voices. They have tinned peaches and a lot of questions.', choices: [['stay', 'Stay for the night'], ['swap', 'Swap stories for supplies']] },
+  shelter: { name: 'The shelter', folk: 1, says: 'A concrete door, a light under it, and voices. They have tinned peaches and a lot of questions.', choices: [['stay', 'Stay for the night'], ['swap', 'Swap stories for supplies']] },
   dog: { name: 'A good dog', says: 'It has been following you since the last road. It has a tag that says \u201cBoss\u201d.', choices: [['keep', 'Keep it'], ['owner', 'Look for the owner']] },
   survey: { name: 'Two-minute survey', says: '\u201cHow likely are you to recommend this apocalypse to a friend?\u201d The box for comments is quite large.', choices: [['ten', 'Ten out of ten'], ['one', 'One out of ten']] },
   tower: { name: 'The tower', says: 'A tower with a number on every floor. The people inside only fight whoever has a smaller one.', choices: [['climb', 'Send your best up'], ['sell', 'Sell tickets']] },
   petrol: { name: 'Petrol station', says: 'The pumps are full, the shop is open, and nobody is smoking for once.', choices: [['fill', 'Fill every bottle you have'], ['shop', 'Look around the shop']] },
-  actor: { name: 'The actor from the ad', says: '\u201cI don\u2019t really play it,\u201d he says. \u201cThey just told me to look surprised.\u201d He\u2019d like to come along and see what it\u2019s about.', choices: [['join', 'Let him join, with his crew'], ['sign', 'Ask for an autograph']] },
-  storm: { name: 'Shortcut', says: 'The short way goes past the old hospital. The long way goes past a very nice view.', choices: [['short', 'The short way'], ['long', 'The long way']] },
+  actor: { name: 'The actor from the ad', folk: 1, says: '\u201cI don\u2019t really play it,\u201d he says. \u201cThey just told me to look surprised.\u201d He\u2019d like to come along and see what it\u2019s about.', choices: [['join', 'Let him join, with his crew'], ['sign', 'Ask for an autograph']] },
+  storm: { name: 'Shortcut', folk: 1, says: 'The short way goes past the old hospital. The long way goes past a very nice view.', choices: [['short', 'The short way'], ['long', 'The long way']] },
 };

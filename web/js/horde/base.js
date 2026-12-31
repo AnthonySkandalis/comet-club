@@ -3,12 +3,20 @@ import { h, sheet } from '../ui.js';
 import { icon, has } from './icons.js';
 import { portrait } from './scene.js';
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, TOP, RANKS, mid, both } from './data.js';
-import { statsOf, kitOf, needOf } from './rules.js';
+import { statsOf, kitOf, needOf, headsOf } from './rules.js';
 
 /** A sheet that knows which game it belongs to. */
 export const note = (title, ...kids) => { const d = sheet(title, ...kids); d.classList.add('horde'); return d; };
 export const num = (n) => Math.round(n).toLocaleString('en-GB');
 export const count = (n, one, many = one + 's') => `${num(n)} ${n === 1 ? one : many}`;
+/** Whoever taps twice means the page they saw, not the one that has just taken its place. */
+export const steady = (el, ms = 400) => {
+  const t = performance.now();
+  el.addEventListener('click', (e) => { if (performance.now() - t < ms) { e.stopPropagation(); e.preventDefault(); } }, true);
+  return el;
+};
+/** After a new page, or a new version of an old one: whoever goes by keyboard or by ear is told where they are. */
+export const land = (el) => { if (!el) return; if (!el.matches('button, a, summary')) el.tabIndex = -1; el.focus({ preventScroll: true }); };
 export const GOLD = '#FFD33D';
 
 // ---- Pictures: a few in every frame, so that a page full of people opens at once
@@ -35,11 +43,10 @@ const POSE = {
   sp: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], leader: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], relic: (id, size, o) => ['r_' + id, { size, tall: 1.2, yaw: 0.1, scale: 1.02, ...o }],
   gun: (id, size, o) => [[['gun_' + id, -0.46]], { size, tall: 1.34, yaw: 1.25, scale: 1.72, ...o }],
 };
-const BOSSY = { bus: 4.3, commuter: 3.4, tank: 3, hand: 1.7, butcher: 1.4, harbour: 1.5, zero: 1.4 };
-const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, nest: 1.5, doll: 1.4, dog: 1, crawler: 0.8 };
+const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, doll: 1.4 };
 export const face = (kind, id, size, o = {}) => pic(...POSE[kind](id, size, o));
-export const beast = (id, size, o = {}) => pic(id === 'shambler' ? 'shambler0' : id, { size, tall: BULKY[id] || 1.36, ...o });
-export const bossPic = (id, size, o = {}) => pic(id === 'commuter' ? 'b_engine' : 'b_' + id, { size, tall: BOSSY[id], yaw: 0.5, ...o });
+export const beast = (id, size, o = {}) => pic(id === 'shambler' ? 'shambler0' : id, { size, ...(o.face ? { tall: BULKY[id] || 1.36 } : { tall: 5, fit: 1 }), ...o });
+export const bossPic = (id, size, o = {}) => pic(id === 'commuter' ? 'b_engine' : 'b_' + id, { size, tall: 10, yaw: 0.5, fit: 1, ...o });
 
 // ---- Colours
 
@@ -52,7 +59,7 @@ export const THEMES = [
 
 // ---- Small things
 
-export const coin = (what, n, label) => h('span.coin', { 'aria-label': label ? `${n} ${label}` : null }, icon(what), h('b', {}, typeof n === 'number' ? num(n) : n));
+export const coin = (what, n, label, cls = '') => h(`span.coin${cls}`, label ? { role: 'img', 'aria-label': `${n} ${label}` } : {}, icon(what), h('b', {}, typeof n === 'number' ? num(n) : n));
 /** Dots for levels: the ones there are, the ones that are coming, and the ones still to go. */
 export const pips = (lv, to = lv, top = TOP) => h('span.pips', { role: 'img', 'aria-label': `${to} of ${top}` }, Array.from({ length: top }, (_, i) => h(i < lv ? 'i.on' : i < to ? 'i.new' : 'i')));
 export const bar = (k, cls = '') => h(`span.bar${cls}`, {}, h('i', { style: { '--k': String(Math.max(0, Math.min(1, k))) } }));
@@ -73,20 +80,20 @@ function hint(b, o) {
   const pair = Object.values(DUOS).find((d) => d.of.includes(o.id) && d.of.every((x) => x === o.id || mine(x)));
   if (pair && (!o.lv || (o.lv < 3 && o.to >= 3))) return [icon('people'), `Goes well with ${mid(SPECIALISTS[pair.of.find((x) => x !== o.id)].name)}: ${pair.name}`];
   const need = SPECIALISTS[o.id].with;
-  if (o.to >= 3 || b.perks[need]) return [icon(b.perks[need] ? 'tick' : 'star'), `Last step with ${PERKS[need].name}`];
+  if (o.to >= 3 || b.perks[need]) return [icon(b.perks[need] ? 'tick' : 'star'), `Last step: level 5 and ${PERKS[need].name}`];
   return null;
 }
 /** Name, picture and words for a card. */
 export function reading(b, o) {
-  const more = o.to - o.lv;
+  const more = o.to - o.lv, up = (what) => (more > 1 ? `, ${['', '', 'two', 'three'][more] || more} ${what}s up` : '');
   if (o.k === 'sp') {
     const d = SPECIALISTS[o.id];
-    return { art: face('sp', o.id, 76), name: d.name, tag: o.lv ? `Level ${o.to}${more > 1 ? `, ${more} at once` : ''}` : `New: ${d.gun}${more > 1 ? `, level ${o.to}` : ''}`, text: d.says.slice(o.lv, o.to).join(' '), foot: [pips(o.lv, o.to), hint(b, o)] };
+    return { art: face('sp', o.id, 76), name: d.name, tag: o.lv ? `Level ${o.to}${up('level')}` : `New: ${d.gun}${more > 1 ? `, level ${o.to}` : ''}`, text: d.says.slice(o.lv, o.to).join(' '), foot: [pips(o.lv, o.to), hint(b, o)] };
   }
-  if (o.k === 'perk') { const d = PERKS[o.id]; return { art: icon(o.id), name: d.name, tag: o.lv ? `Rank ${o.to}${more > 1 ? `, ${more} at once` : ''}` : `New perk${more > 1 ? `, rank ${o.to}` : ''}`, text: d.says + (more > 1 ? ` Times ${['', '', 'two', 'three'][more]}.` : ''), foot: [pips(o.lv, o.to), hint(b, o)] }; }
+  if (o.k === 'perk') { const d = PERKS[o.id]; return { art: icon(o.id), name: d.name, tag: o.lv ? `Rank ${o.to}${up('rank')}` : `New perk${more > 1 ? `, rank ${o.to}` : ''}`, text: d.says + (more > 1 ? ` Times ${['', '', 'two', 'three'][more]}.` : ''), foot: [pips(o.lv, o.to), hint(b, o)] }; }
   if (o.k === 'evo') { const d = SPECIALISTS[o.id]; return { art: face('sp', o.id, 76, { gold: 1 }), name: d.evo.name, tag: `${d.name}: the last step`, text: d.evo.says }; }
   if (o.k === 'duo') { const d = DUOS[o.id]; return { art: [face('sp', d.of[0], 52), face('sp', d.of[1], 52)], name: d.name, tag: both(d.of.map((x) => SPECIALISTS[x].name)), text: d.says }; }
-  if (o.k === 'people') return { art: icon('people'), name: `${o.n} people`, tag: 'Nothing left to learn', text: 'They were just walking by.' };
+  if (o.k === 'people') { const room = statsOf(b).cap - b.crew; return { art: icon('people'), name: `${o.n} people`, tag: 'Nothing left to learn', text: room >= o.n ? 'They were just walking by.' : room > 0 ? `You have room for ${room}. The others chip in.` : 'You have no room for them, but they chip in.' }; }
   return { art: icon('cash'), name: `$${o.n}`, tag: 'Nothing left to learn', text: 'Somebody has to pay for all this.' };
 }
 const RARE = ['', '.rare', '.epic', '.gold'];
@@ -95,30 +102,30 @@ export function cardOption(b, o, props = {}) {
   return option({ ...r, cls: `${RARE[o.rare || 0]}${o.k === 'perk' || o.k === 'people' || o.k === 'cash' ? '.flat' : ''}${o.k === 'duo' ? '.two' : ''}`, foot: foot && h('span.under', {}, foot[0], foot[1] && h('small', {}, foot[1])), ...props });
 }
 
-/** The cards on the table, with everything you can do about them. Calls done() once there are none left. */
-export function table(app, run, title, done) {
+/** The cards on the table, with everything you can do about them. Calls save() after each, and done() when none are left. */
+export function table(app, run, title, done, save) {
   const box = h('div.deal', { role: 'dialog', 'aria-label': 'Pick a card', tabindex: '-1' });
   let striking = false;
   const draw = (fresh) => {
     const { st, b } = run;
     if (!st.cards) { done(); return; }
-    const { fee } = run;
-    const act = (fn, sound = 'tick') => () => { app.play(sound); fn(); };
+    const { fee, others } = run, some = st.cards.some((o) => o.k !== 'people' && o.k !== 'cash');
+    const act = (fn, sound = 'tick') => () => { if (box.dataset.wait) return; app.play(sound); fn(); };
     box.replaceChildren(h('div.deal-top', {}, h('h2', {}, striking ? 'Strike one off' : title()), h('p', {}, striking ? 'It won\u2019t come back for the rest of this run.' : st.picks > 1 ? `Pick one. ${st.picks - 1} more after this.` : 'Pick one.')),
       h('div.offers', {}, st.cards.map((o, i) => cardOption(b, o, { disabled: striking && (o.k === 'people' || o.k === 'cash'), style: { '--i': String(i) }, onclick: () => {
         if (box.dataset.wait) return;
-        if (striking) { run.ban(i); striking = false; app.play('strike'); app.save(); draw(); return; }
+        if (striking) { run.ban(i); striking = false; app.play('strike'); save(); draw(true); return; }
         app.play(o.rare > 2 ? 'gold' : 'pick');
         run.take(i);
-        app.save();
+        save();
         draw(true);
       } }))),
       h('div.deal-foot', {},
-        h('button', { type: 'button', disabled: b.cash < fee, 'aria-label': fee ? `Other cards, for $${fee}` : `Other cards, ${count(b.rerolls, 'time')} left`, onclick: act(() => { if (run.reroll()) { app.save(); draw(true); } }, 'roll') }, icon('roll'), h('span', {}, 'Swap'), h('small', {}, fee ? `$${fee}` : `${b.rerolls} left`)),
-        h('button', { type: 'button', disabled: b.bans <= 0, 'aria-pressed': String(striking), onclick: act(() => { striking = !striking; draw(); }) }, icon('strike'), h('span', {}, striking ? 'Never mind' : 'Strike off'), h('small', {}, `${b.bans} left`)),
-        h('button', { type: 'button', onclick: act(() => { run.skip(); app.save(); draw(true); }) }, icon('cash'), h('span', {}, 'None'), h('small', {}, '+$8'))));
+        h('button', { type: 'button', disabled: !others || b.cash < fee, 'aria-label': !others ? 'Swap: there are no other cards' : fee ? `Swap for other cards, $${fee}` : `Swap for other cards, ${count(b.rerolls, 'time')} left`, onclick: act(() => { if (run.reroll()) { save(); draw(true); } }, 'roll') }, icon('roll'), h('span', {}, 'Swap'), h('small', {}, !others ? 'No others' : fee ? `$${fee}` : `${b.rerolls} left`)),
+        h('button', { type: 'button', disabled: b.bans <= 0 || !some, 'aria-pressed': String(striking), onclick: act(() => { striking = !striking; draw(); box.querySelector(striking ? '.offer' : '[aria-pressed]').focus({ preventScroll: true }); }) }, icon('strike'), h('span', {}, striking ? 'Never mind' : 'Strike off'), h('small', {}, `${b.bans} left`)),
+        h('button', { type: 'button', onclick: act(() => { run.skip(); save(); draw(true); }) }, icon('cash'), h('span', {}, 'None'), h('small', {}, '+$8'))));
     // Nobody should pick a card because they happened to be tapping there.
-    if (fresh) { box.dataset.wait = '1'; box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); setTimeout(() => { delete box.dataset.wait; }, 260); }
+    if (fresh) { box.dataset.wait = '1'; box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); setTimeout(() => { delete box.dataset.wait; }, 400); if (box.isConnected) box.focus({ preventScroll: true }); }
   };
   // One, two, three, for people with a keyboard
   const keys = (e) => {
@@ -140,9 +147,9 @@ function sums(b) {
   const s = statsOf(b);
   const all = (1 + s.dmg) * s.grown - 1;
   return [['The crowd\u2019s damage', pc((1 + all) * (1 + s.crowd) * (1 + s.crowdX) - 1)], ['Specialists\u2019 damage', pc((1 + all) * (1 + s.skill) * (1 + s.skillX) - 1)], ['Shooting speed', pc((1 + s.rate) * (1 + s.rateX) - 1)], ['Range', pc(s.range)],
-    ['Critical hits', `${Math.round(s.crit * 100)}%, times ${s.critX.toFixed(1)}`], s.armour > 0 && ['Bites that don\u2019t get through', `${Math.round(s.armour * 100)}%`], ['Room for', `${s.cap} people`], s.luck > 0 && ['Better cards', pc(s.luck)], ['Experience', pc(s.xp)], ['Cash', pc(s.cash)]].filter(Boolean);
+    ['Critical hits', `${Math.round(s.crit * 100)}%, times ${s.critX.toFixed(1)}`], s.armour > 0 && ['Bites that don\u2019t get through', `${Math.round(s.armour * 100)}%`], ['Room for', `${s.cap + 1 + b.sp.length} people`], s.luck > 0 && ['Better cards', pc(s.luck)], ['Experience', pc(s.xp)], ['Cash', pc(s.cash)]].filter(Boolean);
 }
-const who = { crowd: 'The crowd', trick: 'The trick', other: 'Barrels and bad luck', gnome: 'The gnome', turned: 'Zombies on your side' };
+const who = { crowd: 'The crowd', trick: 'The trick', other: 'Barrels and bad luck', gnome: 'The gnome', mates: 'Zombies on your side' };
 export const nameOf = (id) => SPECIALISTS[id]?.name || who[id] || id;
 export function tally(t, most = 6) {
   const all = Object.entries(t).filter(([, n]) => n > 0).sort((p, q) => q[1] - p[1]);
@@ -169,9 +176,9 @@ export function crewSheet(run) {
 }
 /** Always at the top during a run: how many of you there are, and what you have. */
 export function purse(app, run, left) {
-  const { b } = run;
+  const { b } = run, full = b.crew >= run.s.cap;
   return h('header.purse', {}, left, h('button.who2', { type: 'button', 'aria-label': 'Your crew', onclick: () => { app.play('tick'); crewSheet(run); } }, face('leader', b.leader, 40), b.sp.map((m) => face('sp', m.id, 30, m.evo ? { gold: 1 } : {}))),
-    h('div.coins', {}, coin('people', b.crew, 'people'), coin('cash', b.cash, 'dollars'), h('span.coin.lv', { 'aria-label': `Level ${b.level}` }, icon('level'), h('b', {}, String(b.level)), bar(b.xp / needOf(b.level))), b.lives > 0 && coin('heart', b.lives, 'spare lives')));
+    h('div.coins', {}, coin('people', headsOf(b), full ? 'people, and no room for more' : 'people', full ? '.brim' : ''), coin('cash', b.cash, 'dollars'), h('span.coin.lv', { role: 'img', 'aria-label': `Level ${b.level}` }, icon('level'), h('b', {}, String(b.level)), bar(b.xp / needOf(b.level))), b.lives > 0 && coin('heart', b.lives, b.lives > 1 ? 'spare lives' : 'spare life')));
 }
 export const toRank = (points, rank) => (rank >= RANKS.length ? 1 : (points - RANKS[rank - 1]) / (RANKS[rank] - RANKS[rank - 1]));
-export { icon, has, kitOf };
+export { icon, has, kitOf, headsOf };

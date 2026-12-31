@@ -48,7 +48,7 @@ export const DEEDS = {
   cast1: deed('Rotating Management', 'Win with three different leaders.', 3, (T) => T.seen('w'), { tins: 200 }),
   cast2: deed('Everybody\u2019s Turn', 'Win with every leader.', Object.keys(LEADERS).length, (T) => T.seen('w'), { tins: 1500 }),
   pistols: deed('Purist', 'Win a run with pistols.', 1, (T) => T.best.pistols, { tins: 400 }),
-  hand: deed('Yes, I Can', 'Beat The Hand.', 1, (T) => T.has('b.hand'), { tins: 400 }),
+  hand: deed('Yes, I Can', 'Beat the Hand.', 1, (T) => T.has('b.hand'), { tins: 400 }),
   threat1: deed('Medium', 'Win at threat level 3.', 4, (T) => T.best.threat, { tins: 200 }),
   threat2: deed('Hot', 'Win at threat level 7.', 8, (T) => T.best.threat, { tins: 500 }),
   threat3: deed('Phone the Fire Brigade', 'Win at threat level 11.', 12, (T) => T.best.threat, { tins: 900 }),
@@ -91,7 +91,7 @@ export function tidy(m) {
   const nums = (o, top = 1e9) => { const r = {}; let n = 0; for (const k in o || {}) if (isId(k) && Number.isFinite(o[k]) && o[k] > 0 && n++ < 240) r[k] = Math.min(top, Math.floor(o[k])); return r; };
   if (!m || typeof m !== 'object' || typeof m.by !== 'object' || !m.by) return null;
   const by = {};
-  for (const dev of Object.keys(m.by).filter(isId).slice(0, 40)) { const d = m.by[dev] || {}; by[dev] = { tins: Math.min(1e7, Math.max(0, Math.floor(Number(d.tins) || 0))), lead: nums(d.lead), n: nums(d.n) }; }
+  for (const dev of Object.keys(m.by).filter(isId).slice(0, 120)) { const d = m.by[dev] || {}; by[dev] = { tins: Math.min(1e7, Math.max(0, Math.floor(Number(d.tins) || 0))), lead: nums(d.lead), n: nums(d.n) }; }
   const up = {};
   for (const k in m.up || {}) if (Object.hasOwn(HIDEOUT, k) && m.up[k] >= 1) up[k] = Math.min(HIDEOUT[k].top, Math.floor(m.up[k]));
   const deeds = {};
@@ -102,12 +102,15 @@ export function tidy(m) {
 const sum = (m, get) => Object.values(m.by).reduce((n, d) => n + (get(d) || 0), 0);
 export const pointsOf = (m, leader) => sum(m, (d) => d.lead?.[leader]);
 export const rankFor = (m, leader) => Math.max(1, rankOf(pointsOf(m, leader)));
-export function tinsOf(m) {
+function balance(m) {
   let n = sum(m, (d) => d.tins);
   for (const id in m.deeds) n += DEEDS[id]?.gives.tins || 0;
   for (const id in m.up) for (let l = 0; l < m.up[id]; l++) n -= costOf(id, l);
-  return Math.max(0, n);
+  return n;
 }
+export const tinsOf = (m) => Math.max(0, balance(m));
+/** Two devices that couldn't hear each other may have spent the same tins. Nothing gets torn down for it. */
+export const owedOf = (m) => Math.max(0, -balance(m));
 /** Everything a deed might want to know. */
 export function tale(m) {
   const n = new Proxy({}, { get: (_, k) => sum(m, (d) => d.n?.[k]) });
@@ -142,9 +145,12 @@ export function reward(m) {
   return news;
 }
 
+/** Turning round before the end of the first road is worth nothing, or it would be a job. */
+const turned = (st) => Boolean(st.quit && !st.stats.roads);
 /** What a run is worth in tins, line by line. */
 export function payOf(st) {
   const s = st.stats, lines = [];
+  if (turned(st)) return { lines, n: 0 };
   lines.push(['roads', s.roads, Math.round(s.roads * 8 + s.worth * 0.012)]);
   if (s.elites) lines.push(['elites', s.elites, s.elites * 14]);
   if (s.bosses) lines.push(['bosses', s.bosses, s.bosses * 40 + 15 * Math.max(0, s.bosses - 1)]);
@@ -155,7 +161,7 @@ export function payOf(st) {
   if (more) { lines.push(['more', 0, more]); n += more; }
   return { lines, n: Math.max(5, n) };
 }
-export const pointsFor = (st) => Math.round((st.stats.roads * 20 + st.stats.elites * 15 + st.stats.bosses * 110 + (st.stats.wins ? 350 : 0) + 20) * (1 + 0.08 * st.threat));
+export const pointsFor = (st) => (turned(st) ? 0 : Math.round((st.stats.roads * 20 + st.stats.elites * 15 + st.stats.bosses * 110 + (st.stats.wins ? 350 : 0) + 20) * (1 + 0.08 * st.threat)));
 
 /** A run goes into the books. Returns what came of it. */
 export function settle(m, st) {
@@ -163,9 +169,10 @@ export function settle(m, st) {
   const { stats: s, b } = st;
   const pay = payOf(st), points = pointsFor(st), fair = st.mode !== 'free';
   const before = rankFor(m, b.leader);
+  if (turned(st)) return { pay, points, before, after: before, deeds: [] };
   mine.tins += pay.n;
   mine.lead[b.leader] = (mine.lead[b.leader] || 0) + points;
-  const add = { runs: 1, wins: s.wins, kills: s.kills, roads: s.roads, elites: s.elites, bosses: s.bosses, lost: s.lost, joined: s.joined, cash: s.cash, spent: s.spent, perfect: s.perfect, evo: s.evo, duo: s.duo, rolls: st.rolls, secs: Math.round(s.ticks / 60), tins: pay.n, daily: st.mode === 'daily' ? 1 : 0, codes: st.mode === 'code' ? 1 : 0 };
+  const add = { runs: 1, wins: s.wins, kills: s.kills, roads: s.roads, elites: s.elites, bosses: s.bosses, lost: s.lost, joined: s.joined, cash: s.cash, spent: s.spent, perfect: s.perfect, evo: s.evo, duo: s.duo, rolls: s.swaps, secs: Math.round(s.ticks / 60), tins: pay.n, daily: st.mode === 'daily' ? 1 : 0, codes: st.mode === 'code' ? 1 : 0 };
   for (const k in add) if (add[k]) mine.n[k] = (mine.n[k] || 0) + Math.round(add[k]);
   const stops = st.been.length;
   const pets = ['gamer', 'dogwalker', 'beekeeper'].every((id) => b.sp.some((x) => x.id === id));
@@ -179,6 +186,7 @@ export function settle(m, st) {
   for (const r of b.relics) see('r.' + r);
   for (const x of b.sp) { see('s.' + x.id); if (x.evo) see('l.' + x.id); }
   for (const d of b.duos) see('d.' + d);
+  for (const k of s.gone || []) see(k); // whoever went into the machine
   for (const x of s.slain) see('b.' + x);
   for (const t of st.told || []) see('e.' + t);
   if (s.wins) see('w.' + b.leader);

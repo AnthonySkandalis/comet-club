@@ -28,6 +28,7 @@ export function spawn(f, k, x, y, o = {}) {
   if (o.size) q.size = o.size;
   if (k === 'elite') {
     Object.assign(q, { elite: 1, look: o.look, traits: o.traits, name: o.name, calm: 0, cd: 1.4, n: 0 });
+    if (o.traits.includes('swift')) q.v *= 2;
     if (o.traits.includes('tough')) q.a = 9 * f.tough;
     if (o.traits.includes('shielded')) q.sh = q.shm = hp * 0.24;
     f.count.elite++;
@@ -121,7 +122,7 @@ const MIND = {
     if (has('popular') && q.y < 30 && (q.pal = (q.pal ?? 2) - DT) <= 0) { q.pal = 4.6; for (let i = 0; i < 4; i++) spawn(f, 'runner', q.x + (i - 1.5) * 1.1, q.y + 1.5, { c: 0.5 }); f.say('call', { x: q.x, y: q.y }); }
     if (q.y > 14.5) return null;
     if (q.t > 60 * 21) { q.v = 1.5; return null; } // enough talking
-    if ((q.cd -= DT * (has('swift') ? 1.7 : 1)) <= 0) {
+    if ((q.cd -= DT * (has('swift') ? 2 : 1)) <= 0) {
       q.cd = 2.7;
       q.n++;
       const two = q.n % 3 === 0;
@@ -129,7 +130,7 @@ const MIND = {
       f.say('throw', { look: has('blazing') ? 'fire' : 'rock', x: q.x, y: q.y, x2: z.x, y2: 0, T: z.T });
       if (two) for (const d of [-2.7, 2.7]) if (Math.abs(z.x + d) < 4.8) f.warn({ shape: 'disc', x: z.x + d, y: 0, r: 1.25, T: 1.75, bite: 2, look: has('blazing') ? 'fire' : 'rock' });
     }
-    return { vx: Math.sin(q.t * 0.02) * 1.6, vy: f.pace };
+    return { vx: Math.sin(q.t * 0.02) * (has('swift') ? 3.2 : 1.6), vy: f.pace };
   },
   clone(f, q) {
     if (q.y > 16) return null;
@@ -174,7 +175,7 @@ export function walk(f) {
     if (q.dead) continue;
     if (q.hit > 0) q.hit--;
     if (q.fire > 0) { q.fire -= DT; if (f.hurt(q, q.fd * DT, q.fw, 1)) continue; }
-    let go = stop ? 0 : 1 - s.slow;
+    let go = stop ? 0 : 1, slow = 1 - s.slow; // how much of their own walking they do, and how fast all of it goes
     if (q.ice > 0) { q.ice -= DT; go = 0; }
     else if (q.chill > 0) { go *= 1 - 0.6 * q.chill; q.chill = Math.max(0, q.chill - DT * 0.2); }
     if (q.stun > 0) { q.stun -= DT; go = 0; }
@@ -194,16 +195,17 @@ export function walk(f) {
       const want = MIND[q.k]?.(f, q);
       if (q.dead) continue;
       if (want === HOLD) { vx = Math.sin(q.t * 0.03 + q.ph) * 0.7; vy = f.pace; go = 1; }
-      else if (want) { vx = want.vx; vy = want.vy; if (vy > 0 || q.run) go = 1; }
+      else if (want) { vx = want.vx; vy = want.vy; if (vy > 0 || q.run) go = slow = 1; }
       else {
         // They notice you when they get close, and everybody walks a little crooked.
         const near = clamp(1 - q.y / 27, 0, 1);
         vx = clamp(f.x - q.x, -1, 1) * (0.12 + near * (1 + 0.35 * q.v)) + Math.sin(q.t * 0.05 + q.ph) * 0.3;
       }
     }
-    if (q.py > 0) { vy += q.py / Math.max(go, 0.01); q.py = Math.max(0, q.py - 26 * DT); if (!go) q.y += q.py * DT; }
-    q.dx = vx * go * DT;
-    q.dy = (vy * go - f.pace) * DT;
+    q.near = (f.pace - vy * go) * slow;
+    q.dx = vx * go * slow * DT;
+    q.dy = -q.near * DT;
+    if (q.py > 0) { q.dy += q.py * DT; q.py = Math.max(0, q.py - 26 * DT); }
     if (q.air > 0) { q.dx = 0; q.dy = 0; continue; }
     q.x = clamp(q.x + q.dx, -R + q.r * 0.6, R - q.r * 0.6);
     q.y = Math.min(FAR + 22, q.y + q.dy);

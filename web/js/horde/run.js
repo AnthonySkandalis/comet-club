@@ -2,13 +2,14 @@
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
-import { dice, statsOf, clamp, canEvolve, openDuos, PERK_SLOTS } from './rules.js';
+import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, PERK_SLOTS } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
 export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
 /** What everybody gets when it has to be fair. */
 export const FAIR = { rank: 5, up: { bunks: 4, range: 3, workshop: 3, canteen: 4, radio: 1, list: 1, cashbox: 2 } };
 const LANES = [0, 1, 2];
+const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no room for them, and what all of them together do at most
 
 // ---- The map: seven rows, three lanes. You start wherever you like and can move over one lane at a time.
 
@@ -96,21 +97,24 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   b.bans = 1 + s.bans;
   const st = {
     v: 1, seed, mode, code, day, threat, b, open: open || everything(), world: 0, row: -1, lane: 1, map: null, been: [], now: { k: 'map' }, queue: [], picks: 0, cards: null, dealt: 0, rolls: 0, road: null, mods: {},
-    stats: { kills: 0, worth: 0, roads: 0, elites: 0, bosses: 0, cash: 0, lost: 0, joined: 0, most: b.crew, ticks: 0, tally: {}, seen: {}, evo: 0, duo: 0, level: 0, picked: {}, perfect: 0, wins: 0, slain: [], spent: 0 },
+    stats: { kills: 0, worth: 0, roads: 0, elites: 0, bosses: 0, cash: 0, lost: 0, joined: 0, most: 0, ticks: 0, tally: {}, seen: {}, evo: 0, duo: 0, level: 0, picked: {}, perfect: 0, wins: 0, slain: [], spent: 0, swaps: 0, gone: [] },
     over: '', score: 0,
   };
   const run = new Run(st);
   const start = LEADERS[leader].start;
   const id = start === '?' ? run.d('start').pick(st.open.sp) : start;
-  if (id) b.sp.push({ id, lv: rank >= 9 ? 3 : rank >= 3 ? 2 : 1, evo: 0 }); else st.picks++;
+  if (id) b.sp.push({ id, lv: 1 + headStart(rank), evo: 0 }); else st.picks++;
   const { crew = 0, picks = 0, cash = 0 } = MODES[mode];
   b.crew += crew;
   st.picks += picks;
   b.cash += cash;
+  st.stats.most = headsOf(b);
   st.map = chart(seed, 0, run.rows, s.hand);
   if (st.picks) run.deal();
   return st;
 }
+/** How many levels a leader of this rank has already taught the first one. */
+const headStart = (rank) => (rank >= 9 ? 2 : rank >= 3 ? 1 : 0);
 export const everything = () => ({ sp: Object.keys(SPECIALISTS), relics: Object.keys(RELICS) });
 
 export class Run {
@@ -164,16 +168,20 @@ export class Run {
     st.saved = null;
   }
   eventFor(n) {
-    const { b } = this;
-    // Nobody tells the same story twice.
-    const open = Object.keys(EVENTS).filter((e) => !this.st.told?.includes(e) && !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < 20));
-    const id = open[Math.floor(n.event * open.length)] || 'busstop';
-    this.st.told = [...(this.st.told || []), id];
+    const { b, st } = this, told = st.told || [];
+    const bare = !this.souvenirs(1, 'event').offers.length; // you have every souvenir there is
+    const fine = Object.keys(EVENTS).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < 20) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
+    // Nobody tells the same story twice, unless you've been on the road for so long that you have heard them all.
+    let open = fine.filter((e) => !told.includes(e));
+    if (!open.length) open = fine.filter((e) => !told.slice(-8).includes(e));
+    const id = open[Math.floor(n.event * open.length)];
+    st.told = [...told, id];
     return id;
   }
   /** On to whatever is next in line, or back to the map. */
   next() {
     const { st } = this;
+    this.hold();
     if (st.over) { st.now = { k: 'end' }; return; }
     const i = st.queue.shift() || { k: 'map' };
     st.now = i;
@@ -184,6 +192,9 @@ export class Run {
     if (i.k === 'relic' && !i.offers.length) this.next();
     if (i.k === 'deal') { st.picks += i.n; this.deal(i.rare); if (!st.cards) this.next(); }
   }
+
+  /** The most you ever had on you. */
+  hold() { const { stats } = this.st; stats.held = Math.max(stats.held || 0, this.b.cash); }
 
   // ---- Roads
 
@@ -200,20 +211,21 @@ export class Run {
     for (const w in f.tally) stats.tally[w] = Math.round((stats.tally[w] || 0) + f.tally[w]);
     for (const z in f.met) stats.seen[z] = 1;
     st.saved = null;
+    this.hold();
     st.score += Math.round(c.worth * 10);
     if (f.over === 'lost') { st.over = 'lost'; st.now = { k: 'end' }; return; }
     const n = this.node, s = this.s, { kind } = st.road;
     stats.roads++;
     if (!c.lost) stats.perfect++;
     if (!b.crew && f.alone) stats.alone = 1;
-    stats.held = Math.max(stats.held || 0, b.cash);
     st.score += 500 + b.crew * 10 + (kind === 'elite' ? 750 : kind === 'boss' ? 2500 + st.world * 500 : 0);
     const lines = [];
     const pay = Math.round((10 + this.depth * 0.8) * (1 + s.cash) * (kind === 'fight' ? 1 : 1.6));
     b.cash += pay;
     lines.push(['cash', pay]);
     if (s.rent) { const r = Math.floor(b.cash * s.rent); if (r) { b.cash += r; lines.push(['rent', r]); } }
-    if (s.after) lines.push(['people', this.join(s.after)]);
+    const come = s.after + (kind === 'boss' ? 8 + Math.round(s.camp * 0.5) : 0); // word gets round when a boss is gone
+    if (come) lines.push(['people', this.join(come, 1), this.chips]);
     const slain = kind === 'boss' ? [st.road.boss] : [];
     if (kind !== 'fight') { b.grown++; if (kind === 'elite') stats.elites++; else { stats.bosses++; stats.slain.push(...slain); } }
     st.queue.push({ k: 'spoils', lines, kills: c.kills, lost: c.lost, joined: c.joined, tally: { ...f.tally }, secs: Math.round(f.t / 60), kind, gift: kind === 'fight' ? n.gift : '' });
@@ -225,7 +237,6 @@ export class Run {
   loot() {
     const { st, b } = this;
     const d = this.d('loot');
-    this.join(8 + Math.round(this.s.camp * 0.5));
     const tier = Math.min(2, st.world + 1);
     const guns = Object.keys(GUNS).filter((g) => GUNS[g].tier === tier && g !== b.gun);
     if (st.world < 2 || (st.mode === 'daily' && GUNS[b.gun].tier < 2)) st.queue.push({ k: 'gun', offers: d.some(guns, 3) });
@@ -235,19 +246,23 @@ export class Run {
   /** What was promised on the map. */
   gift(kind) {
     const { st } = this;
-    if (kind === 'people') st.queue.push({ k: 'got', what: 'people', n: this.join(8 + Math.floor(this.depth * 0.3)) });
+    if (kind === 'people') st.queue.push({ k: 'got', what: 'people', n: this.join(8 + Math.floor(this.depth * 0.3), 1), chips: this.chips });
     if (kind === 'cash') { const n = Math.round((28 + this.depth * 1.5) * (1 + this.s.cash)); this.b.cash += n; st.queue.push({ k: 'got', what: 'cash', n }); }
     if (kind === 'card') st.queue.push({ k: 'deal', n: 1 });
     if (kind === 'training') st.queue.push(this.teachable ? { k: 'teach', n: 1, from: 'road' } : { k: 'deal', n: 1 });
   }
-  /** As many as there is room for. */
-  join(n) {
-    const { b } = this;
-    const fit = clamp(Math.round(n), -b.crew, Math.max(0, this.s.cap - b.crew));
+  /** As many as there is room for. If they were coming anyway, whoever doesn't fit leaves something for the road. */
+  join(n, chip) {
+    const { b } = this, all = Math.round(n);
+    const fit = clamp(all, -b.crew, Math.max(0, this.s.cap - b.crew));
     b.crew += fit;
-    this.st.stats.most = Math.max(this.st.stats.most, b.crew);
+    this.chips = chip && all > fit ? Math.min(CHIPS, (all - fit) * CHIP) : 0;
+    b.cash += this.chips;
+    this.st.stats.most = Math.max(this.st.stats.most, headsOf(b));
     return fit;
   }
+  /** n people would like to come along: the story if there is room for any of them, and the one if there isn't. */
+  some(n, yes, none) { const fit = this.join(n, 1); return fit ? yes(fit) : none; }
   /** After a win: go home, or see how far the road goes. */
   onward(more) {
     const { st } = this;
@@ -287,12 +302,13 @@ export class Run {
     const { luck } = this.s;
     let deck = this.deck();
     if (!b.sp.length) deck = deck.filter(([, o]) => o.k === 'sp'); // nobody goes alone
+    const ahead = b.sp.length ? 0 : headStart(b.rank);
     while (offers.length < n && deck.length) {
       let at = d.next() * deck.reduce((a, c) => a + c[0], 0), i = 0;
       while (i < deck.length - 1 && (at -= deck[i][0]) >= 0) i++;
       const [, o] = deck.splice(i, 1)[0];
       const good = d.chance(0.12 + 0.42 * luck) || (rare && !offers.some((x) => x.rare)) ? (d.chance(0.16 + 0.1 * luck) ? 2 : 1) : 0;
-      offers.push({ ...o, to: Math.min(TOP, o.lv + 1 + good), rare: Math.min(good, TOP - o.lv - 1) });
+      offers.push({ ...o, to: Math.min(TOP, o.lv + 1 + ahead + good), rare: Math.min(good, TOP - o.lv - 1 - ahead) });
     }
     if (offers.length < n) offers.push({ k: 'people', id: 'people', n: 10, rare: 0 });
     if (offers.length < n) offers.push({ k: 'cash', id: 'cash', n: 30, rare: 0 });
@@ -315,16 +331,24 @@ export class Run {
     if (o.k === 'perk') b.perks[o.id] = o.to;
     if (o.k === 'evo') { b.sp.find((x) => x.id === o.id).evo = 1; st.stats.evo++; }
     if (o.k === 'duo') { b.duos.push(o.id); st.stats.duo++; }
-    if (o.k === 'people') this.join(o.n);
+    if (o.k === 'people') this.join(o.n, 1);
     if (o.k === 'cash') b.cash += o.n;
   }
   dealt() { const { st } = this; st.picks--; st.cards = null; this.deal(); if (!st.cards && st.now.k === 'deal') this.next(); }
   /** Other cards, please: a few times for nothing, and after that for money. */
   get fee() { return this.b.rerolls > 0 ? 0 : Math.round((12 + 8 * (this.st.fees || 0)) * (1 + this.depth * 0.03)); }
+  /** Is there anything else that could be on the table? */
+  get others() {
+    const { st, b } = this;
+    if (!st.cards) return false;
+    const all = this.deck().filter(([, o]) => b.sp.length || o.k === 'sp').length + b.sp.filter((m) => canEvolve(b, m) && !b.banned.includes('evo.' + m.id)).length + openDuos(b).filter((d) => !b.banned.includes(d)).length;
+    return all > st.cards.filter((o) => o.k !== 'people' && o.k !== 'cash').length;
+  }
   reroll() {
     const { st, b } = this, { fee } = this;
-    if (!st.cards || b.cash < fee) return false;
+    if (!st.cards || b.cash < fee || !this.others) return false;
     if (fee) { b.cash -= fee; st.fees = (st.fees || 0) + 1; st.stats.spent += fee; } else b.rerolls--;
+    st.stats.swaps++;
     st.rolls++;
     st.dealt--;
     this.deal(st.rare);
@@ -437,20 +461,34 @@ export class Run {
     st.now = { k: 'shop', items, small: small ? 1 : 0 };
   }
   price(i) { return Math.max(1, Math.round(i.price * Math.max(0.3, 1 + this.s.shop))); }
+  /** A card on the shelf, as it is by now: they may have learned something since it was put there. */
+  card({ card }) {
+    const { b } = this;
+    const lv = (card.k === 'sp' ? b.sp.find((x) => x.id === card.id)?.lv : b.perks[card.id]) || 0;
+    return { ...card, lv, to: Math.min(TOP, lv + card.to - card.lv) };
+  }
+  /** What keeps you from buying something, if anything does. */
+  why(i) {
+    const { b } = this;
+    if (i.sold) return 'Sold';
+    if (i.k === 'card') {
+      const { k, lv } = this.card(i);
+      if (!lv && k === 'sp' && b.sp.length >= this.slots) return 'No room for another specialist';
+      if (!lv && k === 'perk' && Object.keys(b.perks).length >= PERK_SLOTS) return 'No room for another perk';
+      if (lv >= TOP) return 'Nothing left to learn';
+    }
+    if (i.k === 'people' && b.crew >= this.s.cap) return 'You have no room for them';
+    if (i.k === 'lesson' && !this.teachable) return 'Nobody has anything left to learn';
+    return b.cash < this.price(i) ? 'Not enough cash' : '';
+  }
   buy(n) {
     const { st, b } = this;
     const i = st.now.items?.[n];
-    if (!i || i.sold || b.cash < this.price(i)) return false;
-    if (i.k === 'card' && i.card.k === 'sp' && !i.card.lv && b.sp.length >= this.slots) return false;
-    if (i.k === 'card' && i.card.k === 'perk' && !i.card.lv && Object.keys(b.perks).length >= PERK_SLOTS) return false;
-    if (i.k === 'lesson' && !this.teachable) return false;
+    if (!i || this.why(i)) return false;
     b.cash -= this.price(i);
     st.stats.spent += this.price(i);
     i.sold = 1;
-    if (i.k === 'card') {
-      const m = i.card.k === 'sp' ? b.sp.find((x) => x.id === i.card.id)?.lv || 0 : b.perks[i.card.id] || 0; // they may have learned something since
-      this.have({ ...i.card, to: Math.min(TOP, m + i.card.to - i.card.lv) });
-    }
+    if (i.k === 'card') this.have(this.card(i));
     if (i.k === 'relic') this.keep(i.id);
     if (i.k === 'people') this.join(i.n);
     if (i.k === 'reroll') b.rerolls += i.n;
@@ -462,50 +500,65 @@ export class Run {
 
   // ---- Events
 
+  /** What keeps you from choosing something, if anything does. */
+  cant(what) { return this.st.now.id === 'vending' && what === 'buy' && this.b.cash < 45 ? `You have $${this.b.cash}` : ''; }
   choose(what) {
     const { st } = this;
-    if (st.now.k !== 'event') return;
+    if (st.now.k !== 'event' || this.cant(what)) return;
     const { id } = st.now;
+    this.chips = 0;
     const told = STORIES[id][what]?.(this, this.d('event', what));
     if (!told) return;
-    st.queue.unshift({ k: 'told', title: EVENTS[id].name, text: told });
+    st.queue.unshift({ k: 'told', title: EVENTS[id].name, text: told + (this.chips ? ` Whoever there was no room for left you $${this.chips} for the road.` : '') });
     st.stats.told = [...(st.stats.told || []), id + '.' + what];
     this.next();
   }
-  cash(n) { this.b.cash = Math.max(0, this.b.cash + n); return Math.abs(n); }
+  cash(n) {
+    const { b, st } = this, was = b.cash;
+    b.cash = Math.max(0, was + n);
+    if (n < 0) st.stats.spent += was - b.cash;
+    return Math.abs(n);
+  }
   lend(id, n = 1) { // a perk, or money if there is no room for it
     const { b } = this;
     if (b.perks[id] >= TOP || (!b.perks[id] && Object.keys(b.perks).length >= PERK_SLOTS)) { b.cash += 30; return false; }
     b.perks[id] = Math.min(TOP, (b.perks[id] || 0) + n);
     return true;
   }
-  /** Two go in, one comes out. */
+  /** Two go in, one comes out. Every level is a card, and so is the last step: whatever is over five pays for that. */
   merge(one, two) {
     const { st, b } = this;
     if (st.now.k !== 'merge') return;
+    if (!one) { st.queue.unshift({ k: 'told', title: 'Merge', text: 'You close the hatch again. The machine hums on, a little sadder.' }); this.next(); return; }
     const p = b.sp.find((m) => m.id === one), q = b.sp.find((m) => m.id === two);
     if (!p || !q || p === q) return;
+    const last = p.lv + q.lv > TOP && !p.evo;
     p.lv = Math.min(TOP, p.lv + q.lv);
+    if (last) { p.evo = 1; st.stats.evo++; }
+    const forgot = b.duos.filter((d) => DUOS[d].of.includes(two));
+    st.stats.gone.push('s.' + two, ...(q.evo ? ['l.' + two] : []), ...forgot.map((d) => 'd.' + d)); // the book remembers them
     b.sp = b.sp.filter((m) => m !== q);
-    b.duos = b.duos.filter((d) => !DUOS[d].of.includes(two));
-    st.queue.unshift({ k: 'told', title: 'Merge', text: SPECIALISTS[one].name + ' comes out at level ' + p.lv + ', and slightly larger. Nobody asks about ' + mid(SPECIALISTS[two].name) + '.' });
+    b.duos = b.duos.filter((d) => !forgot.includes(d));
+    st.queue.unshift({ k: 'told', title: 'Merge', text: SPECIALISTS[one].name + ' comes out ' + (last ? 'as ' + mid(SPECIALISTS[one].evo.name) : 'at level ' + p.lv) + ', and slightly larger. Nobody asks about ' + mid(SPECIALISTS[two].name) + '.' });
     this.next();
   }
 }
 
+/** How many it was, in words: one of them, several (# is the number), or none after all. */
+const few = (n, one, many, none = '') => (n > 1 ? many.replace('#', n) : n ? one : none);
 /** What happens next, in the words of whoever was there. */
 const STORIES = {
   pins: {
     left: (r, d) => pull(r, d.chance(0.5)),
     right: (r, d) => pull(r, d.chance(0.5)),
-    leave: (r) => { r.cash(12); return 'You leave him to it. He throws his slippers after you. There were $12 in one of them.'; },
+    leave: (r) => { r.cash(12); return 'You leave him to it. He throws his slippers after you. There was $12 in one of them.'; },
   },
   skip: {
     tap: (r, d) => { if (d.chance(0.55)) { r.st.mods.skip = 1; return 'Got it. Exactly in the middle. The next ordinary road is skipped, and you get what was at the end of it.'; } const n = r.cash(-Math.min(r.b.cash, 20)); return 'You hit just next to it. A shop opens. By the time you have found the way out, you have bought something for $' + n + '.'; },
-    wait: (r) => 'The thirty seconds take a minute and a half. ' + r.join(7) + ' other people were waiting too, and come along.',
+    wait: (r) => 'The thirty seconds take a minute and a half. ' + r.some(7, (n) => few(n, 'Somebody else was waiting too, and comes along.', '# other people were waiting too, and come along.'), 'Other people were waiting too, but you have no room for them.'),
   },
   busstop: {
-    invite: (r) => r.join(10) + ' of them join you, in the order in which they were queueing.',
+    invite: (r) => r.some(10, (n) => few(n, 'The first in the queue joins you. The others keep their places.', '# of them join you, in the order in which they were queueing.'), 'There is no room for even one of them. They nod, and keep queueing.'),
     bags: (r) => 'They trust you completely. The bags hold $' + r.cash(42) + ' and a lot of sandwiches.',
   },
   merge: {
@@ -513,54 +566,54 @@ const STORIES = {
     walk: (r) => { r.b.rerolls++; return 'You unplug it, to be safe. The plug was worth something: one more chance to swap your cards.'; },
   },
   vending: {
-    buy: (r, d) => { if (r.b.cash < 45) return 'It counts your money twice, and gives it back. Even the machine is disappointed.'; r.cash(-45); r.st.queue.unshift(r.souvenirs(3, 'vending')); return 'It hums, thinks, and turns a spiral halfway. Then something falls after all.'; },
-    kick: (r, d) => { if (d.chance(0.5)) { r.st.queue.unshift(r.souvenirs(1, 'kick')); return 'A good kick. Something drops out, and nobody saw you.'; } return 'It falls over. On ' + -r.join(-6) + ' of you. It had a sticker about that.'; },
+    buy: (r) => { r.cash(-45); r.st.queue.unshift(r.souvenirs(3, 'vending')); return 'It hums, thinks, and turns a spiral halfway. Then something falls after all.'; },
+    kick: (r, d) => { if (d.chance(0.5)) { r.st.queue.unshift(r.souvenirs(1, 'kick')); return 'A good kick. Something drops out, and nobody saw you.'; } return 'It falls over' + few(-r.join(-6), ', on one of you.', '. On # of you.', ', and misses everybody.') + ' It had a sticker about that.'; },
     walk: () => 'You walk on. Behind you, something drops into the tray by itself. You don\u2019t look back.',
   },
   reviews: {
-    read: (r) => { const n = -r.join(-4); r.st.queue.unshift({ k: 'deal', n: 1, rare: 1 }); return 'Most of it hurts, and some of it helps. ' + n + ' people agree with the reviews and leave. The rest of you have learned something.'; },
+    read: (r) => { const n = -r.join(-4); r.st.queue.unshift({ k: 'deal', n: 1, rare: 1 }); return 'Most of it hurts, and some of it helps. ' + few(n, 'One of you agrees with the reviews, and leaves. ', '# people agree with the reviews and leave. ') + 'The rest of you have learned something.'; },
     burn: (r) => (r.lend('fire') ? 'It burns beautifully. Everybody gets a little better at fire.' : 'It burns beautifully. Under the ashes: $30.'),
   },
   wheel: {
     spin: (r, d) => d.pick([
-      () => 'It slows down, creeps past the jackpot, and stops at \u201cfriends\u201d. ' + r.join(14) + ' of them.',
+      () => 'It slows down, creeps past the jackpot, and stops at \u201cfriends\u201d. ' + r.some(14, (n) => few(n, 'Just the one.', '# of them.'), 'You have no room for any more friends.'),
       () => 'It stops at \u201cmega cash\u201d. Which is $' + r.cash(65) + '.',
       () => { r.st.queue.unshift(r.souvenirs(2, 'wheel')); return 'It stops at \u201cmystery gift\u201d. There are two, and you may keep one.'; },
       () => { r.st.queue.unshift({ k: 'deal', n: 1, rare: 1 }); return 'It stops at \u201cbonus card\u201d.'; },
       () => { r.b.rerolls += 2; return 'It stops at \u201cspin again\u201d, but the wheel is stuck. You take the two spins along for later.'; },
       () => 'So close! It stops one notch before everything. You win $' + r.cash(1) + '.',
-      () => 'It stops at \u201cx0\u201d. ' + -r.join(-5) + ' people are not sure what that means, and leave to be on the safe side.',
+      () => 'It stops at \u201cx0\u201d. ' + few(-r.join(-5), 'One of you is not sure what that means, and leaves to be on the safe side.', '# people are not sure what that means, and leave to be on the safe side.', 'That can\u2019t be good, but nothing happens.'),
       () => { r.st.queue.unshift({ k: 'deal', n: 2 }); return 'Jackpot. The wheel seems more surprised than you are. Two cards.'; },
     ])(),
     walk: (r) => 'You come back tomorrow. It is still today. $' + r.cash(8) + ' lay on the ground, though.',
   },
   pro: {
-    train: (r) => { const n = -r.join(-8); r.st.queue.unshift(r.teachable ? { k: 'teach', n: 2, from: 'pro' } : { k: 'deal', n: 1, rare: 1 }); return n + ' people go and watch his videos. Nobody sees them again. He is a very good teacher, though.'; },
+    train: (r) => { const n = -r.join(-8); r.st.queue.unshift(r.teachable ? { k: 'teach', n: 2, from: 'pro' } : { k: 'deal', n: 1, rare: 1 }); return few(n, 'One of you goes and watches his videos. Nobody sees them again. ', '# people go and watch his videos. Nobody sees them again. ', 'There is nobody left to send, so he watches his own videos. ') + 'He is a very good teacher, though.'; },
     walk: (r) => { r.b.bans++; return 'You mute him. It feels wonderful. You can strike one more card off for the rest of the run.'; },
   },
   gate: {
-    through: (r) => { const n = r.join(r.b.crew); r.st.mods.foes = 1.35; return n + ' more of you walk out on the other side. The small print says: \u201capplies to all participants\u201d. There will be a lot more zombies on the next road, too.'; },
+    through: (r) => { r.st.mods.foes = 1.35; return r.some(r.b.crew, (n) => few(n, 'One more of you walks out on the other side.', '# more of you walk out on the other side.'), 'There is no room for a second one of everybody, so they stay in the gate.') + ' The small print says: \u201capplies to all participants\u201d. There will be a lot more zombies on the next road, too.'; },
     around: (r) => 'On the back of the gate, somebody has written down where the spare money is. $' + r.cash(24) + '.',
   },
   gym: {
     train: (r) => { r.st.queue.unshift(Object.values(r.b.perks).some((n) => n < TOP) ? { k: 'drill' } : { k: 'deal', n: 1 }); return 'Three sets of twelve, and a lot of water.'; },
-    raid: (r) => 'Protein bars, mostly. Somebody pays you $' + r.cash(26) + ' for them, and ' + r.join(5) + ' members come along for the cardio.',
+    raid: (r) => 'Protein bars, mostly. Somebody pays you $' + r.cash(26) + ' for them' + r.some(5, (n) => few(n, ', and one member comes along for the cardio.', ', and # members come along for the cardio.'), '. The members would like to come along, but there is no room.'),
   },
   trial: {
-    sign: (r) => { r.st.queue.unshift(r.souvenirs(3, 'trial')); if (r.b.cash >= 30) return 'You get your souvenir. The paragraph under the thumb said the trial costs $' + r.cash(-Math.min(60, r.b.cash)) + '.'; return 'You get your souvenir. The paragraph under the thumb was about ' + -r.join(-7) + ' of your people. They work for him now.'; },
+    sign: (r) => { r.st.queue.unshift(r.souvenirs(3, 'trial')); if (r.b.cash >= 30) return 'You get your souvenir. The paragraph under the thumb said the trial costs $' + r.cash(-Math.min(60, r.b.cash)) + '.'; return 'You get your souvenir. The paragraph under the thumb was about ' + few(-r.join(-7), 'one of your people. They work', '# of your people. They work', 'your people, if you had any. They would work') + ' for him now.'; },
     read: (r) => { r.b.rerolls++; return 'It says exactly what you think it says. He leaves in a hurry, without his pen. One more chance to swap your cards.'; },
   },
   shelter: {
-    stay: (r) => { const n = r.cash(-Math.min(r.b.cash, 15)); return 'Peaches, a real bed, and a bill for $' + n + '. In the morning, ' + r.join(13) + ' of them come along.'; },
-    swap: (r) => { const n = -r.join(-4); r.st.queue.unshift(r.souvenirs(2, 'shelter')); return 'Your stories are better than theirs. ' + n + ' of your people stay to hear the end. In return, you may pick something from the shelf.'; },
+    stay: (r) => { const n = r.cash(-Math.min(r.b.cash, 15)); return 'Peaches, a real bed, and ' + (n ? 'a bill for $' + n : 'no bill, because they can see you are broke') + '. In the morning, ' + r.some(13, (k) => few(k, 'one of them comes along.', '# of them come along.'), 'some of them want to come along, but there is no room.'); },
+    swap: (r) => { const n = -r.join(-4); r.st.queue.unshift(r.souvenirs(2, 'shelter')); return 'Your stories are better than theirs. ' + few(n, 'One of your people stays to hear the end. ', '# of your people stay to hear the end. ') + 'In return, you may pick something from the shelf.'; },
   },
   dog: {
     keep: (r) => {
       const { b } = r, m = b.sp.find((x) => x.id === 'dogwalker');
       if (m && m.lv < TOP) { m.lv++; return 'It gets along with the other dogs. The Dog Walker is now level ' + m.lv + '.'; }
-      if (!m && b.sp.length < r.slots) { b.sp.push({ id: 'dogwalker', lv: 1, evo: 0 }); return 'After a kilometre, somebody comes running up behind you with a lead, out of breath. The Dog Walker joins you.'; }
+      if (!m && b.sp.length < r.slots && !b.banned.includes('dogwalker')) { b.sp.push({ id: 'dogwalker', lv: 1, evo: 0 }); return 'After a kilometre, somebody comes running up behind you with a lead, out of breath. The Dog Walker joins you.'; }
       if (!b.relics.includes('kennel')) { r.keep('kennel'); return 'It has brought its own treats. You get the Bag of Treats.'; }
-      return 'It finds ' + r.join(8) + ' people hiding under a porch, and is very pleased with itself.';
+      return r.some(8, (n) => few(n, 'It finds somebody hiding under a porch', 'It finds # people hiding under a porch'), 'It finds eight people hiding under a porch. There is no room for them') + ', and is very pleased with itself.';
     },
     owner: (r) => 'The owner is a zombie. You read the tag again, and think about that for a while. There was $' + r.cash(35) + ' in the collar.',
   },
@@ -573,7 +626,7 @@ const STORIES = {
       const m = [...r.b.sp].filter((x) => x.lv < TOP).sort((a, b) => b.lv - a.lv)[0];
       if (!m) return 'Nobody up there has a bigger number than your people. They hand down $' + r.cash(40) + ' and ask you to leave.';
       if (d.chance(0.35 + m.lv * 0.12)) { m.lv++; return SPECIALISTS[m.id].name + ' eats every number on the way up, and comes down at level ' + m.lv + ' with $' + r.cash(20) + '.'; }
-      return 'On the fourth floor, somebody has a slightly bigger number. ' + SPECIALISTS[m.id].name + ' gets away. ' + -r.join(-5) + ' others don\u2019t.';
+      return 'On the fourth floor, somebody has a slightly bigger number. ' + SPECIALISTS[m.id].name + ' gets away.' + few(-r.join(-5), ' One other doesn\u2019t.', ' # others don\u2019t.');
     },
     sell: (r) => 'Everybody wants to see somebody lose to a slightly bigger number. $' + r.cash(32) + '.',
   },
@@ -582,15 +635,15 @@ const STORIES = {
     shop: (r) => { r.st.queue.unshift({ k: 'kiosk' }); return 'The till is on. The man behind it is asleep, or very relaxed.'; },
   },
   actor: {
-    join: (r) => { const n = r.join(15); r.cash(-Math.min(r.b.cash, 10)); return n + ' people come along: him, his make-up artist, and everybody who holds something. Lunch is on you.'; },
+    join: (r) => r.some(15, (n) => { r.cash(-Math.min(r.b.cash, 10)); return few(n, 'He comes along on his own, without his make-up artist. ', '# people come along: him, his make-up artist, and everybody who holds something. ') + 'Lunch is on you.'; }, 'There is no room for him, or for his make-up artist. He looks surprised. He is good at that.'),
     sign: (r) => 'He signs your sleeve. On the next corner, somebody offers you $' + r.cash(45) + ' for it.',
   },
   storm: {
     short: (r) => { r.st.queue.unshift({ k: 'ambush' }); return 'It really is shorter. There is also somebody waiting for you.'; },
-    long: (r) => 'It is a very nice view. ' + r.join(8) + ' people who came for it come along.',
+    long: (r) => 'It is a very nice view. ' + r.some(8, (n) => few(n, 'Somebody who came for it comes along.', '# people who came for it come along.'), 'Other people came for it too, but you have no room for them.'),
   },
 };
 function pull(r, good) {
   if (good) return 'Coins. A great many coins, most of them chocolate. The rest is $' + r.cash(75) + '. He says he would have said that.';
-  return 'Lava. ' + -r.join(-7) + ' of you were standing too close. He says he would have told you, if you had asked nicely.';
+  return 'Lava. ' + few(-r.join(-7), 'One of you was standing too close.', '# of you were standing too close.', 'Luckily, nobody was standing there.') + ' He says he would have told you, if you had asked nicely.';
 }

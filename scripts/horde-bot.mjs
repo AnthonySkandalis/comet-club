@@ -87,7 +87,7 @@ export function pickCard(run, d, sense = 0.7) {
   const { cards } = run.st;
   let best = 0, most = -99;
   cards.forEach((o, i) => { const v = rate(run, o, d, sense); if (v > most) { most = v; best = i; } });
-  if (most < 3.4 && (run.b.rerolls > 0 || run.b.cash > run.fee + 90) && sense > 0.6) { run.reroll(); return; }
+  if (most < 3.4 && (run.b.rerolls > 0 || run.b.cash > run.fee + 90) && sense > 0.6 && run.reroll()) return;
   run.take(best);
 }
 /** Plays a run to the end. `sense` is how well it chooses, `skill` how well it steers. */
@@ -118,7 +118,7 @@ export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, roads = 1e
       let more = true;
       while (more && run.now.k === 'shop') { more = false; for (let n = 0; n < run.now.items.length; n++) { const it = run.now.items[n]; if (it.k === 'people' && b.crew > run.s.cap * 0.8) continue; if (it.k === 'reroll') continue; if (run.buy(n)) { more = true; break; } } if (run.now.k === 'teach') { run.teach([...b.sp].filter((m) => m.lv < 5).sort((p, q) => q.lv - p.lv)[0].id); } }
       run.leave();
-    } else if (now.k === 'event') { const c = EVENTS[now.id].choices.map((x) => x[0]); run.choose(c[d.next() < 0.75 ? 0 : 1]); }
+    } else if (now.k === 'event') { const c = EVENTS[now.id].choices.map((x) => x[0]).filter((k) => !run.cant(k)); run.choose(c[d.next() < 0.75 ? 0 : 1]); }
     else if (now.k === 'merge') run.merge(b.sp[0].id, b.sp[1].id);
     else if (now.k === 'won') run.onward(worlds > 3);
     else run.leave();

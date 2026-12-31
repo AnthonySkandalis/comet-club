@@ -1027,7 +1027,11 @@ function route() {
   if (page === 'draw') return bump.draw();
   if (page === 'machine') return machine.page(isDateKey(id) && isSunday(id) && bumpNumber(id) >= 1 && id <= today ? id : today).catch(oops);
   if (page === 'nine') return Promise.resolve(nine.page(id && decodeURIComponent(id), extra)).catch((e) => { oops(e); go(''); });
-  if (page === 'horde') return horde.page(id && decodeURIComponent(id), extra).catch((e) => { oops(e); go(''); });
+  if (page === 'horde') {
+    let name = id;
+    try { name = id && decodeURIComponent(id); } catch { toast("That code doesn't work"); return go('horde'); }
+    return horde.page(name, extra).catch((e) => { oops(e); go(''); });
+  }
   if (page === 'bench') return machine.bench().catch((e) => { oops(e); go('machine'); });
   if (page === 'once') return once.page(isDateKey(id) && onceNumber(id) >= 1 && id <= today ? id : today).catch(oops);
   if (page === 'throw') return once.seat().catch((e) => { oops(e); go('once'); });
