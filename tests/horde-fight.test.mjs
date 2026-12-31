@@ -96,6 +96,24 @@ test('a gate goes up when it is shot at, and a red one gets less bad', () => {
   }
 });
 
+test('nobody is safe behind a gate', () => {
+  const shot = (gate) => {
+    const f = lab({ sp: [], crew: 20 }), g = { g: 'people', v: 3, u: 1e9 }, o = { k: 'gate', y: 12, mid: 0, a: g, b: { ...g } };
+    const q = spawn(f, 'shambler', 0, 15, { hp: 1e4 }), full = q.hp, was = f.raise;
+    let hits = 0, fired = 0;
+    delete f.shoot;
+    f.raise = function (...a) { hits++; return was.apply(this, a); };
+    const { bullet } = f;
+    f.bullet = function (...a) { fired++; return bullet.apply(this, a); };
+    if (gate) f.things.push(o);
+    tick(f, 1.5, () => { o.y = 12; q.y = 15; q.x = 0; });
+    return { hurt: Math.round(full - q.hp), hits, fired };
+  };
+  const without = shot(false), behind = shot(true);
+  assert.ok(without.hurt > 0 && behind.hurt >= without.hurt * 0.95, `${without.hurt} damage without a gate, ${behind.hurt} behind one`);
+  assert.ok(behind.hits > 0 && behind.hits <= behind.fired, 'and the gate counts every shot once');
+});
+
 test('a potato that goes through somebody explodes for each of them', () => {
   const bangs = (pierce) => {
     const f = new Fight(spec(), crew({ gun: 'potato', crew: 1, sp: [], perks: pierce ? { pierce: 5 } : {} })), was = f.boom;

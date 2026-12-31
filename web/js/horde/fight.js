@@ -522,15 +522,14 @@ export class Fight {
     for (let i = 0; i < this.large.length; i++) test(this.large[i]);
     return best;
   }
-  /** Gates, crates and wrecks stop bullets. */
+  /** Crates and wrecks stop bullets. A gate counts them and lets them through, or whoever is behind it would be safe there. */
   wall(s, y0) {
     for (let i = 0; i < this.things.length; i++) {
       const o = this.things[i];
       if (o.gone || o.y < 0 || o.k === 'mine' || (o.k === 'ad' ? s.y < o.y : o.y - 0.7 > s.y || o.y + 0.7 < y0)) continue;
       if (o.k === 'gate') {
-        if (s.s !== 'crowd' || o.y > 18.5) continue;
-        this.raise(o, s.x < o.mid ? o.a : o.b, s.d * s.w);
-        return true;
+        if (s.s === 'crowd' && o.y <= 18.5 && !s.g) { s.g = 1; this.raise(o, s.x < o.mid ? o.a : o.b, s.d * s.w); }
+        continue;
       }
       if (o.k === 'ad' ? Math.abs(s.x) > 4.6 : Math.abs(s.x - o.x) > o.w) continue;
       if (o.hp > 0 && o.k !== 'ad') { this.dent(o, s.d * s.w * this.crit()); if (o.gone && s.blast) this.boom(s.x, o.y, s.blast, s.d * s.w, s.s, 2); }

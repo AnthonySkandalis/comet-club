@@ -89,7 +89,7 @@ export function road(app, run, { over, leave, save }) {
     stood = f.x;
     const gate = f.things.find((o) => o.k === 'gate' && o.y > 1 && o.y < 34), crate = f.things.find((o) => o.k === 'crate' && o.y > 1 && o.y < 24);
     if (walked < 4 && f.far < 60) tell(app.mouse ? 'Move the mouse. They shoot by themselves' : 'Drag anywhere to move. They shoot by themselves');
-    else if (gate) tell(f.far < 110 ? 'Blue gates bring people, red ones take them. Shoot at one, and its number goes up' : 'Shoot at a gate, and its number goes up');
+    else if (gate) tell(f.far < 110 ? 'Blue gates bring people, red ones take them. Shoot through one to raise its number' : 'Shoot through a gate to raise its number');
     else if (f.charge >= 1 && !app.knows('trick')) tell(tricky());
     else if (crate) tell('Shoot the crate open before you get there');
     else tell('');
