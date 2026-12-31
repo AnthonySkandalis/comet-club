@@ -488,7 +488,7 @@ export class Run {
     b.cash -= this.price(i);
     st.stats.spent += this.price(i);
     i.sold = 1;
-    if (i.k === 'card') this.have(this.card(i));
+    if (i.k === 'card') this.have(i.card = this.card(i));
     if (i.k === 'relic') this.keep(i.id);
     if (i.k === 'people') this.join(i.n);
     if (i.k === 'reroll') b.rerolls += i.n;
@@ -592,7 +592,7 @@ const STORIES = {
     walk: (r) => { r.b.bans++; return 'You mute him. It feels wonderful. You can strike one more card off for the rest of the run.'; },
   },
   gate: {
-    through: (r) => { r.st.mods.foes = 1.35; return r.some(r.b.crew, (n) => few(n, 'One more of you walks out on the other side.', '# more of you walk out on the other side.'), 'There is no room for a second one of everybody, so they stay in the gate.') + ' The small print says: \u201capplies to all participants\u201d. There will be a lot more zombies on the next road, too.'; },
+    through: (r) => { r.st.mods.foes = 1.35; return (!r.b.crew ? 'It only does ordinary people, and you have none left.' : r.some(r.b.crew, (n) => few(n, 'One more of you walks out on the other side.', '# more of you walk out on the other side.'), 'There is no room for a second one of everybody, so they stay in the gate.')) + ' The small print says: \u201capplies to all participants\u201d. There will be a lot more zombies on the next road, too.'; },
     around: (r) => 'On the back of the gate, somebody has written down where the spare money is. $' + r.cash(24) + '.',
   },
   gym: {

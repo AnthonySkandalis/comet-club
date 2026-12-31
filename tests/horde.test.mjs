@@ -199,6 +199,10 @@ test('a shop says why not, and sells a card as it is by now', () => {
   assert.deepEqual(st.now.items.map((i) => run.why(i)), ['Nothing left to learn', 'You have no room for them', 'Nobody has anything left to learn']);
   for (let n = 0; n < 3; n++) assert.equal(run.buy(n), false);
   assert.deepEqual([b.cash, b.crew, b.sp[0].lv], [500, run.s.cap, TOP]);
+  b.sp[0].lv = 3;
+  assert.ok(run.buy(0));
+  const { card } = st.now.items[0];
+  assert.deepEqual([card.lv, card.to, b.sp[0].lv], [3, 4, 4], 'what has been sold still says what that was');
 });
 
 test('nobody pays for the same cards again, and you can\u2019t strike off ten people', () => {
@@ -221,6 +225,20 @@ test('people there is no room for leave something in the hat, if they were comin
   assert.deepEqual([run.join(100, 1), b.cash - had], [0, 4 * CHIP + CHIPS]);
   assert.deepEqual([run.join(5), b.cash - had], [0, 4 * CHIP + CHIPS], 'in a camp nobody was on their way to you');
   assert.equal(stats.most, run.s.cap + 1 + b.sp.length, 'whoever leads and whoever can do something are people too');
+});
+
+test('whoever might want to come along is announced, and a gate needs somebody to walk through it', () => {
+  const at = (id, seed, o = {}) => { const run = new Run(begin({ seed, leader: 'sarge' })); Object.assign(run.st.b, { crew: run.s.cap, cash: 200, perks: { dmg: 2 } }, o); run.st.now = { k: 'event', id }; return run; };
+  const brings = new Set();
+  for (const id in EVENTS) for (const [what] of EVENTS[id].choices) for (let seed = 1; seed <= 12; seed++) {
+    const run = at(id, seed), { join } = run;
+    run.join = function (n, ...a) { if (n > 0) brings.add(id); return join.call(this, n, ...a); };
+    run.choose(what);
+  }
+  // The wheel and the dog are full of surprises.
+  for (const id in EVENTS) if (id !== 'wheel' && id !== 'dog') assert.equal(Boolean(EVENTS[id].folk), brings.has(id), id);
+  assert.ok(ids(SCENES).every((s) => !('folk' in SCENES[s])));
+  for (const [crew, says] of [[0, /none left/], [1, /^One more/], [7, /^7 more/]]) { const run = at('gate', 1, { crew }); run.choose('through'); assert.match(run.now.text, says); assert.equal(run.b.crew, crew * 2); }
 });
 
 test('the machine: two go in, one comes out, or nobody does', () => {

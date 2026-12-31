@@ -102,6 +102,12 @@ export function cardOption(b, o, props = {}) {
   return option({ ...r, cls: `${RARE[o.rare || 0]}${o.k === 'perk' || o.k === 'people' || o.k === 'cash' ? '.flat' : ''}${o.k === 'duo' ? '.two' : ''}`, foot: foot && h('span.under', {}, foot[0], foot[1] && h('small', {}, foot[1])), ...props });
 }
 
+// One, two, three, for people with a keyboard. Once for everybody: a phone sees sixty tables in a run, and no keys at all.
+let dealt;
+addEventListener('keydown', (e) => {
+  if (!dealt?.isConnected || document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+  dealt.querySelectorAll('.offers > button')[Number(e.key) - 1]?.click();
+});
 /** The cards on the table, with everything you can do about them. Calls save() after each, and done() when none are left. */
 export function table(app, run, title, done, save) {
   const box = h('div.deal', { role: 'dialog', 'aria-label': 'Pick a card', tabindex: '-1' });
@@ -127,13 +133,7 @@ export function table(app, run, title, done, save) {
     // Nobody should pick a card because they happened to be tapping there.
     if (fresh) { box.dataset.wait = '1'; box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); setTimeout(() => { delete box.dataset.wait; }, 400); if (box.isConnected) box.focus({ preventScroll: true }); }
   };
-  // One, two, three, for people with a keyboard
-  const keys = (e) => {
-    if (!box.isConnected) { removeEventListener('keydown', keys); return; }
-    if (document.querySelector('dialog[open]') || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-    box.querySelectorAll('.offers > button')[Number(e.key) - 1]?.click();
-  };
-  addEventListener('keydown', keys);
+  dealt = box;
   draw(true);
   requestAnimationFrame(() => box.focus({ preventScroll: true }));
   return box;

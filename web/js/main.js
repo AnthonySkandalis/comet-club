@@ -626,7 +626,7 @@ const FREE = {
     foot: () => null,
   },
   horde: {
-    blurb: 'A whole run with a name: three worlds, and the same leader, road and cards for everyone. Easy is as it comes, hard is threat level ten. Everybody gets the same hideout, and one go.',
+    blurb: 'A whole run with a name: three worlds, and the same leader, road and cards for everyone. Easy is as it comes, hard is threat level eight. Everybody gets the same hideout, and one go.',
     parse: horde.code, play: (code) => go(`horde/${encodeURIComponent(code)}`), surprise: (tier) => go(`horde/${encodeURIComponent(horde.surprise(tier))}`), example: 'HARD-KEITH', head: ['Your runs', 'Points'],
     recent: () => horde.codes().map((r) => ({ ...r, theme: themeOfCode(r.code), page: 'horde' })),
     foot: () => null,

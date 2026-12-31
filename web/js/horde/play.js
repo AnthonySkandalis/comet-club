@@ -177,7 +177,7 @@ export function road(app, run, { over, leave, save }) {
     view.still = Boolean(busy);
     try { view.draw(busy ? 0 : acc / DT, dt * speed); blind = 0; } catch (e) {
       // Nobody should have to walk on without seeing anything.
-      if (!view.stage.gl.isContextLost()) { console.error(e); if (++blind === 3) pause('The picture is gone. The road isn\u2019t: leave, and come back to this exact spot.'); }
+      if (!view.stage.gl.isContextLost()) { console.error(e); if (++blind > 2 && !busy) pause('The picture is gone. The road isn\u2019t: leave, and come back to this exact spot.'); }
     }
     if (now - shown > 80) { shown = now; hud(); audio.watch(f); }
   };

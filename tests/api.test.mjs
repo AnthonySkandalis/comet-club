@@ -869,12 +869,12 @@ test('As Advertised: the road of the day counts once, and stays secret until you
   const t = await call('GET', `table?today=${DAY}`, null, a.token);
   assert.deepEqual(t.players.map((p) => [p.name, p.points, p.wins, p.streak]), [['Bo', 5, 1, 1], ['Ann', 3, 0, 1]]);
 
-  for (const bad of [trip({ score: 4e6 }), trip({ score: 1.5 }), trip({ stops: 0 }), trip({ kills: -1 }), trip({ kills: 90000 }), trip({ leader: 'toString' }), trip({ crew: ['chef', 'mallory'] }), trip({ crew: 'chef' }), {}]) {
+  for (const bad of [trip({ score: 4e6 }), trip({ score: 1.5 }), trip({ stops: 0 }), trip({ kills: -1 }), trip({ kills: 90000 }), trip({ leader: 'toString' }), trip({ crew: ['chef', 'mallory'] }), trip({ crew: 'chef' }), trip({ score: 0, stops: 0, secs: 0, won: 1 }), {}]) {
     assert.equal((await call('POST', 'horde/2026-12-22', bad, a.token)).status, 400, JSON.stringify(bad));
   }
   assert.equal((await call('POST', 'horde/2026-12-10', trip(), a.token)).status, 400, 'that road is closed');
   // Whoever turns round at the first corner has had their go, but not a day that counts.
-  const none = trip({ score: 0, stops: 0, kills: 0, secs: 0 });
+  const none = trip({ score: 0, stops: 0, kills: 0, secs: 0, bosses: 0 });
   assert.equal((await call('POST', 'horde/2026-12-22', none, a.token)).saved, true);
   assert.equal((await call('POST', 'horde/2026-12-22', trip(), a.token)).saved, false);
   assert.equal((await call('POST', 'horde/2026-12-22', { ...none, score: 500 }, b.token)).status, 400);

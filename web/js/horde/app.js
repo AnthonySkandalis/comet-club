@@ -65,6 +65,25 @@ export function createApp(kit) {
     return { leader: st.b.leader, place: place(st.world), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
   };
 
+  /** Only the last ending can be looked at again. Of the others, the result is enough, once you've seen them. */
+  const newest = (key) => {
+    const last = store.get('horde.last'), old = last && last !== key && store.get(last);
+    if (old?.books && !old.fresh) store.set(last, { result: old.result });
+    store.set('horde.last', key);
+  };
+  /** Roads of the day from more than a week ago that nobody ever finished. They take up room, and somebody is still owed the tins. */
+  function sweep() {
+    let keys = [];
+    try { keys = Object.keys(localStorage).filter((k) => k.startsWith('cc.horde.day.')).map((k) => k.slice(3)); } catch { /* private mode */ }
+    const was = app.tins, first = dayKeyOf(addDays(kit.today(), -7));
+    for (const key of keys) {
+      const s = key < first && slotAt(key);
+      if (!half(s)) continue;
+      try { app.giveUp(s, true); } catch { store.del(key); }
+    }
+    if (app.tins > was) toast(`${num(app.tins - was)} tins, for the roads you never finished`);
+  }
+
   const app = {
     kit, audio, calm, mouse: matchMedia('(hover: hover) and (pointer: fine)').matches,
     get color() { return COLORS[kit.color()] || COLORS[0]; },
@@ -108,8 +127,8 @@ export function createApp(kit) {
     get going() { const s = slotAt('horde.run'); return half(s) ? s : null; },
     /** The run that is over, if you haven't seen yet what came of it. */
     get due() { const s = slotAt('horde.run'); return s?.st && s.fresh ? s : null; },
-    /** A road of the day from the last few days that you never finished. */
-    get left() { const today = kit.today(); for (let i = 1; i < 4; i++) { const d = addDays(today, -i); if (half(slotAt(dayKeyOf(d)))) return d; } return ''; },
+    /** A road of the last two days that you never finished, or never heard the end of. Any older, and the leaderboard is closed. */
+    get left() { return [1, 2].map((n) => addDays(kit.today(), -n)).find((d) => { const s = slotAt(dayKeyOf(d)); return half(s) || (s?.st && s.fresh); }) || ''; },
     begin(leader, threat) {
       const { sp, relics } = openTo(meta);
       const st = begin({ seed: crypto.getRandomValues(new Uint32Array(1))[0], mode: 'free', threat, leader, rank: rankFor(meta, leader), up: meta.up, open: { sp, relics } });
@@ -119,8 +138,8 @@ export function createApp(kit) {
     },
     /** The road of the day: the same for everybody. */
     daily: (day) => ({ day, key: dayKeyOf(day), leader: leaderOf(day), slot: slotAt(dayKeyOf(day)) }),
-    /** A road with a name: easy, medium and hard are threat levels zero, five and ten. */
-    coded(code) { const { tier } = parseCode(code, 1, false); return { code, key: codeKeyOf(code), threat: tier * 5, leader: leaderOf(code), slot: slotAt(codeKeyOf(code)) }; },
+    /** A road with a name: easy, medium and hard are threat levels zero, four and eight. */
+    coded(code) { const { tier } = parseCode(code, 1, false); return { code, key: codeKeyOf(code), threat: tier * 4, leader: leaderOf(code), slot: slotAt(codeKeyOf(code)) }; },
     start(what) {
       const { key, day = '', code = '', leader, threat = 0 } = what;
       const st = begin({ seed: seedOf('horde', day || code), mode: day ? 'daily' : 'code', day, code, threat, leader, rank: FAIR.rank, up: FAIR.up, open: everything() });
@@ -135,7 +154,7 @@ export function createApp(kit) {
       return true;
     },
     slot: slotAt,
-    giveUp(s) { new Run(s.st).giveUp(); app.settle(s); },
+    giveUp(s, late) { new Run(s.st).giveUp(); app.settle(s, late); },
     /** Puts a run away. What another tab has done with it since is never undone: then this one lets go of it, quietly if you were leaving anyway. */
     save(s, quiet) {
       if (s.lost) return false;
@@ -147,9 +166,9 @@ export function createApp(kit) {
       return true;
     },
     /** Somebody has seen what came of it. */
-    seen(s) { delete s.fresh; if (!moved(s)) keep(s); },
-    /** A run goes into the books, once, and as soon as it's over: whoever closes the page now has still been there. */
-    settle(s) {
+    seen(s) { delete s.fresh; if (moved(s)) return; keep(s); newest(s.key); },
+    /** A run goes into the books, once, and as soon as it's over: whoever closes the page now has still been there. Late is for the ones that nobody is waiting for any more. */
+    settle(s, late) {
       const kept = store.get(s.key);
       if (kept?.books && kept.st?.seed === s.st.seed) Object.assign(s, kept);
       if (s.books) return;
@@ -160,13 +179,11 @@ export function createApp(kit) {
       s.result = {
         score: st.score, stops: st.been.length, kills: stats.kills, bosses: stats.bosses, most: stats.most, level: st.b.level, secs: Math.round(stats.ticks / 60), won: stats.wins ? 1 : 0, leader: st.b.leader, crew: st.b.sp.map((m) => m.id),
       };
+      keepMeta();
+      if (late) { keep({ key: s.key, result: s.result }); later(); return; }
       s.fresh = 1;
       st.saved = null;
-      keepMeta();
-      // Only the last one can be looked at again. Of the others, the result is enough.
-      const last = store.get('horde.last');
-      if (last && last !== s.key) { const old = store.get(last); if (old?.books) store.set(last, { result: old.result }); }
-      store.set('horde.last', s.key);
+      newest(s.key);
       keep(s);
       if (!half(slotAt('horde.run'))) store.set('horde.at', null);
       // A day on which you turned round at the first corner isn't a day on which you played.
@@ -233,7 +250,7 @@ export function createApp(kit) {
     app,
     /** #horde/id/what */
     async page(id, what) {
-      if (!here) { here = true; load(); }
+      if (!here) { here = true; load(); sweep(); }
       applyTheme(THEMES[0]);
       if (!id) return hub(app);
       if (id === 'run') { const s = slotAt('horde.run'); return s?.st ? play(s) : kit.go('horde'); }

@@ -422,17 +422,19 @@ export class Fight {
     if (this.dice.chance(0.03)) this.earn(1 + this.spec.depth * 0.04, q.x, q.y);
     if (this.until.evict > this.t && count.rent < 30) { count.rent++; this.earn(1, q.x, q.y); }
     if (q.c && !q.h) { this.graves.push([this.t, q.k, q.x, q.y + this.far]); if (this.graves.length > 30) this.graves.shift(); }
-    if (s.gnome && ++count.gnome >= s.gnome) { count.gnome = 0; this.soon(0.06, 'boom', q.x, q.y, 2, 32 * this.tough + this.might * 0.12, 'gnome', 1); }
+    if (s.gnome && ++count.gnome >= s.gnome) { count.gnome = 0; this.soon(0.06, 'boom', q.x, q.y, 2, 32 * this.tough * this.worn + this.might * 0.12, 'gnome', 1); }
     if (s.recruit && (count.word += q.c * s.recruit) >= 46) { count.word -= 46; this.join(1, q.x, q.y); }
     if (this.kits.nurse?.cure && !q.h && ++count.cure >= this.kits.nurse.cure) { count.cure = 0; this.join(1, q.x, q.y); }
     if (s.turn && !q.h && this.dice.chance(s.turn)) this.turn(q.x, q.y, q.k);
     this.say('dead', { i: q.i, x: q.x, y: q.y, z: q.k, r: q.r, h: q.h, who, ice: q.ice > 0, fire: q.fire > 0 });
     fell(this, q, who);
   }
+  /** What hits as hard as the zombies are tough wears off past the third world, or some crews would never get to the end. */
+  get worn() { return 1 / (1 + 0.15 * Math.max(0, this.world - 2)); }
   /** One for our side. */
   turn(x, y, k) {
     if (this.mates.length > 30) return;
-    this.mates.push({ x, y, z: k, hp: 42 * this.tough, d: 24 * this.tough * this.dmg / (1 + 0.15 * Math.max(0, this.world - 2)), t: 0, ph: this.dice.next() * 6 });
+    this.mates.push({ x, y, z: k, hp: 42 * this.tough, d: 24 * this.tough * this.worn * this.dmg, t: 0, ph: this.dice.next() * 6 });
   }
 
   // ---- The crowd shoots

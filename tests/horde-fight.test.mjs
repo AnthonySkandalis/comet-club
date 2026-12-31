@@ -110,6 +110,24 @@ test('a potato that goes through somebody explodes for each of them', () => {
   assert.ok(bangs(true) > bangs(false) * 1.2, `${bangs(true)} against ${bangs(false)}`);
 });
 
+test('endless ends: the further, the worse, whoever you have with you', () => {
+  const at = (world) => {
+    const f = new Fight(spec({ world, depth: world * 7 + 3 }), crew()), q = spawn(f, 'shambler', 0, 20);
+    return { v: q.v, bite: q.b, worn: f.worn, harm: f.harm(4) };
+  };
+  const [a, b, c] = [2, 9, 30].map(at);
+  for (const k of ['v', 'bite', 'harm']) assert.ok(a[k] < b[k] && b[k] < c[k], `${k} stops at ${c[k]}`);
+  assert.ok(a.worn === 1 && b.worn < 1 && c.worn < b.worn, 'what grows with them has to wear off');
+  const bitten = (world) => { const f = new Fight(spec({ world, depth: world * 7 + 3 }), crew({ sp: [] })); f.road.items = []; f.shoot = () => {}; spawn(f, 'shambler', f.x, 4); tick(f, 3); return f.count.lost; };
+  assert.deepEqual([0, 2, 9].map(bitten), [1, 1, 3], 'an ordinary zombie takes one person, for as long as the road is an ordinary road');
+  // The best there is, a long way out.
+  const best = (sp, leader) => crew({ leader, rank: 10, up: FULL, crew: 150, level: 140, gun: 'crossbow', sp: sp.map((id) => ({ id, lv: 5, evo: 1 })), perks: { dmg: 5, rate: 5, crit: 5, armour: 5, skill: 5 }, relics: ['gnome'] });
+  for (const [leader, ...sp] of [['baron', 'plumber', 'farmer', 'chef', 'icecream', 'bouncer', 'dj', 'electrician'], ['keith', 'nurse', 'beekeeper', 'plumber', 'gamer', 'pitcher', 'dogwalker', 'coach']]) {
+    const f = playRoad(spec({ world: 30, depth: 213 }), best(sp, leader), { most: 60 * 180, skill: 1 });
+    assert.equal(f.over, 'lost', `${leader} would never get home`);
+  }
+});
+
 test('every road ends, and nobody gets lost on it', () => {
   const roads = [...ids(SCENES).map((scene, i) => ({ scene, world: Math.max(SCENES[scene].from, i % 3) })), ...ids(BOSSES).map((boss) => ({ kind: 'boss', boss, world: BOSSES[boss].world })), { kind: 'elite', world: 0 }, { kind: 'elite', world: 2 }];
   for (const [i, o] of roads.entries()) {

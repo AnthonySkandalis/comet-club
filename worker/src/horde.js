@@ -12,7 +12,7 @@ const LIMITS = { score: 2e7, stops: 999, kills: 2e6, bosses: 200, most: 500, lev
 const most = (stops, kills) => (stops ? 20000 + stops * 9000 + kills * 700 : 0);
 /** Could this have happened? Whoever gives up before the first stop has had their go too, and gets nothing for it. */
 export const believable = (r) => Object.keys(LIMITS).every((k) => Number.isInteger(r[k]) && r[k] >= 0 && r[k] <= LIMITS[k])
-  && (!r.score || (r.stops >= 1 && r.secs >= 3)) && typeof r.leader === 'string' && Object.hasOwn(LEADERS, r.leader)
+  && (r.score ? r.stops >= 1 && r.secs >= 3 : !r.won && !r.bosses) && typeof r.leader === 'string' && Object.hasOwn(LEADERS, r.leader)
   && Array.isArray(r.crew) && r.crew.length <= 12 && r.crew.every((s) => typeof s === 'string' && Object.hasOwn(SPECIALISTS, s))
   && r.score <= most(r.stops, r.kills) && r.kills <= 3000 + r.secs * 60;
 
