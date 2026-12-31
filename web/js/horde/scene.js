@@ -33,6 +33,8 @@ export const BOARDS = [
   ['99% CAN\u2019T', 'DO THIS'], ['ACTUAL', 'GAMEPLAY'], ['ONLY FOR', 'IQ 140+'], ['WHY CAN\u2019T I', 'GET PAST 12?'], ['MY NANA IS', 'ON LEVEL 99'], ['HE CHOSE', 'WRONG'], ['YOUR AD', 'HERE'], ['DAY 1: 1', 'DAY 2: 100'],
   ['DON\u2019T PLAY', 'BEFORE BED'], ['NO ADS.', 'JUST THIS ONE'], ['LEVEL 1 CROOK', 'LEVEL 35 BOSS'], ['PULL', 'THE PIN'], ['NOT WHAT IT', 'LOOKS LIKE'], ['PLAY FOR', '3 MINUTES'], ['IS THIS', 'A GAME?'], ['NOW HIRING:', 'SURVIVORS'],
 ];
+/** What it says on the nth billboard along a road. How deep a road of the day is isn't a whole number. */
+export const boardAt = (n, { seed, depth }) => BOARDS[(n * 7 + (seed >>> 0) + Math.round(depth * 3)) % BOARDS.length];
 const roll = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const rnd = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
 export const short = (n) => (n < 1000 ? String(Math.ceil(n)) : n < 1e4 ? (n / 1000).toFixed(1) + 'K' : n < 1e6 ? Math.round(n / 1000) + 'K' : (n / 1e6).toFixed(1) + 'M');
@@ -255,7 +257,7 @@ export class View {
       const side = n % 2 ? 1 : -1;
       y += 24;
       if (y < -9 || y > 74 || (world === 1 && side > 0) || n < 0) return;
-      const x = side * 9, lines = BOARDS[(n * 7 + (this.f.spec.seed >>> 0) + Math.round(this.f.spec.depth * 3)) % BOARDS.length];
+      const x = side * 9, lines = boardAt(n, this.f.spec);
       this.put('board', x, y, 0, 0, 1);
       const size = Math.min(0.78, 5.6 / Math.max(...lines.map((l) => l.length)));
       lines.forEach((l, i) => this.stage.text(l, x, 3.2 - i * 0.92, -y + 0.32, size, i ? 1 : 0.72, i ? 0.83 : 0.95, i ? 0.24 : 0.2, 1));

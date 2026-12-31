@@ -19,7 +19,7 @@ export function spawn(f, k, x, y, o = {}) {
   }
   const q = {
     i: ++f.id, k, x: clamp(x, -4.6, 4.6), y, r: def.r * (o.size || 1), hp, max: hp, c: o.c ?? def.cost, ph: f.dice.next() * 6.28, t: 0,
-    v: def.v * (o.v || 1) * f.dice.range(0.88, 1.12) * (1 + 0.05 * Math.min(4, f.world)), b: (def.bite || 1) + (def.heavy ? f.s.bite : 0),
+    v: def.v * (o.v || 1) * f.dice.range(0.88, 1.12) * (1 + 0.05 * f.world), b: (def.bite || 1) + (def.heavy ? f.s.bite : 0) + Math.floor(Math.max(0, f.world - 2) / 3), // the further, the hungrier: nobody walks for ever
   };
   if (def.heavy) q.h = 1;
   if (def.armour) q.a = def.armour * f.tough;

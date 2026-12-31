@@ -9,7 +9,7 @@ export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 
 /** What everybody gets when it has to be fair. */
 export const FAIR = { rank: 5, up: { bunks: 4, range: 3, workshop: 3, canteen: 4, radio: 1, list: 1, cashbox: 2 } };
 const LANES = [0, 1, 2];
-const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no room for them, and what all of them together do at most
+export const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no room for them, and what all of them together do at most
 
 // ---- The map: seven rows, three lanes. You start wherever you like and can move over one lane at a time.
 

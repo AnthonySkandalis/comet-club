@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
 import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, PERK_SLOTS } from '../web/js/horde/rules.js';
-import { chart, begin, everything, Run, MODES, FAIR, REWARDS } from '../web/js/horde/run.js';
+import { chart, begin, everything, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
 import { POWERS } from '../web/js/horde/road.js';
 import { has } from '../web/js/horde/icons.js';
 import { model, MODELS } from '../web/js/horde/models.js';
+import { boardAt } from '../web/js/horde/scene.js';
 import { STANDS, YARD } from '../web/js/horde/trinkets.js';
 import { playRoad, playRun, pickCard } from '../scripts/horde-bot.mjs';
 import { believable } from '../worker/src/horde.js';
@@ -181,6 +182,89 @@ test('a shop only sells what you can pay for and carry', () => {
     run.leave();
     assert.equal(st.now.k, 'map');
   }
+});
+
+test('a shop says why not, and sells a card as it is by now', () => {
+  const run = new Run(begin({ seed: 12, leader: 'sarge' })), { st, b } = run;
+  st.row = 2;
+  run.shop();
+  st.now.items = [{ k: 'card', card: { k: 'sp', id: 'bouncer', lv: 1, to: 2, rare: 0 }, price: 30 }, { k: 'people', n: 10, price: 28 }, { k: 'lesson', price: 50 }];
+  b.cash = 0;
+  for (let n = 0; n < 3; n++) { assert.equal(run.why(st.now.items[n]), 'Not enough cash'); assert.equal(run.buy(n), false); }
+  b.cash = 500;
+  b.sp[0].lv = 3; // somebody taught him something in the meantime
+  assert.deepEqual([run.card(st.now.items[0]).lv, run.card(st.now.items[0]).to], [3, 4]);
+  b.sp[0].lv = TOP;
+  b.crew = run.s.cap;
+  assert.deepEqual(st.now.items.map((i) => run.why(i)), ['Nothing left to learn', 'You have no room for them', 'Nobody has anything left to learn']);
+  for (let n = 0; n < 3; n++) assert.equal(run.buy(n), false);
+  assert.deepEqual([b.cash, b.crew, b.sp[0].lv], [500, run.s.cap, TOP]);
+});
+
+test('nobody pays for the same cards again, and you can\u2019t strike off ten people', () => {
+  const { st } = new Run(begin({ seed: 3, leader: 'sarge' })), run = new Run(st), { b } = st;
+  Object.assign(b, { cash: 500, rerolls: 0, bans: 5, sp: ids(SPECIALISTS).slice(0, run.slots).map((id) => ({ id, lv: TOP, evo: 1 })), perks: Object.fromEntries(ids(PERKS).slice(0, PERK_SLOTS).map((p) => [p, TOP])), duos: ids(DUOS) });
+  run.level(1);
+  assert.deepEqual(st.cards.map((c) => c.k), ['people', 'cash']);
+  const before = JSON.stringify(st);
+  assert.ok(!run.others && !run.reroll() && !run.ban(0) && !run.ban(1));
+  assert.equal(JSON.stringify(st), before);
+  b.perks[ids(PERKS)[0]] = 4; // now there is something else
+  assert.ok(run.others && run.reroll());
+  assert.ok(st.cards.some((c) => c.k === 'perk') && b.cash < 500);
+});
+
+test('people there is no room for leave something in the hat, if they were coming anyway', () => {
+  const run = new Run(begin({ seed: 4, leader: 'sarge' })), { b, stats } = run.st, had = b.cash;
+  b.crew = run.s.cap - 2;
+  assert.deepEqual([run.join(6, 1), b.cash - had], [2, 4 * CHIP]);
+  assert.deepEqual([run.join(100, 1), b.cash - had], [0, 4 * CHIP + CHIPS]);
+  assert.deepEqual([run.join(5), b.cash - had], [0, 4 * CHIP + CHIPS], 'in a camp nobody was on their way to you');
+  assert.equal(stats.most, run.s.cap + 1 + b.sp.length, 'whoever leads and whoever can do something are people too');
+});
+
+test('the machine: two go in, one comes out, or nobody does', () => {
+  const run = new Run(begin({ seed: 5, leader: 'sarge' })), { st, b } = run;
+  Object.assign(b, { sp: [{ id: 'dj', lv: 4, evo: 0 }, { id: 'farmer', lv: 3, evo: 1 }, { id: 'bouncer', lv: 3, evo: 0 }], duos: ['control'] });
+  st.now = { k: 'merge' };
+  run.merge();
+  assert.deepEqual([st.now.k, b.sp.length], ['told', 3], 'you may think better of it');
+  st.now = { k: 'merge' };
+  run.merge('dj', 'dj');
+  assert.equal(b.sp.length, 3, 'not with himself');
+  run.merge('dj', 'farmer');
+  assert.deepEqual(b.sp, [{ id: 'dj', lv: TOP, evo: 1 }, { id: 'bouncer', lv: 3, evo: 0 }], 'what is over five pays for the last step');
+  assert.deepEqual(b.duos, []);
+  st.over = 'lost';
+  const m = S.fresh('a');
+  S.settle(m, st);
+  for (const k of ['s.dj', 'l.dj', 's.farmer', 'l.farmer', 'd.control']) assert.ok(m.seen[k], `the book forgot ${k}`);
+});
+
+test('turning round at the first corner is no job', () => {
+  for (const mode of ['free', 'daily']) {
+    const { st } = new Run(begin(opts(mode, 9))), m = S.fresh('a');
+    new Run(st).giveUp();
+    const r = S.settle(m, st);
+    assert.deepEqual([r.pay.n, r.points, r.deeds, st.score], [0, 0, [], 0]);
+    assert.deepEqual(m, S.fresh('a'), 'as if nothing happened');
+    assert.ok(believable(resultOf({ st })), 'but it was your go');
+  }
+  const none = resultOf({ st: begin(opts('daily', 9)) });
+  assert.ok(!believable({ ...none, score: 5000 }), 'no points without a road');
+  assert.ok(!believable({ ...none, score: 1e6, stops: 3, secs: 90, kills: 200 }));
+});
+
+test('whoever leads has taught the first one something, whoever that is', () => {
+  for (const leader in LEADERS) for (const [rank, more] of [[1, 0], [3, 1], [9, 2]]) {
+    const { b, cards } = begin({ seed: 8, leader, rank });
+    if (b.sp.length) assert.equal(b.sp[0].lv, 1 + more, leader); else assert.ok(cards.length && cards.every((c) => c.k === 'sp' && c.to >= 1 + more), leader);
+  }
+});
+
+test('there is something on every billboard, however deep you are', () => {
+  const { from, step, rows } = MODES.daily;
+  for (let stop = 0; stop < rows * 6; stop++) for (let n = 0; n < 9; n++) for (const seed of [0, 1, 4294967295, -7]) assert.ok(boardAt(n, { seed, depth: from + step * stop })?.length, `nothing at stop ${stop}`);
 });
 
 test('whole runs in every mode: they end, they add up, and the clubhouse believes them', () => {

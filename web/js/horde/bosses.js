@@ -198,18 +198,18 @@ const ACTS = {
   tap(f, q, a) {
     const n = 3 + q.stage * 2;
     go(q, f.x, AWAY - 4 + (a % 34 > 24 ? -5 : 0), 0.12);
-    if (a % 34 === 0 && a / 34 < n) f.warn({ shape: 'disc', x: clamp(f.x, -4.2, 4.2), y: 0, r: 1.55, T: 1.1, bite: 4, look: 'tap' });
+    if (a % 34 === 0 && a / 34 < n) f.warn({ shape: 'disc', x: clamp(f.x, -4.2, 4.2), y: 0, r: 1.55, T: 1.1, bite: 3, look: 'tap' });
     return a > n * 34 + 30;
   },
   swipe(f, q, a) {
     go(q, a < 60 ? 4.4 : -4.4, AWAY - 3, 0.07);
-    if (a === 0) { const x = f.dice.range(-3, 3); q.T = f.warn({ shape: 'gap', x: Math.abs(x - f.x) < 1.6 ? clamp(-Math.sign(f.x || 1) * 2.4, -3, 3) : x, y: 0, r: 1.35 + f.rad * 0.36, T: 1.85, bite: 8, look: 'swipe' }).T; }
+    if (a === 0) { const x = f.dice.range(-3, 3); q.T = f.warn({ shape: 'gap', x: Math.abs(x - f.x) < 1.6 ? clamp(-Math.sign(f.x || 1) * 2.4, -3, 3) : x, y: 0, r: 1.35 + f.rad * 0.36, T: 1.85, bite: 7, look: 'swipe' }).T; }
     return a > q.T + 16;
   },
   pinch(f, q, a) {
     go(q, 0, AWAY - 2);
-    if (a === 0) for (const x of [-4.3, 4.3]) q.T = f.warn({ shape: 'line', x, y: 40, x2: x, y2: -4, r: 2.35, T: 1.8, bite: 5, look: 'pinch' }).T;
-    if (a === 100) f.warn({ shape: 'line', x: 0, y: 40, x2: 0, y2: -4, r: 1.7, T: 1.5, bite: 5, look: 'pinch' });
+    if (a === 0) for (const x of [-4.3, 4.3]) q.T = f.warn({ shape: 'line', x, y: 40, x2: x, y2: -4, r: 2.35, T: 1.8, bite: 4, look: 'pinch' }).T;
+    if (a === 100) f.warn({ shape: 'line', x: 0, y: 40, x2: 0, y2: -4, r: 1.7, T: 1.5, bite: 4, look: 'pinch' });
     return a > 215;
   },
   ad(f, q, a) {

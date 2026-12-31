@@ -26,15 +26,15 @@ export const both = (names) => names.map((n, i) => (i ? mid(n) : n)).join(' and 
 export const SPECIALISTS = {
   bouncer: {
     name: 'The Bouncer', gun: 'Minigun', with: 'rate', kit: { dmg: 32, rate: 10, on: 2.4, off: 1.2, range: 25 },
-    up: [{ dmg: '*1.35' }, { on: '+1.2' }, { dmg: '*1.35' }, { rate: '*1.4' }],
-    says: ['Long bursts, straight down the road.', '35% more damage.', 'Bursts last half as long again.', '35% more damage.', 'Fires 40% faster.'],
-    evo: { name: 'The Guest List', says: 'Never stops firing. Nobody gets in.', up: { off: '*0', rate: '*1.4', dmg: '*1.4' } },
+    up: [{ dmg: '*1.35' }, { on: '+1.2' }, { dmg: '*1.5' }, { rate: '*1.4' }],
+    says: ['Long bursts, straight down the road.', '35% more damage.', 'Bursts last half as long again.', '50% more damage.', 'Fires 40% faster.'],
+    evo: { name: 'The Guest List', says: 'Never stops firing. Nobody gets in.', up: { off: '*0', rate: '*1.4', dmg: '*1.7' } },
   },
   farmer: {
-    name: 'The Farmer', gun: 'Shotgun', with: 'push', kit: { dmg: 48, n: 6, cd: 1, range: 12.5, fan: 0.3, push: 2.4, pierce: 0 },
+    name: 'The Farmer', gun: 'Shotgun', with: 'push', kit: { dmg: 58, n: 6, cd: 1, range: 13, fan: 0.3, push: 2.4, pierce: 0 },
     up: [{ n: '+2' }, { dmg: '*1.4' }, { cd: '*.8' }, { n: '+3', push: '*1.4' }],
     says: ['Blasts whatever comes close, and pushes it back.', 'Two more pellets.', '40% more damage.', 'Reloads 20% faster.', 'Three more pellets and a harder push.'],
-    evo: { name: 'Both Barrels', says: 'More pellets, much wider, and they go through.', up: { n: '*1.6', fan: '*1.8', pierce: '+2', range: '*1.25' } },
+    evo: { name: 'Both Barrels', says: 'More pellets, much wider, and they go through.', up: { n: '*1.4', fan: '*1.8', pierce: '+2', range: '*1.25' } },
   },
   birdwatcher: {
     name: 'The Birdwatcher', gun: 'Long rifle', with: 'crit', kit: { dmg: 90, cd: 1.6, n: 1, crit: 0.1, critX: 0 },
@@ -43,10 +43,10 @@ export const SPECIALISTS = {
     evo: { name: 'The Rare Bird', says: 'Three shots at once, and critical hits that count.', up: { n: '+2', critX: '+1', dmg: '*.7' } },
   },
   pitcher: {
-    name: 'The Pitcher', gun: 'Grenades', with: 'blast', kit: { dmg: 95, r: 1.6, cd: 1.7, n: 1, bits: 0 },
+    name: 'The Pitcher', gun: 'Grenades', with: 'blast', kit: { dmg: 62, r: 1.6, cd: 1.7, n: 1, bits: 0 },
     up: [{ r: '*1.25' }, { n: '+1' }, { dmg: '*1.5' }, { n: '+1' }],
     says: ['Throws grenades where it is busiest.', 'Bigger explosions.', 'Two at a time.', '50% more damage.', 'Three at a time.'],
-    evo: { name: 'The Grand Slam', says: 'Every grenade breaks up into four more.', up: { bits: '+4', dmg: '*1.15' } },
+    evo: { name: 'The Grand Slam', says: 'Every grenade breaks up into four more.', up: { bits: '+4', dmg: '*1.4' } },
   },
   chef: {
     name: 'The Chef', gun: 'Flamethrower', with: 'fire', kit: { dmg: 6, len: 8.5, fan: 0.26, burn: 12.5, on: 2.4, off: 1, trail: 0 },
@@ -62,7 +62,7 @@ export const SPECIALISTS = {
   },
   electrician: {
     name: 'The Electrician', gun: 'Live wires', with: 'shock', kit: { dmg: 60, jumps: 4, cd: 1.15, reach: 3.4, strike: 0 },
-    up: [{ jumps: '+2' }, { dmg: '*1.4' }, { cd: '*.8' }, { jumps: '+3', dmg: '*1.2' }],
+    up: [{ jumps: '+2' }, { dmg: '*1.4' }, { cd: '*.8' }, { jumps: '+3', dmg: '*1.35' }],
     says: ['Lightning that jumps from one zombie to the next.', 'Two more jumps.', '40% more damage.', 'Strikes 20% more often.', 'Three more jumps, and it hits harder.'],
     evo: { name: 'The Power Cut', says: 'Whatever it hits three times gets a bolt from above.', up: { strike: '+3', dmg: '*1.25', jumps: '+3' } },
   },
@@ -97,10 +97,10 @@ export const SPECIALISTS = {
     evo: { name: 'Dodge This', says: 'Splits in two on the first head, and hits harder with every bounce.', up: { grow: '+.04', split: '+1' } },
   },
   dj: {
-    name: 'The DJ', gun: 'Sound system', with: 'recruit', kit: { dmg: 78, r: 8, cd: 2.4, push: 2.6, echo: 0, drop: 0 },
-    up: [{ r: '*1.2' }, { dmg: '*1.4' }, { cd: '*.78' }, { echo: '+1' }],
-    says: ['A beat that hits everything nearby and pushes it back.', 'Louder: reaches 20% further.', '40% more damage.', 'A faster beat.', 'Every beat has an echo.'],
-    evo: { name: 'Drop the Bass', says: 'Every fourth beat hits the whole road and stuns it.', up: { drop: '+4', dmg: '*1.3' } },
+    name: 'The DJ', gun: 'Sound system', with: 'recruit', kit: { dmg: 86, r: 9.5, cd: 2.4, push: 2.6, echo: 0, drop: 0 },
+    up: [{ r: '*1.2' }, { dmg: '*1.25' }, { cd: '*.85' }, { echo: '+1' }],
+    says: ['A beat that hits everything nearby and pushes it back.', 'Louder: reaches 20% further.', '25% more damage.', 'A faster beat.', 'Every beat has an echo.'],
+    evo: { name: 'Drop the Bass', says: 'Every fourth beat hits the whole road and stuns it.', up: { drop: '+4', dmg: '*1.1' } },
   },
   fireworks: {
     name: 'The Fireworks Man', gun: 'Rockets', with: 'range', kit: { dmg: 50, r: 1.4, cd: 2.1, n: 2, stars: 0 },
@@ -109,22 +109,22 @@ export const SPECIALISTS = {
     evo: { name: 'The Grand Finale', says: 'Eight rockets that burst into stars.', up: { n: '+3', stars: '+1' } },
   },
   plumber: {
-    name: 'The Plumber', gun: 'Pipe bombs', with: 'cash', kit: { dmg: 106, r: 1.7, cd: 1.4, n: 1, geyser: 0 },
-    up: [{ n: '+1' }, { dmg: '*1.4' }, { r: '*1.3' }, { n: '+1' }],
+    name: 'The Plumber', gun: 'Pipe bombs', with: 'cash', kit: { dmg: 62, r: 1.7, cd: 1.4, n: 1, geyser: 0 },
+    up: [{ n: '+1' }, { dmg: '*1.4' }, { r: '*1.15' }, { n: '+1' }],
     says: ['Leaves pipe bombs in their way.', 'Two at a time.', '40% more damage.', 'Bigger explosions.', 'Three at a time.'],
-    evo: { name: 'The Burst Main', says: 'Every bomb hits the water main, and the jet throws them back.', up: { geyser: '+1', dmg: '*1.35' } },
+    evo: { name: 'The Burst Main', says: 'Every bomb hits the water main, and the jet throws them back.', up: { geyser: '+1', dmg: '*1.6' } },
   },
   beekeeper: {
     name: 'The Beekeeper', gun: 'Bees', with: 'dmg', kit: { n: 6, dmg: 18, rate: 1.7, hatch: 0 },
-    up: [{ n: '+3' }, { dmg: '*1.4' }, { n: '+4' }, { rate: '*1.4' }],
-    says: ['Six bees with nothing to lose.', 'Three more bees.', 'They sting 40% harder.', 'Four more bees.', 'They sting 40% faster.'],
-    evo: { name: 'The Queen', says: 'Whatever the bees kill turns into more bees.', up: { hatch: '+1', n: '+4', dmg: '*1.4' } },
+    up: [{ n: '+3' }, { dmg: '*1.5' }, { n: '+4' }, { rate: '*1.4' }],
+    says: ['Six bees with nothing to lose.', 'Three more bees.', 'They sting 50% harder.', 'Four more bees.', 'They sting 40% faster.'],
+    evo: { name: 'The Queen', says: 'Whatever the bees kill turns into more bees.', up: { hatch: '+1', n: '+4', dmg: '*2' } },
   },
   lecturer: {
     name: 'The Lecturer', gun: 'Laser pointer', with: 'xp', kit: { dmg: 92, ramp: 0.6, top: 4, n: 1, range: 31, through: 0 },
     up: [{ dmg: '*1.4' }, { ramp: '*1.6' }, { through: '+1' }, { top: '+2.5' }],
     says: ['Points at the toughest one, and it gets hotter the longer that takes.', '40% more damage.', 'Heats up faster.', 'Also burns whoever stands in between.', 'Gets much hotter in the end.'],
-    evo: { name: 'The Last Slide', says: 'Four lasers at once. Any questions?', up: { n: '+3', dmg: '*.6' } },
+    evo: { name: 'The Last Slide', says: 'Four lasers at once. Any questions?', up: { n: '+3', dmg: '*.5' } },
   },
   roadworker: {
     name: 'The Road Worker', gun: 'Tar', with: 'hivis', kit: { dmg: 34, r: 2.1, slow: 0.45, life: 5, cd: 2.6, n: 1, roller: 0 },
@@ -213,7 +213,7 @@ export const LEADERS = {
     ult: { name: 'Eviction', says: 'Hits everything on the road, and whoever it kills pays.', more: 'Hits twice as hard.' },
   },
   crook: {
-    name: 'Level 1 Crook', line: 'You have seen him in the ad.', start: null, s: { dmg: -0.15, grow: 0.12 }, says: 'You choose who starts with him. 15% weaker at first, but every elite and boss makes him 12% better.', plus: { s: { dmg: -0.05, grow: 0.16 }, says: 'You choose who starts with him. 5% weaker at first, but every elite and boss makes him 16% better.' },
+    name: 'Level 1 Crook', line: 'You have seen him in the ad.', start: null, s: { dmg: -0.15, grow: 0.06 }, says: 'You choose who starts with him. 15% weaker at first, but every elite and boss makes him 6% better.', plus: { s: { dmg: -0.05, grow: 0.09 }, says: 'You choose who starts with him. 5% weaker at first, but every elite and boss makes him 9% better.' },
     ult: { name: 'Do You Know Who I Am?', says: 'Ten zombies change sides.', more: 'Twenty zombies change sides.' },
   },
   oops: {
@@ -325,7 +325,7 @@ export const BOSSES = {
   commuter: { name: 'The Commuters', line: 'All change, please.', world: 1, hp: 1, says: 'Lose the carriages, then the engine.' },
   tank: { name: 'The Tank', line: 'Somebody left the keys in.', world: 2, hp: 1, says: 'Shells everywhere, and a thick front.' },
   zero: { name: 'Patient Zero', line: 'He only had a cough.', world: 2, hp: 1.05, says: 'Everything the others do, and beams.' },
-  hand: { name: 'The Hand', line: 'Can you do better than this?', world: 2, hp: 1.15, says: 'It has been playing your game all along. Badly.' },
+  hand: { name: 'The Hand', line: 'Can you do better than this?', world: 2, hp: 1.1, says: 'It has been playing your game all along. Badly.' },
 };
 
 export const WORLDS = [

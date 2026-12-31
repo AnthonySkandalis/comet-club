@@ -4,6 +4,7 @@ import { SPECIALISTS, DUOS, LEADERS, BOSSES, SCENES, HIDEOUT, TOP } from '../web
 import { Dice } from '../web/js/horde/rules.js';
 import { begin } from '../web/js/horde/run.js';
 import { Fight, POWER } from '../web/js/horde/fight.js';
+import { spawn } from '../web/js/horde/foes.js';
 import { Bot, playRoad } from '../scripts/horde-bot.mjs';
 
 const ids = Object.keys;
@@ -42,6 +43,71 @@ test('a fight can be put away at any moment, and goes on where it was', () => {
     assert.equal(a.freeze(), b.freeze());
     assert.ok(a.t > f.t);
   }
+});
+
+/** A road with nothing on it and a crew that keeps still, for looking at one thing at a time. */
+function lab(o = {}, s = {}) {
+  const f = new Fight(spec(s), crew(o));
+  f.road.items = [];
+  f.shoot = () => {};
+  f.lose = () => {};
+  return f;
+}
+const tick = (f, secs, fn) => { for (let t = 0; t < secs * 60; t++) { f.ups = 0; f.tail = 0; fn?.(t); f.step(); } };
+const HOW = { walking() {}, frozen(f, q) { q.ice = 1; }, stunned(f, q) { q.stun = 1; }, 'in front of a red light': (f) => f.last('stop', 1) };
+
+test('whatever gets thrown lands on somebody, whether they walk or not', () => {
+  for (const [id, lv, evo, look] of [['pitcher', 1, 0, 'grenade'], ['roadworker', 1, 0, 'tar'], ['gamer', TOP, 1, 'bomb']]) for (const how in HOW) {
+    let hit = 0;
+    for (let seed = 0; seed < 14; seed++) {
+      const f = lab({ sp: [{ id, lv, evo }] }, { seed }), q = spawn(f, 'shambler', -3 + (seed % 7), 22, { hp: 1e9 });
+      f.bullet = () => ({});
+      f.w[id].cd = 0;
+      let it;
+      for (let t = 0; t < 240 && !(it && it.t >= it.T); t++) { HOW[how](f, q); tick(f, 1 / 60); it ||= f.air.find((a) => a.look === look); }
+      if (it && Math.hypot(it.x1 - q.x, it.y1 - q.y) < it.r + q.r * 0.6) hit++;
+    }
+    assert.ok(hit >= 13, `${look}s at somebody ${how}: ${hit} of 14`);
+  }
+});
+
+test('the road brings them all, and only a red light stops the road', () => {
+  const came = (how) => { const f = lab({ sp: [] }), q = spawn(f, 'shambler', 0, 40, { hp: 1e9 }); tick(f, 2, () => HOW[how](f, q)); return 40 - q.y; };
+  const all = Object.fromEntries(Object.keys(HOW).map((k) => [k, came(k)]));
+  assert.ok(all.walking > all.frozen + 1, 'whoever walks is here sooner');
+  assert.ok(all.frozen > 8 && all.stunned > 8, `the frozen ones come along: ${JSON.stringify(all)}`);
+  assert.ok(Math.abs(all['in front of a red light']) < 0.7);
+});
+
+test('STOP means everybody, also whoever was in the air', () => {
+  const f = lab({ leader: 'lolly', sp: [] }), q = spawn(f, 'leaper', 0, 12, { hp: 1e9 });
+  let leapt = 0;
+  tick(f, 6, () => { if (q.air > 20 && !leapt) { leapt = q.y; f.charge = 1; assert.ok(f.trick()); assert.equal(q.air, 0); } });
+  assert.ok(leapt > 0, 'it never leapt');
+});
+
+test('a gate goes up when it is shot at, and a red one gets less bad', () => {
+  for (const [v, better] of [[3, 1], [-12, 1]]) {
+    const f = lab({ sp: [] }), g = { g: 'people', v, u: 1 };
+    const o = { k: 'gate', y: 20, mid: 0, a: g, b: { g: 'cash', v: 5, u: 1 } };
+    f.things.push(o);
+    for (let n = 0; n < 60; n++) f.raise(o, g, f.might);
+    assert.ok((g.v - v) * better > 0, `${v} became ${g.v}`);
+  }
+});
+
+test('a potato that goes through somebody explodes for each of them', () => {
+  const bangs = (pierce) => {
+    const f = new Fight(spec(), crew({ gun: 'potato', crew: 1, sp: [], perks: pierce ? { pierce: 5 } : {} })), was = f.boom;
+    f.road.items = [];
+    let n = 0;
+    f.lose = () => {};
+    f.boom = function (...a) { n++; return was.apply(this, a); };
+    for (let y = 8; y < 20; y += 1.5) spawn(f, 'shambler', 0, y, { hp: 1e9 });
+    tick(f, 5);
+    return n;
+  };
+  assert.ok(bangs(true) > bangs(false) * 1.2, `${bangs(true)} against ${bangs(false)}`);
 });
 
 test('every road ends, and nobody gets lost on it', () => {

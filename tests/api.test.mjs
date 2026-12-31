@@ -873,6 +873,12 @@ test('As Advertised: the road of the day counts once, and stays secret until you
     assert.equal((await call('POST', 'horde/2026-12-22', bad, a.token)).status, 400, JSON.stringify(bad));
   }
   assert.equal((await call('POST', 'horde/2026-12-10', trip(), a.token)).status, 400, 'that road is closed');
+  // Whoever turns round at the first corner has had their go, but not a day that counts.
+  const none = trip({ score: 0, stops: 0, kills: 0, secs: 0 });
+  assert.equal((await call('POST', 'horde/2026-12-22', none, a.token)).saved, true);
+  assert.equal((await call('POST', 'horde/2026-12-22', trip(), a.token)).saved, false);
+  assert.equal((await call('POST', 'horde/2026-12-22', { ...none, score: 500 }, b.token)).status, 400);
+  assert.deepEqual((await call('GET', `table?today=${DAY}`, null, a.token)).players.map((p) => [p.name, p.points, p.streak]), [['Bo', 5, 1], ['Ann', 3, 1]]);
   assert.equal((await call('POST', 'horde/2026-12-25', trip(), a.token)).status, 400, 'and that one isn\u2019t open yet');
   assert.equal((await call('GET', 'horde/nonsense', null, a.token)).status, 404);
 });
