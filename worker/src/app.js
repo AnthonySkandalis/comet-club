@@ -244,9 +244,27 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
       await sql`insert into link_codes (code, player_id, expires_at) values (${c}, ${me.id}, now() + interval '30 minutes')`;
       return { code: c };
     },
+    // Phones forget. Safari does it on purpose, after a week without a visit. A code on a piece of paper gets you back in,
+    // as often as you like. mark says which code it is without giving it away, so that a phone never shows you an old one.
+    'GET /api/recovery': async ({ me }) => {
+      const [row] = await sql`select left(code_hash, 8) as mark from recovery_codes where player_id = ${me.id}`;
+      return { mark: row?.mark ?? null };
+    },
+    'POST /api/recovery': async ({ me }) => {
+      const c = code(12), hash = await sha(c);
+      await sql`insert into recovery_codes (player_id, code_hash) values (${me.id}, ${hash})
+        on conflict (player_id) do update set code_hash = excluded.code_hash, created_at = now()`;
+      return { code: c, mark: hash.slice(0, 8) };
+    },
+    /** Takes both kinds: the short one from your other device, and the long one from that piece of paper. */
     'POST /api/link/claim': async ({ body }) => {
-      const [row] = await sql`
-        delete from link_codes where code = ${String(body.code || '').toUpperCase().trim()} and expires_at > now() returning player_id`;
+      const given = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (given.length > 8) {
+        const hash = await sha(given), [row] = await sql`select player_id from recovery_codes where code_hash = ${hash}`;
+        if (!row) throw new Oops(404, "That code doesn't work. Read it once more, or use a newer one if you made one.");
+        return { token: await newSession(row.player_id), mark: hash.slice(0, 8) };
+      }
+      const [row] = await sql`delete from link_codes where code = ${given} and expires_at > now() returning player_id`;
       if (!row) throw new Oops(404, 'That code has expired. Make a new one on your other device.');
       return { token: await newSession(row.player_id) };
     },

@@ -217,7 +217,7 @@ function home() {
   // On your own, the games you can play on your own come first.
   if (!signedIn()) games.sort((a, b) => social.includes(a) - social.includes(b));
   const streak = localStreak();
-  const clubBox = h('section');
+  const clubBox = h('section'), hint = h('section', { hidden: true });
   const cards = h('section.games');
   const deal = () => {
     const news = new Map(games.map((g) => [g, (signedIn() || g === nine) && g.news?.()]));
@@ -234,8 +234,9 @@ function home() {
   };
   show(h('div.page', {},
     h('header.top', {}, h('div', {}, h('h1', {}, 'Comet Club'), h('p', {}, nice(today), streak > 1 ? `. ${streak}-day streak${playedOn(today) ? '' : ' to keep'}.` : '')), soundButton()),
-    cards, clubBox), tabs('today'));
+    cards, hint, clubBox), tabs('today'));
   deal();
+  keyHint(hint);
   suiteToday(clubBox, today, games, (d) => { if (games.filter((g) => g.hear?.(d, deal)).length) deal(); });
 }
 
@@ -858,6 +859,7 @@ async function clubPage() {
   show(h('div.page', {}, h('header.top', {}, h('div', {}, h('h1', {}, me().club.name), h('p', {}, `Club code ${me().club.code}`)), soundButton()),
     h('button.btn.hot', { type: 'button', onclick: act(invite) }, 'Invite friends'), box, prefs,
     h('section', {}, h('h2', {}, 'You'), h('ul.list', {}, h('li', {}, face(me().color, 40, 'happy'), h('div.who', {}, h('b', {}, me().name)), h('button.btn.small.line', { type: 'button', onclick: editMe }, 'Edit')))),
+    h('section', {}, h('h2', {}, 'If your phone forgets you'), h('div.empty.stack', {}, h('p', {}, `${forgets()} A recovery code gets you back into your account.`), h('button.btn.line', { type: 'button', onclick: act(keySheet) }, 'Your recovery code'))),
     h('div.stack', {}, !standalone && h('button.btn.line', { type: 'button', onclick: act(installGuide) }, ios ? 'Add to Home Screen' : 'Install the app'),
       h('button.text', { type: 'button', onclick: act(linkDevice) }, 'Use another device'), h('button.text', { type: 'button', onclick: switchClub }, 'Switch club'))), tabs('club'));
   drawPrefs(prefs);
@@ -926,6 +928,46 @@ async function linkDevice() {
   sheet('Use another device', h('p', {}, 'Open Comet Club there, tap “I already play”, and enter this code within 30 minutes.'), h('div.code', {}, code));
 }
 
+/** What usually goes wrong, on the phone you have. */
+const forgets = () => (ios && !standalone ? "Safari does, when you haven't been here for about a week." : 'Phones get lost, and browsers get wiped.');
+/** What this phone knows about your recovery code: { mark, code }. Without the code if you made it on another device. */
+async function myKey() {
+  const { mark } = await api('GET', 'recovery');
+  if (!mark) store.del('key'); else if (store.get('key')?.mark !== mark) store.set('key', { mark });
+  return store.get('key');
+}
+async function keySheet() {
+  let key = await myKey();
+  const make = async () => { key = await api('POST', 'recovery'); store.set('key', key); };
+  if (!key) await make();
+  const box = h('div.stack', { style: { gap: '16px' } });
+  const button = (label, fn, cls = '.btn.line') => h(`button${cls}`, { type: 'button', onclick: act(fn) }, label);
+  const fresh = async () => { await make(); draw(); toast('The old one has stopped working'); };
+  const draw = (sure) => {
+    const inFours = key.code?.match(/.{1,4}/g).join('-');
+    box.replaceChildren(...(!inFours ? [h('p', {}, "You made one on another device, and this one can't show it to you. It can make you a new one. The old one stops working then."), button('Make a new one', fresh, '.btn.hot')]
+      : sure ? [h('p', {}, 'The one you wrote down stops working.'), button('Make a new one', fresh, '.btn.hot'), button('Keep this one', () => draw())]
+        : [h('p', {}, 'Write it down, or send it to yourself. On any phone, tap “I already play” and enter it. It works as often as you like.'), h('div.code.long', {}, inFours),
+          button('Send it to yourself', async () => {
+            const text = `My recovery code for Comet Club: ${inFours}`;
+            if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast('Copied. Paste it somewhere safe.'); }
+          }, '.btn.hot'),
+          h('p', {}, 'Whoever has it can play as you, so keep it out of the group chat.'), button('Make a new one', () => draw(true), '.text')]));
+  };
+  draw();
+  sheet('Your recovery code', box);
+}
+/** Once there is something to lose, and only until you've answered. */
+async function keyHint(box) {
+  if (!signedIn() || store.get('key') || store.get('keyless')) return;
+  if (Array.from({ length: 14 }, (_, i) => playedOn(addDays(today, -i))).filter(Boolean).length < 2) return;
+  if (await myKey().catch(() => 'not now') || !box.isConnected) return;
+  const away = () => { store.set('keyless', today); box.hidden = true; };
+  box.hidden = false;
+  box.replaceChildren(h('div.empty.stack', {}, h('h2', {}, 'If your phone forgets you'), h('p', {}, `${forgets()} A recovery code gets you back into your account. Get one while it still knows you.`),
+    h('button.btn.line', { type: 'button', onclick: act(async () => { await keySheet(); box.hidden = true; }) }, 'Get my code'), h('button.text', { type: 'button', onclick: away }, 'Not now')));
+}
+
 function switchClub() {
   const code = h('input', { maxlength: '6', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'ABC234' });
   const name = h('input', { maxlength: '28', autocomplete: 'off', placeholder: 'The Night Shift' });
@@ -957,8 +999,9 @@ function installSteps(code) {
 }
 
 async function claim(code) {
-  const { token } = await api('POST', 'link/claim', { code });
+  const { token, mark } = await api('POST', 'link/claim', { code });
   store.set('token', token);
+  if (mark) store.set('key', { mark, code: code.toUpperCase().replace(/[^A-Z0-9]/g, '') }); // that was your recovery code, so now this phone knows it too
   store.set('me', (await api('GET', 'me')).me);
   await flushRounds();
   flushPuzzles();
@@ -966,8 +1009,8 @@ async function claim(code) {
   horde.flush();
 }
 function claimSheet() {
-  const code = h('input', { maxlength: '8', autocapitalize: 'characters', autocomplete: 'one-time-code', placeholder: 'ABCD2345', required: true });
-  const d = sheet('I already play', h('p', {}, 'On the device you play on, open the Club tab and tap “Use another device”.'),
+  const code = h('input', { maxlength: '24', autocapitalize: 'characters', autocomplete: 'one-time-code', placeholder: 'ABCD2345', required: true });
+  const d = sheet('I already play', h('p', {}, 'On the device you play on, open the Club tab and tap “Use another device”. Or enter the recovery code you wrote down.'),
     h('form.stack', { onsubmit: async (e) => { e.preventDefault(); try { await claim(code.value); d.close(); go(''); toast(`Welcome back, ${me().name}`); } catch (err) { toast(err.message); } } }, h('label.field', {}, 'Your code', code), h('button.btn.hot', { type: 'submit' }, 'Sign in')));
 }
 

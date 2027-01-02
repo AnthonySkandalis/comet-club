@@ -29,6 +29,13 @@ create table if not exists link_codes (
   player_id int not null references players(id) on delete cascade,
   expires_at timestamptz not null
 );
+-- A code on a piece of paper that gets somebody back in when their phone has forgotten them. Only its hash is kept, so
+-- nobody can read one here. Whoever loses theirs makes a new one, and then the old one stops working.
+create table if not exists recovery_codes (
+  player_id int primary key references players(id) on delete cascade,
+  code_hash text not null unique,
+  created_at timestamptz not null default now()
+);
 create table if not exists push_subs (
   endpoint text primary key,
   player_id int not null references players(id) on delete cascade,

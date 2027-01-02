@@ -365,6 +365,7 @@ body:has(.stage.timed) #toast { inset: auto 20px calc(var(--sab) + 10px); }
 .steps li::before { content: counter(s); font-family: Dela; font-size: 24px; line-height: 1.1; }
 .steps svg { width: 20px; height: 20px; vertical-align: -4px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .code { font-family: Dela; font-size: 30px; letter-spacing: .08em; -webkit-user-select: text; user-select: text; }
+.code.long { font-size: clamp(18px, 6vw, 26px); letter-spacing: .03em; }
 h2 + .empty { margin-top: 8px; }
 .empty { padding: 18px 0; border-top: 2.5px solid var(--ink); }
 .portrait { width: 58%; margin: 0 auto; display: block; aspect-ratio: 360 / 600; border: 2.5px solid var(--ink); border-radius: 12px; }

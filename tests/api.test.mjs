@@ -106,6 +106,26 @@ test('joining, clubs and moving to another device', opts, async () => {
   assert.equal((await call('GET', 'me', null, a.token)).status, 200, 'the first device stays signed in');
 });
 
+test('a recovery code gets you back in, as often as you like, until you make a new one', opts, async () => {
+  const a = await join('Forgetful'), claim = (code) => call('POST', 'link/claim', { code });
+  assert.equal((await call('GET', 'recovery')).status, 401);
+  assert.equal((await call('GET', 'recovery', null, a.token)).mark, null, 'nobody has one until they ask');
+  const one = await call('POST', 'recovery', null, a.token);
+  assert.match(one.code, /^[A-HJKMNP-Z2-9]{12}$/, 'nothing that looks like something else on paper');
+  assert.equal((await call('GET', 'recovery', null, a.token)).mark, one.mark);
+  assert.ok(!JSON.stringify(await sql`select * from recovery_codes`).includes(one.code), 'only a hash is kept');
+  for (const typed of [one.code, ` ${one.code.toLowerCase().match(/.{4}/g).join(' - ')}`]) {
+    const back = await claim(typed);
+    assert.equal(back.mark, one.mark);
+    assert.equal((await call('GET', 'me', null, back.token)).me.id, a.me.id);
+  }
+  const two = await call('POST', 'recovery', null, a.token);
+  assert.notEqual(two.mark, one.mark);
+  assert.equal((await claim(one.code)).status, 404, 'the old one has stopped working');
+  assert.equal((await call('GET', 'me', null, (await claim(two.code)).token)).me.id, a.me.id);
+  for (const code of ['A'.repeat(12), `${two.code}A`, two.code.slice(0, 11), '', null, { a: 1 }, 12]) assert.equal((await claim(code)).status, 404);
+});
+
 test('scores are recomputed, hidden until you finish, and final', opts, async () => {
   const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const outsider = await join('Zed');
   assert.equal((await call('POST', `day/${DAY}`, { shots: [[[0, -900]], [], []] }, a.token)).status, 400);
