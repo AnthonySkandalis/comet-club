@@ -7,7 +7,7 @@ import { parseCode } from '../generate.js';
 import { isDateKey, addDays } from '../engine.js';
 import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, owedOf, tale, build, DEEDS } from './save.js';
-import { begin, chart, FAIR, MODES, everything, Run } from './run.js';
+import { begin, chart, FAIR, MODES, VERSION, everything, Run } from './run.js';
 import { LEADERS, HIDEOUT, ROWS } from './data.js';
 import { HORDE_EPOCH, leaderOf, seedOf, statsOf, costOf, headsOf } from './rules.js';
 import { closeStudio } from './scene.js';
@@ -15,7 +15,6 @@ import { THEMES, icon, num } from './base.js';
 import { trip, place } from './trip.js';
 import { hub, setOut, hideout, leaders, book, road } from './pages.js';
 
-const VERSION = 1; // of a run in progress: raise it when old ones can't be finished any more
 const REACH = [0.95, 1.3, 1.8];
 
 export function createApp(kit) {
@@ -62,7 +61,7 @@ export function createApp(kit) {
   const dayKeyOf = (day) => 'horde.day.' + day, codeKeyOf = (code) => 'horde.code.' + code;
   const where = (st) => {
     const run = new Run(st), rows = MODES[st.mode].rows || ROWS;
-    return { leader: st.b.leader, place: place(st.world), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
+    return { leader: LEADERS[st.b.leader] ? st.b.leader : 'sarge', place: place(st.world), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
   };
 
   /** Only the last ending can be looked at again. Of the others, the result is enough, once you've seen them. */
@@ -90,7 +89,7 @@ export function createApp(kit) {
     get meta() { return meta; },
     get reach() { return REACH[store.get('horde.reach', 1)] || REACH[1]; },
     play: (name) => audio.play(name),
-    knows: (key) => { const k = store.get('horde.knows', {}); return Boolean(k[key] || (!k.again && meta.seen[key])); },
+    knows: (key) => { const k = store.get('horde.knows', {}); return Boolean(k[key] || (!k.again && (meta.seen[key] || (key === 'ropes' && tale(meta).n.roads)))); },
     know(key) { const k = store.get('horde.knows', {}); if (!k[key]) store.set('horde.knows', { ...k, [key]: 1 }); },
     /** From the beginning, please: also whoever is in the book already. */
     forget() { store.set('horde.knows', { again: 1 }); },
@@ -188,7 +187,13 @@ export function createApp(kit) {
       if (!half(slotAt('horde.run'))) store.set('horde.at', null);
       // A day on which you turned round at the first corner isn't a day on which you played.
       if (s.books.pay.n) { const today = kit.today(); for (const list of ['horde.days', 'horde.played']) store.set(list, [...new Set([...store.get(list, []), today, ...(st.day ? [st.day] : [])])].slice(-60)); }
-      if (st.mode !== 'free') send(`horde/${encodeURIComponent(st.day || st.code)}`, s.result).catch(() => {});
+      if (st.mode !== 'free') send(`horde/${encodeURIComponent(st.day || st.code)}`, s.result).then((r) => {
+        if (r.saved || r.score === s.result.score) return;
+        // Somebody had their go on another device.
+        s.result = { ...s.result, score: r.score, elsewhere: 1 };
+        if (!moved(s)) keep(s);
+        toast('You had already finished this road on another device. That one counts.');
+      }, (e) => { if (!e.offline) toast(`This one doesn\u2019t count. ${e.message}`); });
       sync();
     },
     isBest: (s) => Boolean(s.best),
@@ -207,7 +212,7 @@ export function createApp(kit) {
       const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, MODES[st.mode].rows || ROWS, hand))[row][lane]?.k] || '').join('');
       const what = st.day ? `As Advertised, ${kit.nice(st.day, { day: 'numeric', month: 'long' })}` : st.code ? `As Advertised, ${st.code}` : 'As Advertised';
       const text = `${what}: ${num(r.score)} points with ${LEADERS[r.leader].name}. ${r.won ? 'Won it' : `Got to stop ${r.stops}`}.\n${signs}${r.won ? '\u{1F3C6}' : '\u{1FAA6}'}`;
-      const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : kit.inviteUrl();
+      const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : `${kit.inviteUrl()}#horde${st.day ? '/' + st.day : ''}`;
       if (navigator.share) await navigator.share({ text, url });
       else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copied. Paste it to your friends.'); }
     }),

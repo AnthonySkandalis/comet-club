@@ -71,6 +71,7 @@ export class Fight {
     }
     this.refresh();
     this.road = plan(spec, this.s);
+    if (saved) this.next = this.road.items.filter((i) => i.at <= this.far).length; // a newer version may lay it a little differently
     this.worth = crowdOf(spec.depth); // what a road's worth of zombies is worth
     this.tune();
     this.sort();

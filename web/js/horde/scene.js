@@ -682,7 +682,7 @@ export function portrait(name, o = {}, c = document.createElement('canvas')) {
   c.width = wide;
   c.height = size;
   const key = JSON.stringify([name, size, o]);
-  const pen = c.getContext('2d');
+  const pen = c.getContext('2d', { willReadFrequently: Boolean(o.fit) });
   if (album.has(key)) { pen.drawImage(album.get(key), 0, 0); return c; }
   try {
     if (!studio || studio.gl.isContextLost()) studio = new Stage(document.createElement('canvas'), { clear: true });

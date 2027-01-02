@@ -219,6 +219,8 @@
 .horde .chosen h2 { font-size: 27px; }
 .horde .chosen .stand { min-height: 200px; }
 .horde .facts { display: grid; gap: 10px; }
+.horde .green { background: var(--c); border-radius: 22px; padding: 16px 18px 18px; display: grid; gap: 10px; }
+.horde .green h2 { font-size: 19px; }
 .horde .facts li { display: grid; grid-template-columns: 22px 1fr; gap: 11px; line-height: 1.32; }
 .horde .facts .ic { color: var(--hot); }
 .horde .rank { display: grid; gap: 6px; }

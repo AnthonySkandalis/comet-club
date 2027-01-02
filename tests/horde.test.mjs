@@ -413,6 +413,18 @@ test('a save from who knows where can\u2019t break anything', () => {
   for (const bad of [{ score: 9e6 }, { kills: 90000 }, { stops: 0 }, { secs: 1 }, { leader: 'constructor' }, { crew: ['toString'] }, { crew: 'chef' }, { level: 1.5 }, { most: '60' }]) assert.ok(!believable({ ...ok, ...bad }), JSON.stringify(bad));
 });
 
+test('a run with something in it that nobody knows any more still pays', () => {
+  const st = begin({ seed: 5, leader: 'sarge' }), run = new Run(st), m = S.fresh('me');
+  st.b.leader = 'gone';
+  st.b.relics.push('gone');
+  Object.assign(st.b.perks, { gone: 2 });
+  st.b.up = { ...st.b.up, gone: 1 };
+  st.stats.roads = 3;
+  assert.ok(Object.values(statsOf(st.b)).every((n) => Number.isFinite(n)));
+  run.giveUp();
+  assert.ok(S.settle(m, st).pay.n > 0);
+});
+
 test('everything the game is made of is kept for when there is no connection', () => {
   const sw = readFileSync(new URL('../web/sw.js', import.meta.url), 'utf8');
   const kept = [...sw.matchAll(/\['app'[^\]]+\]/g)].flatMap((m) => [...m[0].matchAll(/'([a-z]+)'/g)].map((x) => x[1]));

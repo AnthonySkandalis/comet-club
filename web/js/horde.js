@@ -1,6 +1,6 @@
 // As Advertised: the game from the fake ads, only this one exists. This is just the front door, with what the front page
 // needs to know. The game itself lives in horde/, and is only fetched when somebody opens it.
-import { store } from './store.js';
+import { store, api, signedIn } from './store.js';
 import { COLORS, drawComet } from './art.js';
 import { parseCode, randomCode } from './generate.js';
 import { h, toast, act } from './ui.js';
@@ -73,6 +73,13 @@ export function createHorde(kit) {
       if (!mine?.done || day()) return false;
       store.set('horde.day.' + today(), { result: { score: mine.result ?? 0, elsewhere: 1 } });
       return true;
+    },
+    /** What was built on this phone on its own. The game needn't be open for the clubhouse to hear about it. */
+    async flush() {
+      const save = store.get('horde.meta'), played = store.get('horde.played', []);
+      if (!signedIn() || !save) return;
+      try { await api('POST', 'crew', { save, played }); } catch { return; } // next time
+      store.set('horde.played', store.get('horde.played', []).filter((d) => !played.includes(d)));
     },
     page: async (id, what) => {
       const wait = setTimeout(() => kit.show(h('div.page', { role: 'status' }, h('h1', {}, 'Loading'), h('p', {}, 'The ad starts in a moment.'))), 350);

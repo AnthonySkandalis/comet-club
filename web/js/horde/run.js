@@ -7,6 +7,8 @@ import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, PERK_SLOTS } from '
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
 export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
 /** What everybody gets when it has to be fair. */
+/** The shape of a run. Raise it and every run that somebody is in the middle of is gone, tins and all: a new field with a default is nearly always better. */
+export const VERSION = 1;
 export const FAIR = { rank: 5, up: { bunks: 4, range: 3, workshop: 3, canteen: 4, radio: 1, list: 1, cashbox: 2 } };
 const LANES = [0, 1, 2];
 export const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no room for them, and what all of them together do at most
@@ -96,7 +98,7 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   b.rerolls = 1 + s.rerolls;
   b.bans = 1 + s.bans;
   const st = {
-    v: 1, seed, mode, code, day, threat, b, open: open || everything(), world: 0, row: -1, lane: 1, map: null, been: [], now: { k: 'map' }, queue: [], picks: 0, cards: null, dealt: 0, rolls: 0, road: null, mods: {},
+    v: VERSION, seed, mode, code, day, threat, b, open: open || everything(), world: 0, row: -1, lane: 1, map: null, been: [], now: { k: 'map' }, queue: [], picks: 0, cards: null, dealt: 0, rolls: 0, road: null, mods: {},
     stats: { kills: 0, worth: 0, roads: 0, elites: 0, bosses: 0, cash: 0, lost: 0, joined: 0, most: 0, ticks: 0, tally: {}, seen: {}, evo: 0, duo: 0, level: 0, picked: {}, perfect: 0, wins: 0, slain: [], spent: 0, swaps: 0, gone: [] },
     over: '', score: 0,
   };

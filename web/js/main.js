@@ -963,6 +963,7 @@ async function claim(code) {
   await flushRounds();
   flushPuzzles();
   nine.flush();
+  horde.flush();
 }
 function claimSheet() {
   const code = h('input', { maxlength: '8', autocapitalize: 'characters', autocomplete: 'one-time-code', placeholder: 'ABCD2345', required: true });
@@ -970,6 +971,8 @@ function claimSheet() {
     h('form.stack', { onsubmit: async (e) => { e.preventDefault(); try { await claim(code.value); d.close(); go(''); toast(`Welcome back, ${me().name}`); } catch (err) { toast(err.message); } } }, h('label.field', {}, 'Your code', code), h('button.btn.hot', { type: 'submit' }, 'Sign in')));
 }
 
+/** The page a link was going to, for whoever has to stop at the door first. */
+const wanted = () => (location.hash === '#club' ? '' : location.hash.slice(1));
 async function welcome() {
   applyTheme(themeFor(today));
   const invited = store.get('invite');
@@ -1002,11 +1005,12 @@ async function welcome() {
         flushCodes();
         flushPuzzles();
         nine.flush();
-        go('');
+        horde.flush();
+        go(wanted());
         toast(`Welcome to ${r.me.club.name}`);
       } catch (err) { toast(err.message); submit.disabled = false; }
     } }, h('label.field', {}, 'Your name, as shown on leaderboards', name), h('div.field', {}, 'Your comet', colorPicker(color, (c) => { color = c; store.set('color', c); })), which, submit),
-    h('div.stack', {}, h('button.text', { type: 'button', onclick: claimSheet }, 'I already play'), h('button.text', { type: 'button', onclick: () => { store.set('solo', true); go(''); } }, 'Just let me play'))));
+    h('div.stack', {}, h('button.text', { type: 'button', onclick: claimSheet }, 'I already play'), h('button.text', { type: 'button', onclick: () => { store.set('solo', true); go(wanted()); } }, 'Just let me play'))));
 }
 
 // ---- Routing ---------------------------------------------------------------
@@ -1015,8 +1019,10 @@ const oops = (e) => { toast(e.message || 'Something went wrong'); if (!app.child
 function go(hash) {
   if (location.hash.slice(1) === hash) route(); else location.hash = hash;
 }
+let stale = false; // a newer version has taken over since this page was loaded
 function route() {
   const [page, id, extra] = location.hash.slice(1).split('/');
+  if (stale && (!page || page === 'horde')) { stage?.destroy(); stage = null; location.reload(); return; } // nothing gets lost on these two
   today = dayKey();
   if (page === 'holes') return holesPage().catch(oops);
   if (page === 'hole' && /^\d+$/.test(id || '')) return holePage(id).catch((e) => { oops(e); go('holes'); });
@@ -1056,9 +1062,16 @@ function route() {
   return home();
 }
 
+/** What the club did weeks ago is only a question away. Here it takes up room, until nothing else fits any more. */
+function tidyUp() {
+  const first = addDays(today, -21);
+  try { for (const k of Object.keys(localStorage)) { const d = /^cc\.(?:suite|club)\.(\d{4}-\d\d-\d\d)$/.exec(k)?.[1]; if (d && d < first) store.del(k.slice(3)); } } catch { /* private mode */ }
+}
 async function start() {
   applyTheme(themeFor(today));
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  let first = !navigator.serviceWorker?.controller; // the first worker ever comes with this page: only the ones after it are newer
+  navigator.serviceWorker?.addEventListener('controllerchange', () => { stale ||= !first; first = false; });
   navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.go === 'string') go(e.data.go.slice(1)); });
   const [levels] = await Promise.all([fetch('levels.json').then((r) => r.json()), ...['rooms', 'words', 'nines'].map(async (b) => { banks[b] = await (await fetch(`${b}.json`)).json(); }), document.fonts.load('20px Dela').catch(() => {}), document.fonts.load('600 20px Familjen').catch(() => {})]);
   bank = levels;
@@ -1070,10 +1083,14 @@ async function start() {
     if (!signedIn()) { try { await claim(link); } catch { /* falls through to the welcome page */ } }
     if (standalone || !ios) history.replaceState(null, '', plain());
   }
+  // Signed in, but the connection went before we heard who you are.
+  if (signedIn() && !me()) try { store.set('me', (await api('GET', 'me')).me); } catch { /* next time */ }
+  tidyUp();
   addEventListener('hashchange', route);
-  addEventListener('online', () => { flushRounds(); flushCodes(); flushPuzzles(); nine.flush(); });
+  addEventListener('online', () => { flushRounds(); flushCodes(); flushPuzzles(); nine.flush(); horde.flush(); });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) return;
+    navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {}); // an installed app is hardly ever loaded again
     // Refresh the front page when it comes back, and roll over at midnight.
     if ((!stage || location.hash === '#once') && ['', 'golf', ...[...timed, ...social, nine, horde].map((g) => g.id)].includes(location.hash.slice(1)) && !document.querySelector('dialog,form')) { today = dayKey(); route(); }
   });

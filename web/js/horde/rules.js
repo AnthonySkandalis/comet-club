@@ -97,12 +97,13 @@ const BASE = {
 export function statsOf(b) {
   const s = { ...BASE };
   const add = (from, times = 1) => { for (const k in from) s[k] += from[k] * times; };
-  for (const p in b.perks) add(PERKS[p].per, b.perks[p]);
-  for (const r of b.relics) add(RELICS[r].s);
-  for (const u in b.up) if (b.up[u]) add(HIDEOUT[u].s, b.up[u]);
+  // What a run from another version has and this one doesn't know is worth nothing, but it's no reason to fall over.
+  for (const p in b.perks) add(PERKS[p]?.per, b.perks[p]);
+  for (const r of b.relics) add(RELICS[r]?.s);
+  for (const u in b.up) if (b.up[u]) add(HIDEOUT[u]?.s, b.up[u]);
   for (let i = 0; i < Math.min(b.threat, THREATS.length); i++) add(THREATS[i].s);
   s.foe += TUNE.harder * b.threat;
-  const leader = LEADERS[b.leader];
+  const leader = LEADERS[b.leader] || LEADERS.sarge;
   add(b.rank >= 5 ? leader.plus.s : leader.s);
   s.dmg += 0.02 * Math.max(0, b.rank - 1);
   s.grown = 1 + s.grow * (b.grown || 0);

@@ -40,7 +40,7 @@ export function road(app, run, { over, leave, save }) {
   const canvas = h('canvas', { 'aria-hidden': 'true' });
   let view;
   const look = () => { view = new View(canvas, { color: app.color, calm: app.calm }); view.begin(f); };
-  const learning = Boolean(st.road.first) && !app.knows('ropes');
+  const learning = !app.knows('ropes'); // whichever road it is that somebody starts on
   const L = LEADERS[b.leader];
 
   // ---- What's on top of the picture
@@ -212,14 +212,14 @@ export function road(app, run, { over, leave, save }) {
     app.play('tick');
     const d = note('Paused', h('div.pair', {}, app.switchButton('sound'), app.switchButton('music')), h('button.btn.line', { type: 'button', onclick: () => { d.close(); leave(); } }, 'Leave it for later'), h('p.small', {}, 'It\u2019s saved. The cards stay on the table.'));
   }
-  function pause(why) {
+  function pause(why, title = 'Paused') {
     if (busy || f.over) return;
     busy = 'pause';
     keep();
     audio.play('tick');
     audio.hush(true);
     held.clear();
-    open(h('div.paused', { role: 'dialog', 'aria-label': 'Paused' }, h('h2', {}, 'Paused'), h('p', {}, why || pick(SAYS.pause)),
+    open(h('div.paused', { role: 'dialog', 'aria-label': title }, h('h2', {}, title), h('p', {}, why || pick(SAYS.pause)),
       h('button.btn.hot', { type: 'button', onclick: () => { audio.hush(false); audio.play('tick'); close(); } }, 'Carry on'),
       h('button.btn.line', { type: 'button', onclick: () => { audio.play('tick'); crewSheet(run); } }, 'Your crew'),
       h('div.pair', {}, app.switchButton('sound'), app.switchButton('music')),
@@ -253,7 +253,7 @@ export function road(app, run, { over, leave, save }) {
 
   // ---- Fingers, mice and keys
 
-  const fingers = new Map(); // where each of them was: whichever moves, steers
+  const fingers = new Map(), other = new Map(); // where each of them was: whichever moves, steers. And what a second one is on
   const on = (target, type, fn, o) => { target.addEventListener(type, fn, o); return () => target.removeEventListener(type, fn, o); };
   const KEYS = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right' };
   const off = [
@@ -272,6 +272,14 @@ export function road(app, run, { over, leave, save }) {
       fingers.set(e.pointerId, e.clientX);
     }),
     ...['pointerup', 'pointercancel'].map((t) => on(el, t, (e) => fingers.delete(e.pointerId))),
+    // A browser only makes a click of the first finger on the glass, and here that one is steering.
+    on(el, 'pointerdown', (e) => { if (e.pointerType === 'touch' && !e.isPrimary) other.set(e.pointerId, e.target.closest('button')); }, true),
+    on(el, 'pointerup', (e) => {
+      const b = other.get(e.pointerId);
+      other.delete(e.pointerId);
+      if (b && document.elementFromPoint(e.clientX, e.clientY)?.closest('button') === b) b.click();
+    }),
+    on(el, 'pointercancel', (e) => other.delete(e.pointerId)),
     on(window, 'keydown', (e) => {
       if (document.querySelector('dialog[open]')) return;
       if (e.key === 'Escape' || e.key === 'p') { if (busy === 'pause') { audio.hush(false); close(); } else if (busy === 'level') { if (!cover.hidden) aside(); } else pause(); e.preventDefault(); return; }
@@ -302,7 +310,7 @@ export function road(app, run, { over, leave, save }) {
       look();
       hud();
       audio.mood(st.road.kind === 'fight' ? 'road' : st.road.kind, st.road.world);
-      if (st.cards) cards();
+      if (st.cards) cards(); else if (f.t) pause('This is where you were. Whenever you\u2019re ready.', 'Welcome back');
       last = performance.now();
       raf = requestAnimationFrame(frame);
     },

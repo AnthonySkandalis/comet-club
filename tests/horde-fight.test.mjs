@@ -56,6 +56,12 @@ function lab(o = {}, s = {}) {
 const tick = (f, secs, fn) => { for (let t = 0; t < secs * 60; t++) { f.ups = 0; f.tail = 0; fn?.(t); f.step(); } };
 const HOW = { walking() {}, frozen(f, q) { q.ice = 1; }, stunned(f, q) { q.stun = 1; }, 'in front of a red light': (f) => f.last('stop', 1) };
 
+test('a fight from before a release finds its place again, also if the road was laid differently since', () => {
+  const o = spec({ kind: 'boss', boss: 'tank', depth: 6 }), f = playRoad(o, crew(), { most: 60 * 12 }), kept = JSON.parse(f.freeze());
+  assert.ok(kept.next > 0 && kept.next < f.road.items.length);
+  for (const next of [0, kept.next - 1, kept.next + 1, 99]) assert.equal(new Fight(o, structuredClone(f.b), JSON.stringify({ ...kept, next })).next, kept.next);
+});
+
 test('whatever gets thrown lands on somebody, whether they walk or not', () => {
   for (const [id, lv, evo, look] of [['pitcher', 1, 0, 'grenade'], ['roadworker', 1, 0, 'tar'], ['gamer', TOP, 1, 'bomb']]) for (const how in HOW) {
     let hit = 0;
