@@ -2,10 +2,10 @@
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, PARTS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
-import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, placeOf, PERK_SLOTS, TUNE } from './rules.js';
+import { dice, seedOf, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, placeOf, PERK_SLOTS, TUNE } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
-export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 }, practice: {} };
+export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 }, practice: {}, club: { at: 12, picks: 8, lift: 2 } };
 /** What everybody gets when it has to be fair. */
 /** The shape of a run. Raise it and every run that somebody is in the middle of is gone, tins and all: a new field with a default is nearly always better. */
 export const VERSION = 1;
@@ -131,11 +131,16 @@ function sensible({ st: { cards }, b, slots }, d) {
   const all = cards.map(worth);
   return all.indexOf(Math.max(...all));
 }
+/** Puts you right in front of a boss. */
+function before(st, boss) {
+  const { world: there } = BOSSES[boss], world = Math.min(there, there % 3 || 1);
+  return Object.assign(st, { world, row: ROWS - 1, map: null, bout: boss, ...(there !== world && { via: { [world]: there } }) });
+}
 /** Straight to a boss, to practise, with a crew like the one you would have by then. What there is of it is up to the dice. */
 export function spar({ boss, ...who }) {
   const st = begin({ ...who, mode: 'practice' }), run = new Run(st), { b } = st, d = dice(st.seed, 'spar');
-  const { world: there } = BOSSES[boss], world = Math.min(there, there % 3 || 1), { cards, relics, parts, gun, cash } = USUAL[world];
-  Object.assign(st, { world, row: ROWS - 1, map: null, parts: world, bout: boss, ...(there !== world && { via: { [world]: there } }) });
+  const { world } = before(st, boss), { cards, relics, parts, gun, cash } = USUAL[world];
+  st.parts = world;
   b.gun = d.pick(Object.keys(GUNS).filter((g) => GUNS[g].tier === gun));
   if (parts) b.parts = d.some(Object.keys(PARTS).filter((p) => !PARTS[p].no?.includes(b.gun)), parts);
   relics.forEach((n, tier) => { for (const r of d.some(st.open.relics.filter((x) => RELICS[x].tier === tier), n)) run.keep(r); });
@@ -146,6 +151,24 @@ export function spar({ boss, ...who }) {
   b.crew = Math.round(run.s.cap * 0.85);
   st.stats.most = headsOf(b);
   run.meet({ k: 'boss', boss });
+  return st;
+}
+
+/** How long everybody gets with the boss of the club, once it's there. */
+export const SWING = 70;
+/**
+ * A go at the boss of the club, on a day: the same leader and the same cards for everybody in every club. `left` is what
+ * there is left of it and `whole` what it had on Monday, in ordinary bosses.
+ */
+export function swing({ day, boss, left, whole }) {
+  const st = begin({ ...FAIR, seed: seedOf('club boss', day), mode: 'club', day, leader: dice('club boss', day, 'leader').pick(asOf(LEADERS, day)) }), run = new Run(st), d = dice(st.seed, 'swing');
+  const { world } = before(st, boss);
+  st.club = { secs: SWING, left, whole, foes: 0.6, bite: 1.9 / (1 + 0.25 * world) }; // less of a crowd, and harder hits: as hard wherever it lives
+  st.b.level = 20;
+  st.b.crew = Math.round(run.s.cap * 0.85);
+  st.stats.most = headsOf(st.b);
+  st.now = { k: 'deal', n: 0 };
+  st.queue = [{ k: 'gun', offers: d.some(asOf(GUNS, day).filter((g) => GUNS[g].tier === 2), 3) }, run.souvenirs(3, 'boss'), { k: 'bout' }];
   return st;
 }
 
@@ -170,7 +193,7 @@ export class Run {
   d(what, n = '') { return dice(this.st.seed, what, this.st.world, this.st.row, n); }
   get slots() { return this.s.slots; }
   /** How hard it is by now. */
-  get depth() { const { from = 0, step = 1 } = MODES[this.st.mode]; return from + step * (this.st.world * this.rows + Math.max(0, this.st.row)); }
+  get depth() { const { from = 0, step = 1, at } = MODES[this.st.mode]; return at ?? from + step * (this.st.world * this.rows + Math.max(0, this.st.row)); }
   /** What an amount of money comes to by now. */
   dear(n) { return Math.round(n * (1 + this.depth * TUNE.dear)); }
   get node() { return this.st.row >= 0 ? this.st.map[this.st.row][this.st.lane] : null; }
@@ -207,7 +230,7 @@ export class Run {
   }
   meet(n) {
     const { st } = this;
-    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, place: this.place, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1, ...(st.parts && { hard: 1 + TUNE.parts * st.parts }) };
+    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, place: this.place, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1, ...(st.parts && { hard: 1 + TUNE.parts * st.parts }), ...st.club };
     st.mods.foes = 0;
     st.now = { k: 'road' };
     st.saved = null;
@@ -234,6 +257,7 @@ export class Run {
     if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand, this.id, this.place); st.now = { k: 'map' }; }
     if (i.k === 'kiosk') this.shop(1);
     if (i.k === 'ambush') this.meet({ k: 'elite', scene: 'plain' });
+    if (i.k === 'bout') this.meet({ k: 'boss', boss: st.bout });
     if (i.k === 'part') i.offers = this.spares();
     if ((i.k === 'relic' || i.k === 'part') && !i.offers.length) this.next();
     if (i.k === 'deal') { st.picks += i.n; this.deal(i.rare); if (!st.cards) this.next(); }
@@ -258,7 +282,7 @@ export class Run {
     for (const z in f.met) stats.seen[z] = 1;
     st.saved = null;
     this.hold();
-    if (st.bout) { st.over = f.over; st.now = { k: 'end' }; stats.left = f.left; return; } // that was all there was to it
+    if (st.bout) { Object.assign(st, { over: f.over, now: { k: 'end' } }); stats.left = f.left; stats.points = f.left || !st.club ? f.points : Math.ceil(st.club.left * 1000); return; } // that was all there was to it
     st.score += Math.round(c.worth * 10);
     if (f.over === 'lost') { st.over = 'lost'; st.now = { k: 'end' }; return; }
     const n = this.node, s = this.s, { kind } = st.road;
@@ -364,13 +388,13 @@ export class Run {
     const { luck } = this.s;
     let deck = this.deck();
     if (!b.sp.length) deck = deck.filter(([, o]) => o.k === 'sp'); // nobody goes alone
-    const ahead = b.sp.length ? 0 : headStart(b.rank);
+    const ahead = b.sp.length ? 0 : headStart(b.rank), { lift = 0 } = MODES[st.mode];
     while (offers.length < n && deck.length) {
       let at = d.next() * deck.reduce((a, c) => a + c[0], 0), i = 0;
       while (i < deck.length - 1 && (at -= deck[i][0]) >= 0) i++;
       const [, o] = deck.splice(i, 1)[0];
       const good = d.chance(0.12 + 0.42 * luck) || (rare && !offers.some((x) => x.rare)) ? (d.chance(0.16 + 0.1 * luck) ? 2 : 1) : 0;
-      offers.push({ ...o, to: Math.min(TOP, o.lv + 1 + ahead + good), rare: Math.min(good, TOP - o.lv - 1 - ahead) });
+      offers.push({ ...o, to: Math.min(TOP, o.lv + 1 + ahead + good + lift), rare: clamp(TOP - o.lv - 1 - ahead - lift, 0, good) });
     }
     if (offers.length < n) offers.push({ k: 'people', id: 'people', n: 10, rare: 0 });
     if (offers.length < n) offers.push({ k: 'cash', id: 'cash', n: this.dear(30), rare: 0 });

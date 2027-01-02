@@ -8,7 +8,7 @@ import { DEEDS } from './save.js';
 import { dice } from './rules.js';
 import { mine, place, about, KIND } from './map.js';
 import { road } from './play.js';
-import { sparred, offer } from './bouts.js';
+import { sparred, swung, offer } from './bouts.js';
 import { applyTheme } from '../art.js';
 
 const GIFT = { people: (n) => `${n} people`, cash: (n) => `$${n}`, card: () => 'A card', training: () => 'A lesson' };
@@ -37,7 +37,7 @@ const scenery = (id, color) => { const [cast, o] = (STAND[id] || STAND.busstop)(
 
 /** slot is { key, st }: where it's kept, and all there is to know about it. */
 export function trip(app, slot) {
-  const run = new Run(slot.st), { st, b } = run, { kit } = app, home = st.bout ? 'horde/practice' : 'horde';
+  const run = new Run(slot.st), { st, b } = run, { kit } = app, home = st.club ? 'horde/boss' : st.bout ? 'horde/practice' : 'horde';
   const page = (...nodes) => {
     applyTheme(THEMES[run.place]);
     const el = steady(h(`div.page.horde.trip.w${run.place}`, {}, purse(app, run, kit.back(home)), ...nodes));
@@ -157,7 +157,7 @@ export function trip(app, slot) {
         h('p.small', {}, 'The road goes on for as long as you do. The win is yours either way, and every stop after this one still counts.'));
     },
     deal() { run.next(); draw(); },
-    end() { (st.bout ? sparred : ending)(app, slot, run); },
+    end() { (st.club ? swung : st.bout ? sparred : ending)(app, slot, run); },
   };
 
   function fight() {

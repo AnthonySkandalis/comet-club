@@ -24,8 +24,10 @@ const HABITS = {
   hand: [['tap', 'swipe', 'pinch'], ['ad', 'tap', 'swipe', 'pinch', 'swipe']],
 };
 
+/** The health of an ordinary one. */
+export const healthy = (f, id) => f.might * TUNE.boss * BOSSES[id].hp * (1 + f.s.bossX) * f.foe;
 export function arrive(f, id, share = 1) {
-  const { left } = f.spec, one = f.might * TUNE.boss * BOSSES[id].hp * (1 + f.s.bossX) * f.foe; // the health of an ordinary one
+  const { left } = f.spec, one = healthy(f, id);
   const hp = Math.round(one * (left || share));
   const body = (o) => {
     const q = { i: ++f.id, k: 'boss', boss: id, x: 0, y: FAR + 1, h: 1, b: 0, v: 0, c: 0, ph: 0, t: 0, ...BODY[id], act: '', a: 0, wait: 150, turn: 0, stage: 0, dx: 0, dy: 0, ...(left && { one }), ...o };

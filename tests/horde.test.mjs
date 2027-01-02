@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
 import { Dice, statsOf, kitOf, gunOf, fitting, costOf, leaderOf, canEvolve, seedOf, asOf, placeOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
-import { chart, begin, spar, everything, wayOf, legsOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
+import { chart, begin, spar, swing, SWING, everything, wayOf, legsOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
 import { POWERS, plan } from '../web/js/horde/road.js';
@@ -12,7 +12,9 @@ import { model, MODELS } from '../web/js/horde/models.js';
 import { boardAt } from '../web/js/horde/scene.js';
 import { STANDS, YARD } from '../web/js/horde/trinkets.js';
 import { playRoad, playRun, pickCard } from '../scripts/horde-bot.mjs';
-import { believable } from '../worker/src/horde.js';
+import { bossOf, clubHealth, clubTins, clubKey, WEEKS } from '../web/js/horde/week.js';
+import { addDays } from '../web/js/engine.js';
+import { believable, possible } from '../worker/src/horde.js';
 
 const { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, WORLDS, SCENES, HIDEOUT, THREATS, EVENTS, GUNS, PARTS, FAUNA, ROWS, TOP } = D;
 const ids = Object.keys;
@@ -445,6 +447,43 @@ test('practice: any boss, with the kind of crew you would have by then, and that
   assert.deepEqual([st.over, st.now.k, st.stats.left, st.score, st.stats.bosses], ['won', 'end', 0, 0, 0]);
   assert.ok(st.stats.ticks > 600);
 });
+/** Everything between you and the boss of the club, and then the boss. */
+function go(st, seed = 1) {
+  const run = new Run(st), d = new Dice(seed);
+  while (st.now.k !== 'road') { if (st.cards) pickCard(run, d); else if (st.now.offers) run.pick(d.int(0, st.now.offers.length - 1)); else run.next(); }
+  run.after(playRoad(st.road, st.b, { skill: 0.9, seed }));
+  return run;
+}
+test('the boss of the club: the same go for everybody, and what you did to it is all that counts', () => {
+  for (const [i, boss] of ids(BOSSES).entries()) {
+    const at = { day: addDays(WEEKS, i), boss, left: 9, whole: 11 }, st = swing(at);
+    assert.deepEqual(swing(at), st);
+    const less = swing({ ...at, left: 2, whole: 30 });
+    assert.deepEqual([less.cards, less.b, less.queue], [st.cards, st.b, st.queue], 'however much of it is left');
+    assert.notDeepEqual(swing({ ...at, day: addDays(at.day, 1) }).cards, st.cards);
+    assert.deepEqual(JSON.parse(JSON.stringify(st)), st);
+    const { b, stats } = go(st, i + 1).st;
+    assert.ok(st.cards === null && !st.picks && !st.queue.length, 'all of the cards are on the table');
+    assert.ok(b.sp.length >= 3 && GUNS[b.gun].tier === 2 && b.relics.length === 1, JSON.stringify([b.sp, b.gun, b.relics]));
+    assert.deepEqual([st.road.kind, st.road.boss, st.road.place, st.road.secs, st.now.k, st.score, stats.bosses], ['boss', boss, BOSSES[boss].world, SWING, 'end', 0, 0]);
+    assert.ok(stats.points > 100 && stats.points < 9000 && stats.left > 0, `${boss}: ${stats.points}`);
+    assert.ok(Math.abs(9 * (1 - stats.left) * 1000 - stats.points) < 30, `${stats.left} left and ${stats.points} off`);
+    assert.ok(possible({ dmg: stats.points, secs: Math.round(stats.ticks / 60), leader: b.leader, crew: b.sp.map((m) => m.id) }));
+    // Whoever has the last word gets what there was, and not a point more.
+    const last = swing({ ...at, left: 0.123 });
+    go(last, i + 1);
+    assert.deepEqual([last.stats.points, last.stats.left, last.over], [123, 0, 'won'], boss);
+  }
+});
+
+test('a club gets another boss every week, and a bigger one when it beat the last', () => {
+  const weeks = Array.from({ length: 60 }, (_, i) => bossOf(addDays(WEEKS, 7 * i)));
+  weeks.forEach((b, i) => assert.ok(BOSSES[b] && b !== weeks[i + 1], `week ${i}: ${b}`));
+  assert.equal(new Set(weeks).size, ids(BOSSES).length, 'everybody gets a turn');
+  assert.ok(clubHealth(2, 4) > clubHealth(1, 4) && clubHealth(1, 5) > clubHealth(1, 4) && clubHealth(1, 0) === clubHealth(1, 1));
+  assert.ok(clubTins(1, 0) > 0 && clubTins(1, 3) > clubTins(1, 2) && clubTins(99, 7) < 5000);
+});
+
 test('today\u2019s road is the same for everybody, whatever they have at home', () => {
   const day = '2027-02-03', a = begin(opts('daily', 5, { day, leader: leaderOf(day) })), b = begin(opts('daily', 5, { day, leader: leaderOf(day) }));
   assert.deepEqual(a, b);
@@ -485,6 +524,7 @@ test('deeds: nothing is locked for good, and nothing is given away twice', () =>
   for (const [c, o] of [['z', ZOMBIES], ['r', RELICS], ['p', PARTS], ['l', SPECIALISTS], ['d', DUOS], ['b', BOSSES], ['e', EVENTS]]) for (const id in o) m.seen[`${c}.${id}`] = 1;
   for (const k of ['most', 'level', 'held', 'elites', 'evo', 'duo', 'alone', 'pets', 'roads', 'stops', 'threat', 'pistols', 'parts']) m.best[k] = 1e6;
   m.up = { ...FULL };
+  for (let w = 0; w < 10; w++) m.got[clubKey(addDays(WEEKS, 7 * w))] = 100;
   S.reward(m);
   assert.deepEqual(ids(S.DEEDS).filter((d) => !m.deeds[d]), []);
   assert.ok(ids(m.seen).length < 240, 'tidy() keeps all of it');
@@ -513,13 +553,27 @@ test('two devices, one save: nothing is lost, nothing counts twice', () => {
   for (const h in HIDEOUT) for (let l = 1; l < HIDEOUT[h].top; l++) assert.ok(costOf(h, l) > costOf(h, l - 1));
 });
 
+test('what the clubhouse gives you counts once, on however many devices', () => {
+  const a = S.fresh('a'), b = S.fresh('b'), won = { by: {}, got: { [clubKey(WEEKS)]: 170 } };
+  assert.ok(clubKey(WEEKS) < clubKey(addDays(WEEKS, 7)));
+  let x = S.tidy(S.merge(a, won)), y = S.tidy(S.merge(b, won));
+  x = S.merge(S.merge(x, y), S.merge(y, x));
+  assert.equal(S.tinsOf(x), 170);
+  assert.equal(S.tinsOf(S.merge(x, { by: {}, got: { [clubKey(WEEKS)]: 220 } })), 220, 'one more go, sent in late');
+  assert.deepEqual(S.reward(x), ['club1']);
+  const { got, ...old } = a; // from before there was such a thing
+  assert.equal(S.tinsOf(old), 0);
+  assert.equal(S.tinsOf(S.tidy(S.merge(old, won))), 170);
+  assert.deepEqual(S.tidy({ ...a, got: { c20270104: 1e12, '<b>': 3, c1: 'x' } }).got, { c20270104: 5000 });
+});
+
 test('a save from who knows where can\u2019t break anything', () => {
   for (const junk of [null, undefined, 1, 'x', [], {}, { by: null }, { by: 3 }]) assert.equal(S.tidy(junk), null, JSON.stringify(junk));
   const m = S.tidy({
     v: 9, dev: '<b>', by: { a: { tins: -5, lead: { sarge: 1e99, nana: 'x' }, n: { runs: -3, kills: 2.7 } }, '<script>': { tins: 9 }, b: null, c: { tins: 'many' } }, up: { bunks: 99, moat: 3, constructor: 5, range: -2 },
     deeds: { win: 5, constructor: 1, toString: 1, nonsense: 1 }, seen: { 'z.dog': 7, '../x': 1 }, best: { score: Infinity, stops: 12.9 }, extra: 1,
   });
-  assert.deepEqual(m, { v: 1, dev: 'x', by: { a: { tins: 0, lead: { sarge: 1e9 }, n: { kills: 2 } }, b: { tins: 0, lead: {}, n: {} }, c: { tins: 0, lead: {}, n: {} } }, up: { bunks: 10 }, deeds: { win: 1 }, seen: { 'z.dog': 1 }, best: { stops: 12 } });
+  assert.deepEqual(m, { v: 1, dev: 'x', by: { a: { tins: 0, lead: { sarge: 1e9 }, n: { kills: 2 } }, b: { tins: 0, lead: {}, n: {} }, c: { tins: 0, lead: {}, n: {} } }, up: { bunks: 10 }, deeds: { win: 1 }, seen: { 'z.dog': 1 }, best: { stops: 12 }, got: {} });
   S.tale(m); S.openTo(m); S.reward(m); S.tinsOf(m);
   for (const r of [{}, { score: 1 }, null]) assert.ok(!believable(r ?? {}));
   const ok = { score: 40000, stops: 9, kills: 900, bosses: 1, most: 60, level: 20, secs: 500, won: 0, leader: 'sarge', crew: ['chef'] };

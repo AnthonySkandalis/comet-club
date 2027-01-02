@@ -209,6 +209,16 @@
 .horde .news b { display: block; font: 400 16px/1.2 Dela, sans-serif; }
 .horde .news small { font-size: 14px; }
 
+/* The boss of the club */
+.horde .health { display: grid; gap: 9px; }
+.horde .health > div { display: flex; align-items: baseline; gap: 10px; font-weight: 700; }
+.horde .health .big { font-size: min(52px, 14vw); font-weight: 400; font-variant-numeric: tabular-nums; }
+.horde .bar.red { height: 15px; }
+.horde .bar.red i { background: #FF5C8A; }
+.horde .daily .bar { width: 100%; }
+.horde .goes .bar { height: 7px; margin: 4px 0 2px; }
+.horde .goes .bar i { background: var(--b); }
+
 /* The front page */
 .horde.hub { gap: 22px; }
 .horde .advert { position: relative; aspect-ratio: 5 / 4; overflow: hidden; border-radius: 22px; border: 3px solid var(--ink); background: #8ED1F5; }

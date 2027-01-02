@@ -6,7 +6,7 @@
 // ---- `with` is the perk that suits it best, `no` are the ones it gets nothing out of.
 
 /** From when on the second edition counts, on the roads that everybody gets: see asOf in rules.js. A Monday, like every week. */
-const SECOND = '2027-01-04';
+export const SECOND = '2027-01-04';
 
 export const GUNS = {
   pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing. One bullet, one zombie.', bosses: 1, hordes: 1, dmg: 10, rate: 2.2, range: 23 },

@@ -66,6 +66,8 @@ export const DEEDS = {
   rank2: deed('Golden Handshake', 'Get a leader to rank ten.', 10, (T) => T.rank, { tins: 800 }),
   home: deed('Home Improvement', 'Finish something in the hideout.', 1, (T) => T.done, { tins: 150 }),
   parts: deed('Some Assembly Required', 'Have six parts on your gun at once.', 6, (T) => T.best.parts, { tins: 150 }),
+  club1: deed('Many Hands', 'Be in a club when it beats its boss.', 1, (T) => T.club, { tins: 100 }),
+  club2: deed('Management Consultants', 'Beat the boss of your club ten times.', 10, (T) => T.club, { tins: 600 }),
 };
 const locked = { sp: new Set(), leader: new Set(), relic: new Set() };
 for (const d of Object.values(DEEDS)) for (const k in locked) if (d.gives[k]) locked[k].add(d.gives[k]);
@@ -74,7 +76,7 @@ export const keyTo = (kind, id) => Object.keys(DEEDS).find((d) => DEEDS[d].gives
 
 // ---- The save itself
 
-export const fresh = (dev) => ({ v: 1, dev, by: { [dev]: { tins: 0, lead: {}, n: {} } }, up: {}, deeds: {}, seen: {}, best: {} });
+export const fresh = (dev) => ({ v: 1, dev, by: { [dev]: { tins: 0, lead: {}, n: {} } }, up: {}, deeds: {}, seen: {}, best: {}, got: {} });
 const most = (a = {}, b = {}) => { const o = { ...a }; for (const k in b) if (b[k] > 0) o[k] = Math.max(o[k] || 0, b[k]); return o; };
 /** Two saves become one. The order doesn't matter, and neither does doing it again. */
 export function merge(a, b) {
@@ -84,7 +86,7 @@ export function merge(a, b) {
     const p = a.by[dev] || {}, q = b.by[dev] || {};
     by[dev] = { tins: Math.max(p.tins || 0, q.tins || 0), lead: most(p.lead, q.lead), n: most(p.n, q.n) };
   }
-  return { v: 1, dev: a.dev, by, up: most(a.up, b.up), deeds: most(a.deeds, b.deeds), seen: most(a.seen, b.seen), best: most(a.best, b.best) };
+  return { v: 1, dev: a.dev, by, up: most(a.up, b.up), deeds: most(a.deeds, b.deeds), seen: most(a.seen, b.seen), best: most(a.best, b.best), got: most(a.got, b.got) };
 }
 /** What comes from somebody else's computer is only believed if it looks like a save. */
 export function tidy(m) {
@@ -97,7 +99,7 @@ export function tidy(m) {
   for (const k in m.up || {}) if (Object.hasOwn(HIDEOUT, k) && m.up[k] >= 1) up[k] = Math.min(HIDEOUT[k].top, Math.floor(m.up[k]));
   const deeds = {};
   for (const k in m.deeds || {}) if (Object.hasOwn(DEEDS, k)) deeds[k] = 1;
-  return { v: 1, dev: isId(String(m.dev)) ? String(m.dev) : 'x', by, up, deeds, seen: nums(m.seen, 1), best: nums(m.best) };
+  return { v: 1, dev: isId(String(m.dev)) ? String(m.dev) : 'x', by, up, deeds, seen: nums(m.seen, 1), best: nums(m.best), got: nums(m.got, 5000) };
 }
 
 const sum = (m, get) => Object.values(m.by).reduce((n, d) => n + (get(d) || 0), 0);
@@ -106,6 +108,7 @@ export const rankFor = (m, leader) => Math.max(1, rankOf(pointsOf(m, leader)));
 function balance(m) {
   let n = sum(m, (d) => d.tins);
   for (const id in m.deeds) n += DEEDS[id]?.gives.tins || 0;
+  for (const k in m.got) n += m.got[k]; // what the clubhouse gave you: the same everywhere, so it can't count twice
   for (const id in m.up) for (let l = 0; l < m.up[id]; l++) n -= costOf(id, l);
   return n;
 }
@@ -120,7 +123,7 @@ export function tale(m) {
   for (const k in m.seen) { const [c] = k.split('.'); kinds[c] = (kinds[c] || 0) + 1; }
   return {
     n, best, seen: (c) => kinds[c] || 0, has: (k) => (m.seen[k] ? 1 : 0), rank: Math.max(...Object.keys(LEADERS).map((l) => rankFor(m, l))),
-    done: Object.keys(m.up).filter((id) => HIDEOUT[id].top > 1 && m.up[id] >= HIDEOUT[id].top).length,
+    done: Object.keys(m.up).filter((id) => HIDEOUT[id].top > 1 && m.up[id] >= HIDEOUT[id].top).length, club: Object.keys(m.got || {}).length,
   };
 }
 /** Who and what can turn up in a run. */

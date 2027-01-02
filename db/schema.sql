@@ -271,6 +271,29 @@ create table if not exists horde_days (
   day date not null,
   primary key (player_id, day)
 );
+-- As Advertised again: the boss of a club, one a week (week is its Monday). Everybody has a go at it once a day, and what
+-- is left of it is hp less all of the goes together. Nothing else is kept, so a go that arrives late still counts.
+create table if not exists club_bosses (
+  club_id int not null references clubs(id) on delete cascade,
+  week date not null,
+  boss text not null,
+  level smallint not null,
+  hp int not null,
+  fell_at timestamptz,
+  fell_by int references players(id) on delete set null,
+  primary key (club_id, week)
+);
+create table if not exists swings (
+  player_id int not null references players(id) on delete cascade,
+  day date not null,
+  club_id int not null references clubs(id) on delete cascade,
+  week date not null,
+  dmg int not null,
+  facts jsonb not null,
+  created_at timestamptz not null default now(),
+  primary key (player_id, day)
+);
+create index if not exists swings_club on swings(club_id, week);
 -- One row per player per day on which they played anything daily: what streaks and reminders look at.
 -- New games go at the end, so the view keeps its shape.
 create or replace view active_days as
@@ -278,7 +301,8 @@ create or replace view active_days as
   union select player_id, day from guesses union select player_id, day from drawings
   union select player_id, day from slides union select player_id, day from machines
   union select player_id, played from nines
-  union select player_id, day from horde_runs where day is not null and score > 0 union select player_id, day from horde_days;
+  union select player_id, day from horde_runs where day is not null and score > 0 union select player_id, day from horde_days
+  union select player_id, day from swings where dmg > 0;
 -- When a day's table closes in All At Once: once the day is over for everybody in the club who has been around
 -- lately, wherever they live. If nobody has, everybody counts.
 create or replace function closes_at(club int, d date) returns timestamptz language sql stable

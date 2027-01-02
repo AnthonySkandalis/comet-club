@@ -1,13 +1,15 @@
 // Everything behind the pages: what is kept where, which run you're on, and what the clubhouse gets to hear.
 import { h, toast, act } from '../ui.js';
-import { store, api, signedIn, send } from '../store.js';
+import { store, api, signedIn, send, flushOutbox } from '../store.js';
 import { sound } from '../sound.js';
 import { COLORS, applyTheme } from '../art.js';
 import { parseCode } from '../generate.js';
 import { isDateKey, addDays } from '../engine.js';
 import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, owedOf, tale, build, DEEDS } from './save.js';
-import { begin, spar, chart, wayOf, FAIR, MODES, VERSION, Run } from './run.js';
+import { begin, spar, swing, chart, wayOf, FAIR, MODES, VERSION, Run } from './run.js';
+import { Fight } from './fight.js';
+import { mondayOf, clubKey, WEEKS } from './week.js';
 import { LEADERS, HIDEOUT, ROWS } from './data.js';
 import { HORDE_EPOCH, leaderOf, seedOf, statsOf, costOf, headsOf, placeOf } from './rules.js';
 import { closeStudio } from './scene.js';
@@ -15,7 +17,7 @@ import { THEMES, icon, num } from './base.js';
 import { trip } from './trip.js';
 import { place } from './map.js';
 import { hub, setOut, hideout, leaders, book, road } from './pages.js';
-import { practice } from './bouts.js';
+import { practice, clubBoss } from './bouts.js';
 
 const REACH = [0.95, 1.3, 1.8];
 
@@ -40,11 +42,13 @@ export function createApp(kit) {
       const played = store.get('horde.played', []), was = JSON.stringify(meta);
       const { save } = await api('POST', 'crew', { save: meta, played });
       store.set('horde.played', store.get('horde.played', []).filter((d) => !played.includes(d)));
-      const theirs = tidy(save);
+      const theirs = tidy(save), had = meta.got || {}, lately = clubKey(addDays(mondayOf(kit.today()), -7));
       if (!theirs) return false;
       meta = merge(meta, theirs);
       reward(meta);
       keepMeta();
+      const won = Object.keys(meta.got).filter((k) => !had[k] && k >= lately).reduce((n, k) => n + meta.got[k], 0);
+      if (won) toast(`${num(won)} tins: your club beat its boss`);
       return JSON.stringify(meta) !== was;
     })();
     try { return await busy; } catch { return false; } finally { busy = null; if (again) { again = false; later(); } }
@@ -60,7 +64,7 @@ export function createApp(kit) {
   const half = (s) => Boolean(s?.st && !s.books);
   /** Has another tab got further with this run, or started a new one in its place? */
   const moved = (s) => { const k = store.get(s.key); return Boolean(k) && (k.st?.seed !== s.st.seed || Boolean(k.books) !== Boolean(s.books) || (k.n || 0) > (s.n || 0)); };
-  const dayKeyOf = (day) => 'horde.day.' + day, codeKeyOf = (code) => 'horde.code.' + code;
+  const dayKeyOf = (day) => 'horde.day.' + day, codeKeyOf = (code) => 'horde.code.' + code, goKeyOf = (day) => 'horde.go.' + day;
   const where = (st) => {
     const run = new Run(st), rows = MODES[st.mode].rows || ROWS;
     return { leader: LEADERS[st.b.leader] ? st.b.leader : 'sarge', place: place(st), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
@@ -74,15 +78,28 @@ export function createApp(kit) {
   };
   /** Roads of the day from more than a week ago that nobody ever finished. They take up room, and somebody is still owed the tins. */
   function sweep() {
-    let keys = [];
-    try { keys = Object.keys(localStorage).filter((k) => k.startsWith('cc.horde.day.')).map((k) => k.slice(3)); } catch { /* private mode */ }
-    const was = app.tins, first = dayKeyOf(addDays(kit.today(), -7));
+    const find = (start) => { try { return Object.keys(localStorage).filter((k) => k.startsWith('cc.' + start)).map((k) => k.slice(3)); } catch { return []; /* private mode */ } };
+    // Somebody walked out on the boss of the club, on a day that is over. What they had done by then counts.
+    for (const key of find('horde.go.')) {
+      const s = key < goKeyOf(kit.today()) && slotAt(key);
+      if (half(s)) try { app.giveUp(s, true); } catch { /* then it's only in the way */ }
+      if (key < goKeyOf(addDays(kit.today(), -3))) store.del(key);
+    }
+    const keys = find('horde.day.'), was = app.tins, first = dayKeyOf(addDays(kit.today(), -7));
     for (const key of keys) {
       const s = key < first && slotAt(key);
       if (!half(s)) continue;
       try { app.giveUp(s, true); } catch { store.del(key); }
     }
     if (app.tins > was) toast(`${num(app.tins - was)} tins, for the roads you never finished`);
+  }
+
+  /** Today was a day on which you played, and so was the one that the road belongs to. */
+  const played = (day) => { for (const list of ['horde.days', 'horde.played']) store.set(list, [...new Set([...store.get(list, []), kit.today(), ...(day ? [day] : [])])].slice(-60)); };
+
+  async function pass(text, url) {
+    if (navigator.share) await navigator.share({ text, url });
+    else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copied. Paste it to your friends.'); }
   }
 
   const app = {
@@ -145,6 +162,25 @@ export function createApp(kit) {
       const { sp, relics } = openTo(meta), { lead, threat } = app.sparrer;
       keep({ key: 'horde.practice', st: spar({ boss, seed, threat, leader: lead, rank: rankFor(meta, lead), up: meta.up, open: { sp, relics } }) });
     },
+    // The boss of your club
+    /** What this phone last heard about it. Nothing, if that was last week or in another club. */
+    get club() { const c = store.get('horde.boss'); return c && c.club === store.get('me')?.club?.code && c.week === mondayOf(kit.today()) ? c : null; },
+    /** Is there one at all, and when is the next? */
+    get bosses() { const week = mondayOf(kit.today()); return { on: week >= WEEKS, next: week >= WEEKS ? addDays(week, 7) : WEEKS }; },
+    async hearBoss() {
+      await flushOutbox(); // a go from when there was no connection
+      const { day, key } = app.go, d = await api('GET', `boss/${day}`);
+      store.set('horde.boss', { ...d, club: store.get('me')?.club?.code });
+      // If you had your go on another device, that was it for today.
+      if (d.mine !== null && !slotAt(key)) keep({ key, result: { dmg: d.mine, elsewhere: 1 } });
+      if (d.fell && !meta.got?.[clubKey(d.week)]) sync();
+      return d;
+    },
+    get me() { return store.get('me')?.id; },
+    /** Your go of today. */
+    get go() { const day = kit.today(), key = goKeyOf(day); return { day, key, slot: slotAt(key) }; },
+    startGo({ boss, left, hp }) { const { day, key } = app.go; keep({ key, st: swing({ day, boss, left: left / 1000, whole: hp / 1000 }) }); },
+
     /** The road of the day: the same for everybody. */
     daily: (day) => ({ day, key: dayKeyOf(day), leader: leaderOf(day), slot: slotAt(dayKeyOf(day)) }),
     /** A road with a name: easy, medium and hard are threat levels zero, four and eight. */
@@ -163,7 +199,12 @@ export function createApp(kit) {
       return true;
     },
     slot: slotAt,
-    giveUp(s, late) { new Run(s.st).giveUp(); app.settle(s, late); },
+    giveUp(s, late) {
+      const { st } = s;
+      if (st.club) st.stats.points = st.saved ? new Fight(st.road, st.b, st.saved).points : 0;
+      new Run(st).giveUp();
+      app.settle(s, late);
+    },
     /** Puts a run away. What another tab has done with it since is never undone: then this one lets go of it, quietly if you were leaving anyway. */
     save(s, quiet) {
       if (s.lost) return false;
@@ -176,6 +217,7 @@ export function createApp(kit) {
     },
     /** Somebody has seen what came of it. */
     seen(s) { delete s.fresh; if (moved(s)) return; keep(s); newest(s.key); },
+    seenGo(s) { delete s.fresh; if (!moved(s)) keep(s); },
     /** A run goes into the books, once, and as soon as it's over: whoever closes the page now has still been there. Late is for the ones that nobody is waiting for any more. */
     settle(s, late) {
       const kept = store.get(s.key);
@@ -183,6 +225,26 @@ export function createApp(kit) {
       if (s.books) return;
       const { st } = s, { stats } = st;
       if (st.mode === 'practice') { s.books = { none: 1 }; keep(s); return; }
+      if (st.club) {
+        s.books = { none: 1 };
+        s.result = { dmg: stats.points, secs: Math.max(3, Math.round(stats.ticks / 60)), leader: st.b.leader, crew: st.b.sp.map((m) => m.id) };
+        st.saved = null;
+        if (!late) s.fresh = 1;
+        keep(late ? { key: s.key, result: s.result } : s);
+        if (!stats.points) return;
+        played(st.day);
+        const c = app.club, mine = mondayOf(st.day) === c?.week;
+        if (mine) store.set('horde.boss', { ...c, left: Math.max(0, c.left - stats.points) });
+        send(`boss/${st.day}`, s.result).then((r) => {
+          if (mine) store.set('horde.boss', { ...c, left: r.left });
+          if (!r.saved) { Object.assign(s.result, { dmg: r.dmg, elsewhere: 1 }); toast('You had already had your go on another device. That one counts.'); }
+          s.told = r;
+          if (late) keep({ key: s.key, result: s.result }); else if (!moved(s)) keep(s);
+          s.hear?.(r);
+          if (!r.left) sync();
+        }, (e) => { if (!e.offline && !late) toast(`This one doesn\u2019t count. ${e.message}`); });
+        return;
+      }
       load();
       s.best = st.mode !== 'code' && st.score > (meta.best[st.mode === 'daily' ? 'daily' : 'score'] || 0);
       s.books = settle(meta, st);
@@ -197,7 +259,7 @@ export function createApp(kit) {
       keep(s);
       if (!half(slotAt('horde.run'))) store.set('horde.at', null);
       // A day on which you turned round at the first corner isn't a day on which you played.
-      if (s.books.pay.n) { const today = kit.today(); for (const list of ['horde.days', 'horde.played']) store.set(list, [...new Set([...store.get(list, []), today, ...(st.day ? [st.day] : [])])].slice(-60)); }
+      if (s.books.pay.n) played(st.day);
       if (st.mode !== 'free') send(`horde/${encodeURIComponent(st.day || st.code)}`, s.result).then((r) => {
         if (r.saved || r.score === s.result.score) return;
         // Somebody had their go on another device.
@@ -224,9 +286,10 @@ export function createApp(kit) {
       const what = st.day ? `As Advertised, ${kit.nice(st.day, { day: 'numeric', month: 'long' })}` : st.code ? `As Advertised, ${st.code}` : 'As Advertised';
       const text = `${what}: ${num(r.score)} points with ${LEADERS[r.leader].name}. ${r.won ? 'Won it' : `Got to stop ${r.stops}`}.\n${signs}${r.won ? '\u{1F3C6}' : '\u{1FAA6}'}`;
       const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : `${kit.inviteUrl()}#horde${st.day ? '/' + st.day : ''}`;
-      if (navigator.share) await navigator.share({ text, url });
-      else { await navigator.clipboard.writeText(`${text}\n${url}`); toast('Copied. Paste it to your friends.'); }
+      await pass(text, url);
     }),
+    /** Your turn, everybody. */
+    callOut: act((text) => pass(text, `${kit.inviteUrl()}#horde/boss`)),
     dare: (code) => kit.dare(code)(),
 
     /** On or off, with a picture of which. */
@@ -277,6 +340,18 @@ export function createApp(kit) {
       if (id === 'practice') { const s = what === 'play' && slotAt('horde.practice'); return s?.st ? play(s) : practice(app); }
       if (id === 'crew') return leaders(app);
       if (id === 'book') return book(app, what);
+      if (id === 'boss') {
+        if (what !== 'play') return clubBoss(app);
+        const { slot } = app.go;
+        if (slot?.st) return play(slot);
+        const was = location.hash;
+        // How much of it is left, right now? Without a connection, what this phone heard last will do.
+        const d = signedIn() && !slot && app.bosses.on && (await Promise.race([app.hearBoss(), new Promise((ok) => { setTimeout(ok, 2500); })]).catch(() => null) || app.club);
+        if (location.hash !== was) return undefined;
+        if (!d || d.fell || !d.left || app.go.slot) { if (signedIn() && !d && !slot) toast('The clubhouse doesn\u2019t answer. Try again in a moment.'); return kit.go('horde/boss'); }
+        app.startGo(d);
+        return play(app.go.slot);
+      }
       const today = kit.today();
       if (id === 'today' || isDateKey(id)) {
         const d = app.daily(id === 'today' || id > today || id < HORDE_EPOCH ? today : id);

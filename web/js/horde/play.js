@@ -5,7 +5,7 @@ import { Fight, POWER } from './fight.js';
 import { View } from './scene.js';
 import { healthOf } from './bosses.js';
 import { DT } from './road.js';
-import { ZOMBIES, TRAITS, BOSSES, LEADERS, SPECIALISTS, GUNS } from './data.js';
+import { ZOMBIES, TRAITS, BOSSES, LEADERS, SPECIALISTS, GUNS, mid } from './data.js';
 import { needOf, clamp } from './rules.js';
 import { icon, num, beast, face, bar, table, crewSheet, crewButton, note } from './base.js';
 
@@ -117,13 +117,14 @@ export function road(app, run, { over, leave, save }) {
     const ready = f.charge >= 1 && !f.end;
     if (ready !== trick.ready) { trick.ready = ready; trick.classList.toggle('ready', ready); if (ready) audio.play('ready'); }
     for (const m of b.sp) faces[m.id]?.classList.toggle('off', Boolean(f.w[m.id]?.down));
-    const q = f.z.find((o) => (o.boss && !o.of) || o.elite);
+    const q = f.z.find((o) => ((o.boss && !o.of) || o.elite) && !o.away), { secs, left, whole } = st.road;
     foe.hidden = !q || Boolean(f.over);
     if (q) {
       put(foeName, 'text', q.boss ? BOSSES[q.boss].name : q.name);
       foe.classList.toggle('now', q.guard < 0);
-      put(foeNote, 'text', q.boss ? (q.guard < 0 ? NOW[q.boss] : '') : q.traits.map((t) => TRAITS[t].name).join(', '));
-      put(foeBar.firstChild, '--k', Math.max(0, q.boss ? healthOf(f, q) : q.hp / q.max).toFixed(3));
+      const now = q.boss ? (q.guard < 0 ? NOW[q.boss] : '') : q.traits.map((t) => TRAITS[t].name).join(', ');
+      put(foeNote, 'text', secs ? `${now || `${num(f.points)} off`} \u00b7 ${Math.max(0, Math.ceil(secs - f.tail / 60))} s` : now);
+      put(foeBar.firstChild, '--k', Math.max(0, q.boss ? healthOf(f, q) * (secs ? left / whole : 1) : q.hp / q.max).toFixed(3));
     }
     teach();
     // People turning up or leaving is worth reading out, but not every single one of them.
@@ -140,6 +141,7 @@ export function road(app, run, { over, leave, save }) {
     taught: (e) => { shout(SPECIALISTS[e.id].name, `Now level ${e.lv}`, 1.8, '.good'); },
     last: () => shout('Last lot', '', 1.3),
     clear: () => shout(st.road.kind === 'boss' ? 'That\u2019s that' : pick(['Road clear', 'All done', 'Next', 'Lovely']), '', 1.6, '.good'),
+    time: () => shout('Time\u2019s up', `${num(f.points)} off ${mid(BOSSES[st.road.boss].name)}.`, 2.2, '.good'),
     rise: () => shout(`${L.name} gets up again`, 'That was the spare one.', 2.2, '.good'),
     trick: (e) => { shout(LEADERS[e.id].ult.name, '', 1.2, '.good'); buzz(30); },
     ad: () => shout('An ad', 'Shoot the \u2715', 2.2, '.bad'),

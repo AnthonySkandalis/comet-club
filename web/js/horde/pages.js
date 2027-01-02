@@ -10,7 +10,7 @@ import { FAIR, MODES } from './run.js';
 import { advert } from './play.js';
 import { goal, nearest } from './trip.js';
 import { flags } from './map.js';
-import { met, offer } from './bouts.js';
+import { met, offer, clubNews } from './bouts.js';
 
 const sheetButton = (label, fn, cls = '.btn.line') => h(`button${cls}`, { type: 'button', onclick: fn }, label);
 const page = (app, name, title, text, to, ...nodes) => {
@@ -29,6 +29,14 @@ export function hub(app) {
   const w = going && app.where(going.st);
   const nook = (to, art, name, text, dot) => h('button.nook', { type: 'button', onclick: () => { app.play('tick'); kit.go(to); } }, h('span.art2', {}, art), h('b', {}, name), h('small', {}, text), dot && h('i.new', { 'aria-label': 'Something new' }));
   const met = T.seen('s') + T.seen('r') + T.seen('z') + T.seen('b') + T.seen('d'), all = [SPECIALISTS, RELICS, ZOMBIES, BOSSES, DUOS].reduce((n, o) => n + Object.keys(o).length, 0);
+  // What your club is up against, as soon as the clubhouse has said so.
+  const foe = h('section.daily', { hidden: true });
+  const drawFoe = () => {
+    if (foe.hidden = !signedIn()) return;
+    const n = clubNews(app);
+    foe.replaceChildren(bossPic(n.boss || 'butcher', 88, n.left ? {} : { dark: '#1A0F30' }), h('div', {}, h('h2', {}, n.name), h('p', {}, n.text), n.left > 0 && bar(n.left, '.red'), h('button.btn.small.line', { type: 'button', onclick: () => { app.play('tick'); kit.go('horde/boss'); } }, n.label)));
+  };
+  drawFoe();
   page(app, 'hub', 'As Advertised', 'The game from the ads. Only this one exists.', '',
     box,
     h('section.stack', {},
@@ -40,6 +48,7 @@ export function hub(app) {
       h('p', {}, r ? `${num(r.score)} points${r.elsewhere ? '' : `, ${count(r.stops, 'stop')}`}. ` : half ? `You\u2019re at stop ${Math.max(1, day.slot.st.been.length)}. It counts, however long it takes.` : `${D.name} leads. The same road and the same cards for everybody, and one go.`),
       h('button.btn.small.line', { type: 'button', onclick: () => { app.play('go'); kit.go(half || news ? `horde/${today}/play` : r || !T.n.runs ? `horde/${today}` : 'horde/today/play'); } }, news ? 'See how you did' : r ? 'Leaderboard' : half ? 'Carry on' : 'Take the road'),
       left && h('button.text', { type: 'button', onclick: () => { app.play('go'); kit.go(`horde/${left}/play`); } }, `${app.daily(left).slot.books ? 'See how you did on' : 'You\u2019re still on'} ${kit.nice(left, { weekday: 'long' })}\u2019s road`))),
+    foe,
     h('div.nooks', {},
       nook('horde/home', pic([['y_fire', 0, 0], ['y_bunks', 0.2, 1.6, 0.1, 0.9]], { size: 74, tall: 1.9, yaw: 0.2 }), 'Hideout', `${num(app.tins)} tins`, app.cheap),
       nook('horde/crew', face('leader', app.lead || 'sarge', 74), 'Leaders', `${app.open.leaders.length} of ${Object.keys(LEADERS).length}`),
@@ -54,7 +63,7 @@ export function hub(app) {
   try { show = advert(canvas, says, hand, { color: app.color, calm: app.calm }); } catch { box.remove(); }
   kit.own({ destroy: () => show?.destroy() });
   // Whatever you did on another device turns up here.
-  if (signedIn() && !(Date.now() - app.synced < 60000)) { app.synced = Date.now(); app.sync().then((news) => { if (!news || location.hash !== '#horde' || document.querySelector('dialog[open]')) return; const y = scrollY; hub(app); scrollTo(0, y); }); }
+  if (signedIn() && !(Date.now() - app.synced < 60000)) { app.synced = Date.now(); if (app.bosses.on) app.hearBoss().then(drawFoe, () => {}); app.sync().then((news) => { if (!news || location.hash !== '#horde' || document.querySelector('dialog[open]')) return; const y = scrollY; hub(app); scrollTo(0, y); }); }
 }
 
 export function ropes(app) {

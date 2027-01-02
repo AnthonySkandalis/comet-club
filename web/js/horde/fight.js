@@ -11,7 +11,7 @@ import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, sta
 import { plan, DT, R, PACE, FAR } from './road.js';
 import { skills, travel, trick } from './skills.js';
 import { spawn, walk, fell } from './foes.js';
-import { arrive, healthOf } from './bosses.js';
+import { arrive, healthOf, healthy } from './bosses.js';
 
 const COLS = 12, LANES = 74; // squares of one by one, to find neighbours without asking everybody
 const GOLD = Math.PI * (3 - Math.sqrt(5));
@@ -711,7 +711,7 @@ export class Fight {
 
   /** How many people an attack takes, after raincoats and hard hats. */
   harm(k) {
-    k *= Math.max(0.15, 1 + this.s.hazard) * (1 + 0.25 * this.world);
+    k *= Math.max(0.15, 1 + this.s.hazard) * (1 + 0.25 * this.world) * (this.spec.bite || 1);
     return Math.floor(k) + (this.dice.chance(k % 1) ? 1 : 0);
   }
   /** Marks a place where something is about to happen. T is how long there is to get out of it. */
@@ -813,6 +813,8 @@ export class Fight {
     for (const q of this.z) { if (q.boss) { q.away = 1; continue; } q.dead = 1; this.say('dead', { i: q.i, x: q.x, y: q.y, z: q.k, r: q.r, h: q.h, who: 'other' }); }
     this.say(late ? 'time' : 'clear', {});
   }
+  /** What you've done to the boss. An ordinary one has a thousand of these. */
+  get points() { return Math.round(((this.count.dealt || 0) / healthy(this, this.spec.boss)) * 1000); }
   /** How much of the boss is still there, from 1 down to 0. */
   get left() { const q = this.z.find((o) => o.boss && !o.of); return q ? Math.max(0, healthOf(this, q)) : this.count.boss ? 0 : 1; }
   /** Everybody who was knocked over gets up again, and whoever there is no room for goes home. */
