@@ -3,6 +3,7 @@
 // at their word, as long as they could have happened.
 import { tidy, merge, tale } from '../../web/js/horde/save.js';
 import { LEADERS, SPECIALISTS, THREATS } from '../../web/js/horde/data.js';
+import { legsOf } from '../../web/js/horde/run.js';
 import { isDateKey, addDays } from '../../web/js/engine.js';
 import { parseCode } from '../../web/js/generate.js';
 
@@ -15,6 +16,9 @@ export const believable = (r) => Object.keys(LIMITS).every((k) => Number.isInteg
   && (r.score ? r.stops >= 1 && r.secs >= 3 : !r.won && !r.bosses) && typeof r.leader === 'string' && Object.hasOwn(LEADERS, r.leader)
   && Array.isArray(r.crew) && r.crew.length <= 12 && r.crew.every((s) => typeof s === 'string' && Object.hasOwn(SPECIALISTS, s))
   && r.score <= most(r.stops, r.kills) && r.kills <= 3000 + r.secs * 60;
+
+/** The stops somebody was at, for their flag on the map. A run without one, or with one that can't be right, still counts. */
+const wayIn = (r) => (legsOf(typeof r.way === 'string' ? r.way : '').reduce((n, l) => n + l.lanes.length, 0) === r.stops && r.stops ? r.way : undefined);
 
 export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
   /** A date for the road of the day, or the code of any other. */
@@ -59,9 +63,9 @@ export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
       const { day } = levelOf(param);
       const all = query.get('scope') === 'all';
       const runs = await sql`with ranked as (
-          select p.id, p.name, p.color, r.score, r.stops, r.kills, r.won, r.facts ->> 'leader' as leader, rank() over (order by r.score desc)::int as place, r.created_at
+          select p.id, p.name, p.color, r.score, r.stops, r.kills, r.won, r.facts ->> 'leader' as leader, r.facts ->> 'way' as way, rank() over (order by r.score desc)::int as place, r.created_at
           from horde_runs r join players p on p.id = r.player_id where r.level = ${param} and (${all}::boolean or p.club_id = ${me.club_id})
-        ) select id, name, color, score, stops, kills, won, leader, place from ranked where place <= 50 or id = ${me.id} order by place, created_at`;
+        ) select id, name, color, score, stops, kills, won, leader, way, place from ranked where place <= 50 or id = ${me.id} order by place, created_at`;
       const secret = day && day >= addDays(today(), -1) && !runs.some((r) => r.id === me.id);
       return secret ? { open: false, runs: [] } : { open: true, runs };
     },
@@ -70,9 +74,9 @@ export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
       const { day } = levelOf(param);
       if (day) checkDay(day);
       if (!believable(body)) throw new Oops(400, "That run doesn't add up");
-      const { score, stops, kills, bosses, most, level, secs, leader, crew } = body;
+      const { score, stops, kills, bosses, most, level, secs, leader, crew } = body, way = wayIn(body);
       const [mine] = await sql`insert into horde_runs (level, player_id, day, score, stops, kills, won, facts)
-        values (${param}, ${me.id}, ${day ?? null}::date, ${score}, ${stops}, ${kills}, ${Boolean(body.won)}, ${JSON.stringify({ bosses, most, level, secs, leader, crew })}::jsonb)
+        values (${param}, ${me.id}, ${day ?? null}::date, ${score}, ${stops}, ${kills}, ${Boolean(body.won)}, ${JSON.stringify({ bosses, most, level, secs, leader, crew, way })}::jsonb)
         on conflict do nothing returning score`;
       const board = await sql`select r.player_id, r.score from horde_runs r join players p on p.id = r.player_id
         where r.level = ${param} and p.club_id = ${me.club_id} order by r.score desc, r.created_at`;

@@ -86,7 +86,7 @@ export class View {
   // ---- A road begins
 
   begin(f) {
-    const world = f.world % 3, look = LOOKS[world];
+    const world = f.place, look = LOOKS[world];
     this.f = f;
     this.world = world;
     this.look = { ...look, world, fog: f.road.fog ? [19, 21] : [50, 25], low: 0.62 };

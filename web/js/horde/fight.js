@@ -42,6 +42,7 @@ export class Fight {
     this.spec = spec;
     this.b = b;
     this.world = spec.world;
+    this.place = spec.place ?? spec.world % 3;
     this.might = might(spec.depth);
     this.tough = tough(spec.depth, b.threat);
     this.out = []; // what just happened, for whoever is watching. Nobody empties it but them.

@@ -7,12 +7,13 @@ import { parseCode } from '../generate.js';
 import { isDateKey, addDays } from '../engine.js';
 import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, owedOf, tale, build, DEEDS } from './save.js';
-import { begin, chart, FAIR, MODES, VERSION, Run } from './run.js';
+import { begin, chart, wayOf, FAIR, MODES, VERSION, Run } from './run.js';
 import { LEADERS, HIDEOUT, ROWS } from './data.js';
-import { HORDE_EPOCH, leaderOf, seedOf, statsOf, costOf, headsOf } from './rules.js';
+import { HORDE_EPOCH, leaderOf, seedOf, statsOf, costOf, headsOf, placeOf } from './rules.js';
 import { closeStudio } from './scene.js';
 import { THEMES, icon, num } from './base.js';
-import { trip, place } from './trip.js';
+import { trip } from './trip.js';
+import { place } from './map.js';
 import { hub, setOut, hideout, leaders, book, road } from './pages.js';
 
 const REACH = [0.95, 1.3, 1.8];
@@ -61,7 +62,7 @@ export function createApp(kit) {
   const dayKeyOf = (day) => 'horde.day.' + day, codeKeyOf = (code) => 'horde.code.' + code;
   const where = (st) => {
     const run = new Run(st), rows = MODES[st.mode].rows || ROWS;
-    return { leader: LEADERS[st.b.leader] ? st.b.leader : 'sarge', place: place(st.world), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
+    return { leader: LEADERS[st.b.leader] ? st.b.leader : 'sarge', place: place(st), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
   };
 
   /** Only the last ending can be looked at again. Of the others, the result is enough, once you've seen them. */
@@ -177,7 +178,7 @@ export function createApp(kit) {
       s.best = st.mode !== 'code' && st.score > (meta.best[st.mode === 'daily' ? 'daily' : 'score'] || 0);
       s.books = settle(meta, st);
       s.result = {
-        score: st.score, stops: st.been.length, kills: stats.kills, bosses: stats.bosses, most: stats.most, level: st.b.level, secs: Math.round(stats.ticks / 60), won: stats.wins ? 1 : 0, leader: st.b.leader, crew: st.b.sp.map((m) => m.id),
+        score: st.score, stops: st.been.length, kills: stats.kills, bosses: stats.bosses, most: stats.most, level: st.b.level, secs: Math.round(stats.ticks / 60), won: stats.wins ? 1 : 0, leader: st.b.leader, crew: st.b.sp.map((m) => m.id), way: wayOf(st),
       };
       keepMeta();
       if (late) { keep({ key: s.key, result: s.result }); later(); return; }
@@ -210,7 +211,7 @@ export function createApp(kit) {
     share: act(async (s) => {
       const { st, result: r } = s;
       const hand = statsOf(st.b).hand, maps = {}, SIGN = { fight: '\u{1F9DF}', elite: '\u{1F47F}', shop: '\u{1F6D2}', event: '\u2753', supply: '\u{1F381}', camp: '\u26FA', boss: '\u{1F479}' };
-      const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, MODES[st.mode].rows || ROWS, hand, st.day || st.code))[row][lane]?.k] || '').join('');
+      const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, MODES[st.mode].rows || ROWS, hand, st.day || st.code, placeOf(st, w)))[row][lane]?.k] || '').join('');
       const what = st.day ? `As Advertised, ${kit.nice(st.day, { day: 'numeric', month: 'long' })}` : st.code ? `As Advertised, ${st.code}` : 'As Advertised';
       const text = `${what}: ${num(r.score)} points with ${LEADERS[r.leader].name}. ${r.won ? 'Won it' : `Got to stop ${r.stops}`}.\n${signs}${r.won ? '\u{1F3C6}' : '\u{1FAA6}'}`;
       const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : `${kit.inviteUrl()}#horde${st.day ? '/' + st.day : ''}`;

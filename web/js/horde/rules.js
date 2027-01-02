@@ -50,6 +50,8 @@ export const HORDE_EPOCH = '2026-12-30';
 export const EDITION = '2027-01-02';
 /** What there is of a table for the road `id`, its date or its code. `ids` is for when only some of it counts. */
 export const asOf = (table, id, ids = Object.keys(table)) => { const day = !id ? '9' : /^\d{4}-/.test(id) ? id : EDITION; return ids.filter((k) => !(table[k].since > day)); };
+/** Which of the WORLDS that is, this far up the road. After the first one you choose, and after the third it all starts again. */
+export const placeOf = (st, world = st.world) => st.via?.[world] ?? world % 3;
 /** Who leads on a road that is the same for everybody. */
 export const leaderOf = (id) => dice('horde', id, 'leader').pick(asOf(LEADERS, id));
 

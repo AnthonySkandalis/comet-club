@@ -86,14 +86,14 @@ function crate(d, depth) {
 
 /** { length, items: [{ at, k, ... }] } with `at` in steps up the road, sorted. */
 export function plan(spec, s = { more: 0 }) {
-  const { seed, depth, world, kind } = spec;
+  const { seed, depth, world, kind, place = world % 3 } = spec;
   const scene = SCENES[spec.scene] || SCENES.plain;
   const items = [];
   const add = (at, k, o) => items.push({ at, k, ...o });
   const stream = (what) => dice(seed, what, depth);
   const secs = (SECONDS[world] || 72) * (kind === 'elite' ? 1.08 : 1);
   const length = secs * PACE;
-  const herd = scene.only || FAUNA[Math.min(world, 2)], fauna = Object.fromEntries(asOf(ZOMBIES, spec.id, Object.keys(herd)).map((k) => [k, herd[k]]));
+  const herd = scene.only || (place > 2 ? { ...(world > 2 ? FAUNA[2] : {}), ...FAUNA[place] } : FAUNA[Math.min(world, 2)]), fauna = Object.fromEntries(asOf(ZOMBIES, spec.id, Object.keys(herd)).map((k) => [k, herd[k]]));
 
   // Zombies: a wave every few seconds, each a little bigger than the one before, and one last big one.
   const w = stream('waves');

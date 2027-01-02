@@ -3,12 +3,13 @@ import { h, toast } from '../ui.js';
 import { api, signedIn, flushOutbox } from '../store.js';
 import { addDays } from '../engine.js';
 import { icon, num, count, option, pips, bar, face, beast, bossPic, pic, note, toRank, steady, land } from './base.js';
-import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, ZOMBIES, TRAITS, BOSSES, WORLDS, mid, both } from './data.js';
+import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, ZOMBIES, TRAITS, BOSSES, WORLDS, ROWS, mid, both } from './data.js';
 import { DEEDS, keyTo } from './save.js';
-import { costOf, HORDE_EPOCH } from './rules.js';
-import { FAIR } from './run.js';
+import { costOf, seedOf, HORDE_EPOCH } from './rules.js';
+import { FAIR, MODES } from './run.js';
 import { advert } from './play.js';
 import { goal, nearest } from './trip.js';
+import { flags } from './map.js';
 
 const sheetButton = (label, fn, cls = '.btn.line') => h(`button${cls}`, { type: 'button', onclick: fn }, label);
 const page = (app, name, title, text, to, ...nodes) => {
@@ -262,11 +263,13 @@ export function road(app, what) {
   const shut = old && !r && !half, green = !r && !half && !shut && !app.tale.n.runs; // too late for it, or a little early
   const play = (label, to = id) => h(`button.btn${green ? '.line' : '.hot'}`, { type: 'button', onclick: () => { app.play('go'); kit.go(`horde/${to}/play`); } }, label);
   const step = (n, label) => { const k = addDays(day, n), ok = k <= today && k >= HORDE_EPOCH; return h('button.text', { type: 'button', disabled: !ok, style: ok ? {} : { visibility: 'hidden' }, onclick: () => kit.go(`horde/${k}`) }, label); };
+  const poles = flags(app, { seed: seedOf('horde', day || code), id: day || code, rows: MODES[day ? 'daily' : 'code'].rows || ROWS, hand: THREATS.slice(0, threat).some((t) => t.s?.hand) });
   const board = kit.leaderboard('Leaderboard', async (scope) => {
     await flushOutbox(); // your own may still have to leave
     const d = await api('GET', `horde/${id}?scope=${scope}`);
     if (!d.open) return shut ? 'Somewhere it is still that day. The scores are here tomorrow.' : 'Scores stay secret until you have finished your own run.';
     if (app.heard(what, d.runs)) road(app, { ...what, slot: app.slot(what.key) });
+    poles.fill(d.runs);
     return d.runs.map((p) => ({ ...p, ticks: 0 }));
   }, { empty: 'Nobody has finished this one yet.', num: (p) => num(p.score), note: (p) => `${p.won ? 'Won it' : `Stop ${p.stops}`}, ${count(p.kills, 'zombie')}` });
   page(app, 'day2', day ? (old ? kit.nice(day, { day: 'numeric', month: 'long' }) : 'Today\u2019s road') : code, day ? (old ? 'A road from before.' : `${kit.nice(day)}. How far do you get?`) : ['Easy. Just as it comes.', 'Medium. Threat level four.', 'Hard. Threat level eight.'][threat / 4], 'horde',
@@ -279,6 +282,6 @@ export function road(app, what) {
     r && h('p', {}, r.elsewhere ? 'You took this one on another device.' : `${L.name} got ${r.won ? 'all the way' : `to stop ${r.stops}`}, with ${count(r.most, 'person', 'people')} at most. ${count(r.kills, 'zombie')} didn\u2019t.`),
     h('div.stack', {}, half ? play('Carry on') : news ? play('See how you did') : shut ? h('button.btn.hot', { type: 'button', onclick: () => kit.go('horde/today') }, 'Today\u2019s road') : !r && (day ? play('Take the road', 'today') : play('Start')), r && slot.st && h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'), code && h('button.btn.line', { type: 'button', onclick: () => app.dare(code) }, 'Dare a friend')),
     late && h('p.small', {}, 'Too late for the leaderboard, but the tins still count.'),
-    board, day && h('div.days', {}, step(-1, 'Day before'), step(1, 'Day after')));
+    poles, board, day && h('div.days', {}, step(-1, 'Day before'), step(1, 'Day after')));
   app.audio.mood('title');
 }

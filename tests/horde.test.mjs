@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
-import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, seedOf, asOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
-import { chart, begin, everything, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
+import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, seedOf, asOf, placeOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
+import { chart, begin, everything, wayOf, legsOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
 import { POWERS, plan } from '../web/js/horde/road.js';
@@ -391,6 +391,20 @@ test('today\u2019s road is the same for everybody, whatever they have at home', 
   assert.ok(a.cards.length >= 2 && a.b.rank === FAIR.rank);
   assert.deepEqual(a.open, everything());
   assert.ok(new Set(Array.from({ length: 60 }, (_, i) => leaderOf(`2027-03-${i}`))).size === ids(LEADERS).length, 'everybody gets a turn');
+});
+
+test('a flag on the map stands where a run was over, whichever way it went', () => {
+  for (const [mode, seed] of [['daily', 3], ['code', 4], ['free', 5]]) {
+    const { run } = playRun(opts(mode, seed), { skill: 0.9, sense: 0.9, roads: 14 }), { st } = run, way = wayOf(st), legs = legsOf(way);
+    assert.deepEqual(legs.flatMap((l, w) => l.lanes.map((lane, row) => [w, row, lane])), st.been, way);
+    legs.forEach((l, w) => {
+      assert.equal(l.place, placeOf(st, w));
+      const map = chart(st.seed, w, run.rows, run.s.hand, run.id, l.place);
+      l.lanes.forEach((lane, r) => { assert.ok(map[r][lane]); if (r) assert.ok(map[r - 1][l.lanes[r - 1]].to.includes(lane)); });
+    });
+  }
+  assert.equal(wayOf({ been: [] }), '');
+  for (const bad of ['', undefined, null, '0', '03', '0000000000', '001-', '-001', '9012', '<b>', '001--001', '0'.repeat(9000)]) assert.deepEqual(legsOf(bad), [], String(bad));
 });
 
 test('deeds: nothing is locked for good, and nothing is given away twice', () => {

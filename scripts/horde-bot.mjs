@@ -121,6 +121,7 @@ export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, roads = 1e
     } else if (now.k === 'event') { const c = EVENTS[now.id].choices.map((x) => x[0]).filter((k) => !run.cant(k)); run.choose(c[d.next() < 0.75 ? 0 : 1]); }
     else if (now.k === 'merge') run.merge(b.sp[0].id, b.sp[1].id);
     else if (now.k === 'won') run.onward(worlds > 3);
+    else if (now.k === 'fork') run.turn(d.pick(now.ways));
     else run.leave();
   }
   return { run, trail, secs: trail.reduce((n, t) => n + t.secs, 0) };

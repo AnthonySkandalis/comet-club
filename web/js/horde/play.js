@@ -64,7 +64,7 @@ export function road(app, run, { over, leave, save }) {
   const squad = h('div.squad', { 'aria-hidden': 'true' });
   const trick = h('button.trick2', { type: 'button', 'aria-label': `${L.ult.name}: ${L.ult.says}`, onclick: () => pull() }, face('leader', b.leader, 64, b.rank >= 10 ? { gold: 1 } : {}), h('span', {}, L.ult.name));
   const shouts = h('div.shouts', { 'aria-live': 'polite' }), calls = h('div.calls'), hint = h('p.tip', { hidden: true }), hurt = h('div.hurt'), cover = h('div.cover', { hidden: true });
-  const el = h(`div.stage.horde.road.w${st.road.world % 3}`, {}, canvas, hurt, top, foe, shouts, calls, hint, squad, trick, cover);
+  const el = h(`div.stage.horde.road.w${f.place}`, {}, canvas, hurt, top, foe, shouts, calls, hint, squad, trick, cover);
   const faces = {};
   const muster = () => { squad.replaceChildren(...b.sp.map((m) => (faces[m.id] = face('sp', m.id, 34, m.evo ? { gold: 1 } : {})))); };
   muster();
@@ -323,7 +323,7 @@ export function road(app, run, { over, leave, save }) {
     start() {
       look();
       hud();
-      audio.mood(st.road.kind === 'fight' ? 'road' : st.road.kind, st.road.world);
+      audio.mood(st.road.kind === 'fight' ? 'road' : st.road.kind, f.place);
       if (st.cards) cards(); else if (f.t) pause('This is where you were. Whenever you\u2019re ready.', 'Welcome back');
       last = performance.now();
       raf = requestAnimationFrame(frame);

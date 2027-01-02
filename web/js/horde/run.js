@@ -2,7 +2,7 @@
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
-import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, PERK_SLOTS, TUNE } from './rules.js';
+import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, placeOf, PERK_SLOTS, TUNE } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
 export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
@@ -18,7 +18,8 @@ export const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no ro
 const ODDS = { fight: 5, event: 2.3, elite: 1.4, shop: 1.3, supply: 0.6 };
 export const REWARDS = { people: 3, cash: 2, card: 2, training: 1.2 };
 
-export function chart(seed, world, rows = ROWS, hand = 0, id = '') {
+/** world is how far you are, and place is where: see placeOf. */
+export function chart(seed, world, rows = ROWS, hand = 0, id = '', place = world % 3) {
   const d = dice(seed, 'map', world);
   const last = rows - 1, camp = rows - 2;
   let nodes, tries = 0;
@@ -26,12 +27,12 @@ export function chart(seed, world, rows = ROWS, hand = 0, id = '') {
     const n = { k, to: [] };
     if (k === 'fight' || k === 'elite') {
       const open = {};
-      for (const s of asOf(SCENES, id)) if (SCENES[s].from <= world) open[s] = SCENES[s].odds;
+      for (const s of asOf(SCENES, id)) if (SCENES[s].from <= world && (SCENES[s].in ?? place) === place) open[s] = SCENES[s].odds;
       n.scene = k === 'elite' ? d.pick(['plain', 'plain', 'jam', 'petrol']) : d.weigh(open);
       if (k === 'fight') n.gift = d.weigh(REWARDS);
     }
     if (k === 'event') n.event = d.next();
-    if (k === 'boss') n.boss = bossFor(d, world, hand, id);
+    if (k === 'boss') n.boss = bossFor(d, world, hand, id, place);
     return n;
   };
   do {
@@ -81,8 +82,8 @@ function fair(nodes, camp) {
   for (const l of LANES) if (nodes[0][l]) walk(0, l, 0);
   return least >= Math.ceil(camp / 2) && (camp <= 3 || most >= 4);
 }
-function bossFor(d, world, hand, id) {
-  const who = d.pick(asOf(BOSSES, id, world < 3 ? WORLDS[world].bosses : undefined));
+function bossFor(d, world, hand, id, place) {
+  const who = d.pick(asOf(BOSSES, id, world < 3 ? WORLDS[place].bosses : undefined));
   return world === 2 && hand ? 'hand' : who;
 }
 
@@ -117,6 +118,10 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
 }
 /** How many levels a leader of this rank has already taught the first one. */
 const headStart = (rank) => (rank >= 9 ? 2 : rank >= 3 ? 1 : 0);
+/** Which way a run went, in as few letters as possible: for every world the place, and then the lanes. And back again. */
+const LEG = `[0-${WORLDS.length - 1}][0-2]{1,${ROWS}}`, WAY = new RegExp(`^${LEG}(-${LEG}){0,140}$`);
+export const wayOf = (st) => { const legs = []; for (const [world, , lane] of st.been) (legs[world] ||= [placeOf(st, world)]).push(lane); return legs.map((l) => l.join('')).join('-'); };
+export const legsOf = (way) => (WAY.test(way || '') ? way.split('-').map((l) => ({ place: Number(l[0]), lanes: [...l.slice(1)].map(Number) })) : []);
 export const everything = (id) => ({ sp: asOf(SPECIALISTS, id), relics: asOf(RELICS, id) });
 
 export class Run {
@@ -125,6 +130,7 @@ export class Run {
   get s() { return statsOf(this.st.b); }
   get now() { return this.st.now; }
   get rows() { return MODES[this.st.mode].rows || ROWS; }
+  get place() { return placeOf(this.st); }
   /** Which road it is, if it's one that everybody gets. */
   get id() { return this.st.day || this.st.code; }
   /** Dice for one purpose, that don't depend on what else was rolled. */
@@ -168,7 +174,7 @@ export class Run {
   }
   meet(n) {
     const { st } = this;
-    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1 };
+    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, place: this.place, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1 };
     st.mods.foes = 0;
     st.now = { k: 'road' };
     st.saved = null;
@@ -192,7 +198,7 @@ export class Run {
     const i = st.queue.shift() || { k: 'map' };
     st.now = i;
     if (i.k === 'teach' && !this.teachable) Object.assign(i, { k: 'deal', n: 1 });
-    if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand, this.id); st.now = { k: 'map' }; }
+    if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand, this.id, this.place); st.now = { k: 'map' }; }
     if (i.k === 'kiosk') this.shop(1);
     if (i.k === 'ambush') this.meet({ k: 'elite', scene: 'plain' });
     if (i.k === 'relic' && !i.offers.length) this.next();
@@ -247,7 +253,20 @@ export class Run {
     const guns = asOf(GUNS, this.id).filter((g) => GUNS[g].tier === tier && g !== b.gun);
     if (st.world < 2 || (st.mode === 'daily' && GUNS[b.gun].tier < 2)) st.queue.push({ k: 'gun', offers: d.some(guns, 3) });
     st.queue.push(this.souvenirs(3, 'boss'));
-    if (st.world === 2 && st.mode !== 'daily') { st.stats.wins = 1; st.score += 10000; st.queue.push({ k: 'won' }); } else st.queue.push({ k: 'on' });
+    if (st.world === 2 && st.mode !== 'daily') { st.stats.wins = 1; st.score += 10000; st.queue.push({ k: 'won' }); } else st.queue.push(this.ahead);
+  }
+  /** Where the road goes from here. After the first world, and every third one after that, it forks. */
+  get ahead() {
+    const next = this.st.world + 1, ways = next % 3 === 1 ? asOf(WORLDS, this.id).map(Number).filter((w) => w === 1 || w > 2) : [];
+    return ways.length > 1 ? { k: 'fork', ways } : { k: 'on' };
+  }
+  /** This way, or that. */
+  turn(place) {
+    const { st } = this, next = st.world + 1;
+    if (st.now.k !== 'fork' || !st.now.ways.includes(place)) return;
+    if (place !== next % 3) st.via = { ...st.via, [next]: place };
+    st.queue.unshift({ k: 'on' });
+    this.next();
   }
   /** What was promised on the map. */
   gift(kind) {

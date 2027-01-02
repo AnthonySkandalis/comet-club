@@ -6,39 +6,11 @@ import { SPECIALISTS, PERKS, RELICS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, LEADE
 import { Run } from './run.js';
 import { DEEDS } from './save.js';
 import { dice } from './rules.js';
+import { mine, place, about, KIND } from './map.js';
 import { road } from './play.js';
 import { applyTheme } from '../art.js';
 
-const NS = 'http://www.w3.org/2000/svg';
-const s = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] !== undefined) e.setAttribute(k, attrs[k]); e.append(...kids.flat().filter(Boolean)); return e; };
-/** After the third world it starts all over again, only worse. */
-export const place = (world) => WORLDS[world % 3].name + (world > 2 ? `, round ${Math.floor(world / 3) + 1}` : '');
-const KIND = { fight: 'A road', elite: 'An elite', shop: 'Shop', event: 'Something\u2019s up', supply: 'Supply drop', camp: 'Camp', boss: 'The end of the road' };
 const GIFT = { people: (n) => `${n} people`, cash: (n) => `$${n}`, card: () => 'A card', training: () => 'A lesson' };
-
-// ---- The map, lying on its side so that all of it fits on a phone
-
-/** go is for a stop you can go to from here, and peek for any other. */
-function chart(run, go, peek) {
-  const { st } = run, { map, row, lane, been, world } = st, rows = map.length, W = 458, H = 190;
-  const at = (r, l) => [32 + (r * (W - 74)) / (rows - 1) + (r === rows - 1 ? 6 : 0), 32 + l * 63];
-  const walked = been.filter((b) => b[0] === world).map((b) => b[2]);
-  const ways = run.ways, roads = [], stops = [];
-  map.forEach((line, r) => line.forEach((n, l) => {
-    if (!n) return;
-    const [x, y] = at(r, l);
-    for (const to of n.to) { const [x2, y2] = at(r + 1, to); roads.push(s('path', { d: `M${x} ${y}C${(x + x2) / 2} ${y} ${(x + x2) / 2} ${y2} ${x2} ${y2}`, class: walked[r] === l && walked[r + 1] === to ? 'walked' : row === r && lane === l ? 'open' : '' })); }
-    const open = r === row + 1 && ways.includes(l), here = r === row && l === lane, big = n.k === 'boss' ? 30 : 21;
-    const g = s('g', { class: `stop ${n.k}${open ? ' open' : here ? ' here' : walked[r] === l ? ' been' : r <= row ? ' missed' : ''}` }, s('circle', { cx: x, cy: y, r: big }));
-    const ic = icon(n.k);
-    for (const [k, v] of [['x', x - big * 0.62], ['y', y - big * 0.62], ['width', big * 1.24], ['height', big * 1.24]]) ic.setAttribute(k, v);
-    g.append(ic);
-    if (n.gift && r > row) { const m = icon(n.gift); for (const [k, v] of [['x', x + 9], ['y', y + 5], ['width', 15], ['height', 15]]) m.setAttribute(k, v); g.append(s('circle', { class: 'badge2', cx: x + 16.5, cy: y + 12.5, r: 10.5 }), m); }
-    g.addEventListener('click', () => (open ? go(l) : peek(r, l, g)));
-    stops.push(g);
-  }));
-  return s('svg', { class: 'chart2', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Map of ${place(world)}. Stop ${row + 1} of ${rows} behind you.` }, roads, stops);
-}
 
 // ---- Pictures for what happens by the side of the road
 
@@ -66,8 +38,8 @@ const scenery = (id, color) => { const [cast, o] = (STAND[id] || STAND.busstop)(
 export function trip(app, slot) {
   const run = new Run(slot.st), { st, b } = run, { kit } = app;
   const page = (...nodes) => {
-    applyTheme(THEMES[st.world % 3]);
-    const el = steady(h(`div.page.horde.trip.w${st.world % 3}`, {}, purse(app, run, kit.back('horde')), ...nodes));
+    applyTheme(THEMES[run.place]);
+    const el = steady(h(`div.page.horde.trip.w${run.place}`, {}, purse(app, run, kit.back('horde')), ...nodes));
     kit.show(el);
     land(el.querySelector('h1'));
   };
@@ -83,23 +55,20 @@ export function trip(app, slot) {
       const { world, row, map } = st;
       const go = (l) => then(() => run.go(l), 'go')();
       const ahead = (n) => { const kinds = [...new Set(n.to.map((t) => map[row + 2]?.[t]?.k).filter(Boolean))]; return kinds.length > 0 && h('small.then', {}, 'Then ', kinds.map((k, i) => [i ? ' or ' : '', KIND[k].toLowerCase().replace('the end of the road', 'the boss').replace('something\u2019s up', 'a surprise').replace('supply drop', 'a supply drop').replace('camp', 'a camp').replace('shop', 'a shop')])); };
-      /** What's at a stop: its name, and a sentence. */
-      const about = (n) => (n.k === 'fight' ? [SCENES[n.scene].name, SCENES[n.scene].says] : n.k === 'elite' ? [KIND.elite, `Somebody difficult, halfway up. Leaves a souvenir and a good card.${n.scene === 'plain' ? '' : ` ${SCENES[n.scene].says}`}`]
-        : n.k === 'boss' ? [BOSSES[n.boss].name, app.knows('b.' + n.boss) ? BOSSES[n.boss].says : BOSSES[n.boss].line] : { shop: ['Shop', 'Cards, souvenirs and people, for cash.'], event: [KIND.event, 'Could be anything.'], supply: [KIND.supply, 'A souvenir, for nothing.'], camp: ['Camp', 'Rest, teach somebody something, or go and look for cash.'] }[n.k]);
       const way = (l) => {
-        const n = map[row + 1][l], [name, text] = about(n);
+        const n = map[row + 1][l], [name, text] = about(app, n);
         return option({ cls: `.way2.${n.k}`, art: n.k === 'boss' ? bossPic(n.boss, 64) : h('i.round', {}, icon(n.k)), name, text, foot: ahead(n), side: n.gift && h('span.gift', {}, icon(n.gift), GIFT[n.gift](run.promise(n.gift))), onclick: () => go(l) });
       };
       const legend = h('p.small.legend2', { 'aria-live': 'polite' }, row < 0 || !app.knows('map') ? 'Tap a stop further on to see what\u2019s there.' : '');
       const peek = (r, l, g) => {
-        const n = map[r][l], [name, text] = about(n);
+        const n = map[r][l], [name, text] = about(app, n);
         app.play('tick');
         for (const o of g.parentNode.querySelectorAll('.looked')) o.classList.remove('looked');
         g.classList.add('looked');
         legend.replaceChildren(h('b', {}, name), `: ${text}`, n.gift && r > row ? ` Gets you ${GIFT[n.gift](run.promise(n.gift)).replace(/^A /, 'a ')}.` : '');
       };
       const left = map.length - 1 - row;
-      page(head(place(world), row < 0 ? WORLDS[world % 3].line : left === 1 ? 'One more, and it\u2019s a big one.' : `${left} more to go.`), chart(run, go, peek), legend, h('div.offers', { 'aria-label': 'Where to?' }, run.ways.map(way)),
+      page(head(place(st), row < 0 ? WORLDS[run.place].line : left === 1 ? 'One more, and it\u2019s a big one.' : `${left} more to go.`), mine(run, go, peek), legend, h('div.offers', { 'aria-label': 'Where to?' }, run.ways.map(way)),
         !app.knows('map') && h('p.small', {}, 'Every stop gets you something. Fights give what it says on the right.'));
       app.know('map');
     },
@@ -197,7 +166,7 @@ export function trip(app, slot) {
   }
   function draw() {
     if (st.now.k === 'road') { fight(); return; }
-    app.audio.mood(st.now.k === 'end' ? 'end' : 'map', st.world);
+    app.audio.mood(st.now.k === 'end' ? 'end' : 'map', run.place);
     if (st.cards) { page(table(app, run, () => (!run.b.sp.length ? 'Who comes along?' : st.row < 0 && !st.world ? 'Before you go' : st.now.k === 'deal' && st.rare ? 'A good one' : 'Pick a card'), draw, save)); return; }
     PAGES[st.now.k]();
   }
@@ -246,13 +215,13 @@ function ending(app, slot, run) {
   const won = Boolean(stats.wins), L = LEADERS[b.leader], fair = st.mode !== 'free';
   if (fresh) { app.play(won ? 'fanfare' : 'over'); app.seen(slot); }
   const score = h('b.big', { style: { '--n': String(num(st.score).length) } }, num(st.score)), tins = h('b');
-  const where = !st.been.length ? 'You never left.' : st.world > 2 || stats.endless || st.mode === 'daily' ? `Stop ${st.been.length}, ${place(st.world)}.` : won ? 'All three worlds.' : `Stop ${st.been.length} of ${run.rows * 3}, ${place(st.world)}.`;
+  const where = !st.been.length ? 'You never left.' : st.world > 2 || stats.endless || st.mode === 'daily' ? `Stop ${st.been.length}, ${place(st)}.` : won ? 'All three worlds.' : `Stop ${st.been.length} of ${run.rows * 3}, ${place(st)}.`;
   const up = books.after > books.before;
   const points = app.points(b.leader), rank = app.rank(b.leader), T = app.tale;
   const near = nearest(app).filter((id) => !app.meta.deeds[id] && DEEDS[id].of > 1 && DEEDS[id].get(T) / DEEDS[id].of > 0.3).slice(0, 3);
   const harder = won && !fair && app.threats > st.threat ? st.threat + 1 : 0;
   const spend = !fair && app.cheap, again = (cls) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go('horde/new') }, 'Again'), home = (cls, text) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go('horde/home') }, text);
-  const page = steady(h(`div.page.horde.ending.w${st.world % 3}`, {}, h('header.top', {}, h('div', {}, h('h1', {}, won ? 'As advertised' : dice('over', st.seed, st.been.length).pick(OVER)), h('p', {}, st.quit && !won ? `You went home. ${where}` : where)), kit.back('horde')),
+  const page = steady(h(`div.page.horde.ending.w${run.place}`, {}, h('header.top', {}, h('div', {}, h('h1', {}, won ? 'As advertised' : dice('over', st.seed, st.been.length).pick(OVER)), h('p', {}, st.quit && !won ? `You went home. ${where}` : where)), kit.back('horde')),
     h('div.total', {}, score, h('span', {}, 'points', app.isBest(slot) && h('em', {}, 'Your best'))),
     h('div.sum', {}, h('div', {}, h('b', {}, num(stats.kills)), stats.kills === 1 ? 'zombie' : 'zombies'), h('div', {}, h('b', {}, num(stats.most)), 'people at most'), h('div', {}, h('b', {}, String(b.level)), b.level === 1 ? 'level' : 'levels'), h('div', {}, h('b', {}, `${stats.ticks ? Math.max(1, Math.round(stats.ticks / 3600)) : 0} min`), 'of fighting')),
     h('section', {}, h('div.head', {}, h('h2', {}, 'Tins'), h('span.coin', {}, icon('tins'), tins)), books.pay.lines.length ? h('ul.bill', {}, books.pay.lines.map(([k, n, t]) => h('li', {}, h('span', {}, PAY[k](n)), h('b', {}, `+${num(t)}`)))) : h('p', {}, 'You turned round before the first road was over. Nobody pays for that.'),
@@ -265,7 +234,7 @@ function ending(app, slot, run) {
     near.length > 0 && h('section', {}, h('h2', {}, 'Nearly there'), h('ul.deeds', {}, near.map((id) => goal(app, id)))),
     Object.keys(stats.tally).length > 0 && h('section', {}, h('h2', {}, 'Who did the work'), tally(stats.tally, 8)),
     h('button.text', { type: 'button', onclick: () => crewSheet(run) }, 'Look at the crew once more')));
-  applyTheme(THEMES[st.world % 3]);
+  applyTheme(THEMES[run.place]);
   kit.show(page);
   land(page.querySelector('h1'));
   climb(app, tins, books.pay.n, (n) => `+${num(n)}`);

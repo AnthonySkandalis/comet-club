@@ -157,6 +157,18 @@
 .horde .stop > circle.badge2 { fill: var(--bg); stroke: var(--ink); stroke-width: 1.8; }
 .horde .stop.open > .badge2 ~ .ic, .horde .stop.open > .badge2 ~ .ic * { stroke: var(--ink); }
 @keyframes hpulse { 50% { stroke-width: 6; } }
+.horde .flags { display: grid; gap: 10px; }
+.horde .flags > * { margin-top: 0 !important; }
+.horde .flags .legend2 { margin: 10px 0 0; min-height: 3.9em; line-height: 1.5; }
+.horde .fell { display: inline-flex; align-items: center; gap: 6px; margin: 3px 14px 0 0; white-space: nowrap; }
+.horde .fell:first-of-type { clear: both; }
+.horde .fell i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--ink); }
+.horde .flags .legend2 > b { display: block; }
+.horde .chart2 .routes path { stroke-width: 4.5; }
+.horde .chart2 .flag { pointer-events: none; }
+.horde .chart2 .flag path { stroke: var(--deep); stroke-width: 2; stroke-linejoin: round; }
+.horde .chart2 .flag .pole { stroke: var(--ink); stroke-width: 3.5; }
+.horde .chart2 .flag.me .cloth { stroke: var(--ink); stroke-width: 2.5; }
 .horde .way2 .art { background: none; }
 .horde .way2.boss { --edge: #FF5C8A; }
 .horde .way2.boss .art { background: var(--deep); }
@@ -260,8 +272,10 @@
 .horde .ladder .ic { width: 17px; height: 17px; margin-top: 1px; }
 .horde .chips2 { display: flex; gap: 7px; overflow-x: auto; margin: -6px -20px 0; padding: 3px 20px; scrollbar-width: none; }
 .horde .chips2::-webkit-scrollbar { display: none; }
-.horde .chips2 a { flex: none; min-height: 44px; display: grid; place-items: center; padding: 0 15px; border-radius: 14px; background: var(--c); color: inherit; text-decoration: none; font: 400 14px/1 Dela, sans-serif; }
-.horde .chips2 a[aria-current] { background: var(--ink); color: var(--bg); }
+.horde .chips2 a, .horde .chips2 button { flex: none; min-height: 44px; display: grid; place-items: center; padding: 0 15px; border-radius: 14px; background: var(--c); color: inherit; text-decoration: none; font: 400 14px/1 Dela, sans-serif; }
+.horde .chips2 a[aria-current], .horde .chips2 button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.horde .chips2 button { grid-auto-flow: column; gap: 8px; }
+.horde .chips2 button i { min-width: 22px; padding: 4px 6px; border-radius: 11px; background: var(--deep); color: var(--ink); font: 700 13px/1 Familjen, sans-serif; text-align: center; }
 .horde .album { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 9px; }
 .horde .album.wide2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .horde .stamp { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; gap: 4px; padding: 7px 3px 9px; border-radius: 15px; background: var(--c); font-size: 13px; font-weight: 600; line-height: 1.15; text-align: center; overflow: hidden; }

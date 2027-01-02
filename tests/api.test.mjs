@@ -867,6 +867,15 @@ test('Nine Lives: free play', opts, async () => {
 
 const trip = (o = {}) => ({ score: 21000, stops: 6, kills: 900, bosses: 1, most: 48, level: 14, secs: 420, won: 0, leader: 'nana', crew: ['chef', 'dj'], ...o });
 
+test('As Advertised: everybody\u2019s way is kept for the flags on the map, if it can be right', opts, async () => {
+  clock = new Date('2026-12-23T12:00:00Z');
+  for (const [name, way, kept] of [['Ann', '001021-11', '001021-11'], ['Bo', '001021', null], ['Cas', '<b>1', null], ['Dee', 7, null], ['Eve', undefined, null]]) {
+    const a = await join(name);
+    assert.equal((await call('POST', `horde/${DAY}`, trip({ way }), a.token)).saved, true, 'without one the run still counts');
+    assert.deepEqual((await call('GET', `horde/${DAY}`, null, a.token)).runs.map((r) => [r.name, r.way]), [[name, kept]]);
+  }
+});
+
 test('As Advertised: the road of the day counts once, and stays secret until you have done yours', opts, async () => {
   clock = new Date('2026-12-23T12:00:00Z');
   const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const z = await join('Zed');
