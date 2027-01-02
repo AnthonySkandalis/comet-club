@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GUNS, SPECIALISTS, DUOS, LEADERS, BOSSES, SCENES, HIDEOUT, TOP } from '../web/js/horde/data.js';
+import { GUNS, SPECIALISTS, DUOS, LEADERS, BOSSES, SCENES, ZOMBIES, HIDEOUT, TOP } from '../web/js/horde/data.js';
 import { Dice } from '../web/js/horde/rules.js';
 import { begin } from '../web/js/horde/run.js';
 import { Fight, POWER } from '../web/js/horde/fight.js';
 import { spawn } from '../web/js/horde/foes.js';
+import { plan, PACE, FAR } from '../web/js/horde/road.js';
 import { Bot, playRoad } from '../scripts/horde-bot.mjs';
 
 const ids = Object.keys;
@@ -33,7 +34,7 @@ test('the same road goes the same way twice, whether or not anybody is watching'
 
 test('a fight can be put away at any moment, and goes on where it was', () => {
   for (const [i, o] of [{}, { kind: 'elite', depth: 5 }, { kind: 'boss', boss: 'commuter', depth: 13, world: 1 }, { kind: 'boss', boss: 'hand', depth: 20, world: 2 }].entries()) {
-    const f = playRoad(spec(o), crew({ crew: 75, relics: ['gnome', 'goldwatch'], sp: ids(SPECIALISTS).slice(i * 4, i * 4 + 5).map((id) => ({ id, lv: 5, evo: 1 })) }), { most: 60 * 16 + i * 7 });
+    const f = playRoad(spec(o), crew({ gun: 'assault', crew: 75, relics: ['gnome', 'goldwatch'], sp: ids(SPECIALISTS).slice(i * 4, i * 4 + 5).map((id) => ({ id, lv: 5, evo: 1 })) }), { most: 60 * 16 + i * 7 });
     assert.equal(f.over, '');
     const kept = f.freeze(), again = () => new Fight(spec(o), structuredClone(f.b), kept);
     assert.ok(kept.length < 200000, 'small enough to keep');
@@ -90,6 +91,69 @@ test('STOP means everybody, also whoever was in the air', () => {
   let leapt = 0;
   tick(f, 6, () => { if (q.air > 20 && !leapt) { leapt = q.y; f.charge = 1; assert.ok(f.trick()); assert.equal(q.air, 0); } });
   assert.ok(leapt > 0, 'it never leapt');
+});
+
+test('a trick knows who is still there, also right after a lot of them went', () => {
+  for (const leader of ['baron', 'crook']) {
+    const f = lab({ leader, sp: [] });
+    for (let i = 0; i < 60; i++) spawn(f, 'shambler', (i % 9) - 4, 14 + (i % 5) * 0.3, { hp: 0.01 });
+    spawn(f, 'bloater', 0, 14, { hp: 0.01 });
+    for (let i = 0; i < 20; i++) spawn(f, 'shambler', (i % 9) - 4, 14.5, { hp: 9 });
+    const was = f.sort;
+    f.sort = function () { was.call(this); f.sort = was; for (const q of f.z.slice(0, 60)) f.kill(q, 'crowd'); }; // while a tick is going on
+    f.step();
+    assert.ok(f.z.length < 30 && f.z.some((q) => q.k === 'bloater'), `${f.z.length} left`);
+    Object.assign(f, { charge: 1, ups: 0 });
+    assert.ok(f.trick());
+    assert.ok(!f.z.some((q) => q.k === 'bloater' && !q.dead), 'the Bloater bursts');
+  }
+});
+
+test('there is always somewhere to go, however many of you there are', () => {
+  for (const boss of ids(BOSSES)) for (const people of [20, 45, 80, 150]) {
+    const f = lab({ crew: people, sp: [], up: { bunks: 9 } }, { kind: 'boss', boss, depth: BOSSES[boss].world * 7 + 6, world: BOSSES[boss].world });
+    f.harm = (k) => k; // no dice, and without what a world adds
+    const was = f.warn, came = [];
+    f.warn = (o) => { const z = was.call(f, o); came.push([z, f.x, f.rad]); return z; };
+    f.road.items = [{ at: 0, k: 'boss', id: boss }];
+    tick(f, 75, (t) => { f.tx = [0, 0.4, -0.4, 3][Math.floor(t / 240) % 4]; for (const q of f.z) { if (!q.boss) q.dead = 1; else if (t === 1500 || t === 3000) q.hp = q.max * (t === 1500 ? 0.5 : 0.25); } });
+    assert.ok(came.length > 12, `${boss} did next to nothing`);
+    for (const [z, x] of came) {
+      f.x = x; f.tune();
+      const here = f.toll(z);
+      let best = 99;
+      for (let at = -f.room; at <= f.room; at += 0.1) { f.x = at; best = Math.min(best, f.toll(z)); }
+      assert.ok(best <= Math.max(z.bite * 0.3, people * 0.015), `${boss} (${z.look}) takes ${best.toFixed(1)} of ${people} wherever they go, and ${here.toFixed(1)} if they stay`);
+    }
+  }
+});
+
+test('a new card waits for whatever is about to land', () => {
+  const f = lab({ sp: [] });
+  spawn(f, 'shambler', 4, 50, { hp: 1e9 });
+  f.warn({ shape: 'disc', x: 0, y: 0, r: 1.5, T: 1.2, bite: 3, look: 'rock' });
+  f.ups = 1;
+  assert.ok(f.card, 'there is time for a card when it has only just begun');
+  f.ups = 0;
+  for (let t = 0; t < 30; t++) f.step();
+  f.ups = 1;
+  let waited = 0;
+  while (!f.card && waited < 200) { f.step(); waited++; }
+  assert.ok(waited > 30 && waited < 60 && !f.zones.length, `${waited} ticks`);
+  const was = f.t;
+  f.step();
+  assert.equal(f.t, was, 'and then everything waits');
+});
+
+test('joggers don\u2019t run into the wave before them', () => {
+  let close = 0, all = 0;
+  for (let i = 0; i < 400; i++) {
+    const { items } = plan(spec({ seed: 7919 * i + 5, depth: i % 20, world: Math.floor((i % 20) / 7) }));
+    const at = items.filter((o) => o.k === 'wave').map((o) => o.at / PACE + FAR / (PACE + o.who.reduce((n, [k]) => n + ZOMBIES[k].v, 0) / o.who.length)).sort((a, b) => a - b);
+    for (let j = 1; j < at.length; j++) { all++; if (at[j] - at[j - 1] < 1.5) close++; }
+    assert.ok(items.filter((o) => o.k === 'wave').at(-1).last, 'the last one is called the last one');
+  }
+  assert.ok(close / all < 0.02, `${close} of ${all}`);
 });
 
 test('a gate goes up when it is shot at, and a red one gets less bad', () => {

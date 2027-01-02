@@ -27,11 +27,15 @@ const BY = {
   spit: 'Something spat at you. Get out of the circle.', acid: 'You stood in a puddle. Walk round those.', blaze: 'You stood in a fire.', fire: 'You stood where the burning one came down.', rock: 'You stood where the rock came down.',
   gun: 'A soldier shot you. Step out of the line.', rush: 'You were run over. Step aside when he looks at you.', mine: 'You stepped on a mine.', barrel: 'You walked into a barrel. Shoot them while they\u2019re still far away.', wreck: 'You walked into a parked car.',
 };
-const WHO = { big: 'Big Dave', nest: 'the Nest' };
-function byWhom(f) {
-  if (f.spec.kind === 'boss') return `${BOSSES[f.spec.boss].name} got you. ${BOSSES[f.spec.boss].says}`;
-  const z = ZOMBIES[f.how];
-  return BY[f.how] || (z ? `The last bite came from ${WHO[f.how] || `${/^[AEIOU]/.test(z.name) ? 'an' : 'a'} ${z.name.toLowerCase()}`}. ${z.says}` : '');
+/** Whoever took the most of you on this road, and not just whoever came last. */
+export function byWhom({ spec, count: { by = {} } }) {
+  const most = Object.entries(by).sort((a, b) => b[1] - a[1]), sum = (list) => list.reduce((n, [, k]) => n + k, 0);
+  if (!most.length) return '';
+  const bites = most.filter(([k]) => ZOMBIES[k]), rest = sum(bites), his = sum(most) - rest, [k, n] = most[0];
+  if (spec.kind !== 'boss') return BY[k] || `Mostly it was ${{ big: 'Big Dave', nest: 'the Nest' }[k] || `the ${ZOMBIES[k].name}`}: ${n} of you. ${ZOMBIES[k].says}`;
+  const { name, says } = BOSSES[spec.boss];
+  if (his >= rest) return `${name} took ${his} of you. ${says}`;
+  return `${name} took ${his || 'none'} of you. Whoever came along took ${rest}, mostly ${bites[0][0] === 'nest' ? 'the Nest' : `${ZOMBIES[bites[0][0]].name}s`}. Don\u2019t forget about those.`;
 }
 
 /**
@@ -173,9 +177,9 @@ export function road(app, run, { over, leave, save }) {
         f.step();
         for (const e of f.out) { view.hear(e); audio.hear(e, f); HEAR[e.k]?.(e); }
         f.out.length = 0;
-        if (f.ups || f.over) { acc = 0; break; }
+        if (f.card || f.over) { acc = 0; break; }
       }
-      if (f.over) finish(); else if (f.ups) level();
+      if (f.over) finish(); else if (f.card) level();
       if (now - kept > 9000 && !busy) keep();
     }
     // Nobody moves while you think it over, so there's no need to keep drawing them.

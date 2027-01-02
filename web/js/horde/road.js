@@ -80,7 +80,7 @@ export const POWERS = ['mini', 'rocket', 'giant', 'flame', 'snow'];
 function crate(d, depth) {
   const what = d.weigh(depth ? LOOT : { cage: 2, power: 1 });
   const late = Math.min(depth, 24);
-  const n = { cage: d.int(3, 4) + Math.floor(late * 0.12), cash: d.int(8, 13) + Math.floor(late * 0.5), power: d.pick(POWERS), xp: 14 + late * 2, level: 1 }[what];
+  const n = { cage: d.int(3, 4) + Math.floor(late * 0.12), cash: d.int(8, 13) + Math.floor(late * 0.5), power: d.pick(POWERS), xp: Math.round(14 + late * 2), level: 1 }[what];
   return { what, n, x: d.pick([-3.3, -1.7, 0, 1.7, 3.3]) + d.range(-0.3, 0.3), hp: { cage: 1.5, cash: 1.3, power: 1.5, xp: 1.4, level: 4.5 }[what] };
 }
 
@@ -98,17 +98,22 @@ export function plan(spec, s = { more: 0 }) {
   // Zombies: a wave every few seconds, each a little bigger than the one before, and one last big one.
   const w = stream('waves');
   const budget = crowdOf(depth) * (scene.foes || 1) * (spec.foes || 1) * (1 + s.more);
+  // `at` is for somebody who walks. Joggers set off later, so that they don't arrive with the wave before them.
+  const horde = (at, much, more) => {
+    const who = wave(w, fauna, much, depth, scene.rest), v = who.reduce((n, [k]) => n + ZOMBIES[k].v, 0) / who.length;
+    add(at + PACE * (FAR / (PACE + ZOMBIES.shambler.v) - FAR / (PACE + v)), 'wave', { who, ...more });
+  };
   if (kind === 'boss') {
     // A short run-up, and then the boss, with a few friends dropping in for two minutes and a half.
     const per = budget / 15;
-    for (let i = 0; i < 3; i++) add(8 + i * 17, 'wave', { who: wave(w, fauna, per * (0.8 + i * 0.25), depth, scene.rest) });
+    for (let i = 0; i < 3; i++) horde(8 + i * 17, per * (0.8 + i * 0.25));
     add(62, 'boss', { id: spec.boss });
-    for (let i = 0; i < 30; i++) add(118 + i * 27, 'wave', { who: wave(w, fauna, per * (0.62 + i * 0.03), depth, scene.rest), rest: 1 });
+    for (let i = 0; i < 30; i++) horde(118 + i * 27, per * (0.62 + i * 0.03), { rest: 1 });
   } else {
     const n = Math.round(secs / 3.9);
     const share = Array.from({ length: n }, (_, i) => 0.55 + 0.9 * (i / n) + (i % 4 === 3 ? 0.55 : 0) + (i === n - 1 ? 1.5 : 0));
     const sum = share.reduce((a, b) => a + b);
-    for (let i = 0; i < n; i++) add(6 + (i / n) * length + w.range(-2, 2), 'wave', { who: wave(w, fauna, (budget * share[i]) / sum, depth, scene.rest), last: i === n - 1 ? 1 : 0 });
+    for (let i = 0; i < n; i++) horde(6 + (i / n) * length + w.range(-2, 2), (budget * share[i]) / sum);
     if (kind === 'elite') {
       const e = stream('elite');
       add(length * 0.5, 'elite', { name: e.pick(ELITES), traits: e.some(asOf(TRAITS, spec.id), 1 + (s.traits || 0) + (world > 2 ? 1 : 0)), look: e.pick(['big', 'riot', 'bucket', 'spitter', 'soldier', 'charger', 'doctor']) });
@@ -134,5 +139,7 @@ export function plan(spec, s = { more: 0 }) {
   // Two solid things in the same place would hide one another.
   const solid = items.filter((i) => i.k === 'crate' || i.k === 'wreck' || i.k === 'barrel' || i.k === 'gate').sort((p, q) => p.at - q.at);
   for (let i = 1; i < solid.length; i++) if (solid[i].at - solid[i - 1].at < 5) solid[i].at = solid[i - 1].at + 5;
-  return { length, items: items.sort((p, q) => p.at - q.at), fog: scene.fog || 0 };
+  items.sort((p, q) => p.at - q.at);
+  if (kind !== 'boss') items.findLast((i) => i.k === 'wave').last = 1;
+  return { length, items, fog: scene.fog || 0 };
 }

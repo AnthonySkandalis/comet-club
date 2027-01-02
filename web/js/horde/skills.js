@@ -61,7 +61,7 @@ const WORK = {
     if (!q) return;
     w.cd = k.cd;
     w.n = (w.n || 0) + 1;
-    const n = k.n * each(f) * (f.duo.has('innings') && w.n % 3 === 0 ? 2 : 1);
+    const n = k.n * each(f) * (f.duo.has('innings') ? 2 : 1);
     for (let i = 0; i < n; i++) lob(f, 'grenade', 'pitcher', x, y, (i && f.busiest(r, 27 * f.reach)) || q, 0.66 + i * 0.09, { r: k.r, d: k.dmg * f.skillD * f.crit(), bits: k.bits });
   },
   chef(f, k, w, x, y) {
@@ -119,7 +119,7 @@ const WORK = {
     if (!q) return;
     w.cd = k.cd;
     w.n = (w.n || 0) + 1;
-    const n = k.n * each(f) * (f.duo.has('innings') && w.n % 3 === 0 ? 2 : 1);
+    const n = k.n * each(f) * (f.duo.has('innings') ? 2 : 1);
     for (let i = 0; i < n; i++) f.air.push({ k: 'ball', who: 'coach', x: x + (i - (n - 1) / 2) * 0.4, y: y + 0.3, q: q.i, hops: k.hops, d: k.dmg * f.skillD, grow: k.grow, split: k.split, been: [], t: 0 });
   },
   dj(f, k, w) {
@@ -131,7 +131,7 @@ const WORK = {
     if (k.echo) f.soon(0.32, 'pulse', r * 1.12, d * 0.55, k.push * 0.4, 'dj');
     if (k.drop && w.n % k.drop === 0) f.soon(0.16, 'pulse', 48, d * 1.5, 1.2, 'dj', 1.1);
     if (f.duo.has('clubnight')) f.last('club', 1);
-    if (f.duo.has('firstaid') && w.n % 2 === 0 && f.bitten > 0) { f.bitten--; f.join(1); }
+    if (f.duo.has('firstaid') && f.bitten > 0) { f.bitten--; f.join(1); }
     if (f.duo.has('lan')) for (const p of f.pets) if (p.k === 'drone') p.volley = 3;
   },
   fireworks(f, k, w, x, y) {
@@ -294,6 +294,7 @@ const PET = {
     p.cd = 1;
     const over = f.hurt(q, k.dmg * f.skillD * (1 + f.s.pets) * (f.duo.has('beagles') ? 1.25 : 1) * f.crit(), 'beekeeper', 1);
     if (over && k.hatch) bee(f, q.x, q.y, 9);
+    if (f.duo.has('honey') && f.kits.chef && !q.dead) f.burn(q, f.kits.chef.burn * f.skillD, 'chef');
     if (f.dice.chance(0.4)) p.q = 0;
     return true;
   },
@@ -321,8 +322,10 @@ const FLY = {
     if (!near) return true;
     const tar = f.duo.has('roadworks') && f.pools.some((o) => o.k === 'tar' && Math.hypot(o.x - a.x, o.y - a.y) < o.r + 0.3);
     f.boom(a.x, a.y, a.r, a.d * f.crit() * (tar ? 2 : 1), a.who);
+    const k = f.duo.has('roadworks') && f.kits.roadworker;
+    if (k) f.pools.push({ k: 'tar', x: a.x, y: a.y, r: k.r * 0.6, t: 150, T: 150, d: k.dmg * f.skillD * 0.5, slow: k.slow, who: 'roadworker' });
     if (a.geyser) { f.say('geyser', { x: a.x, y: a.y }); f.around(a.x, a.y, a.r * 1.3, (q) => { f.push(q, 4); f.stun(q, 0.7); }); }
-    if (f.duo.has('wetfloor')) { const q = f.nearest(a.x, a.y, 4); if (q) f.spark(q, a.d * 0.45, 4, 'plumber', 3.4, 0, [a.x, a.y]); }
+    if (f.duo.has('wetfloor')) { f.around(a.x, a.y, a.r * 1.7, (q) => f.stun(q, 1)); const q = f.nearest(a.x, a.y, 4); if (q) f.spark(q, a.d, 9, 'plumber', 3.4, 0, [a.x, a.y]); }
     return false;
   },
   rocket(f, a) {
@@ -352,7 +355,9 @@ const FLY = {
     f.around(a.x, a.y, a.r, (q) => {
       if (q.sawn > f.t) return;
       q.sawn = f.t + 14;
-      f.hurt(q, a.d * f.crit() * (f.duo.has('cuts') && (q.chill > 0.05 || q.ice > 0) ? 2 : 1), a.who, 1);
+      const cold = f.duo.has('cuts') && a.who === 'carpenter';
+      f.hurt(q, a.d * f.crit() * (cold && (q.chill > 0.05 || q.ice > 0) ? 2 : 1), a.who, 1);
+      if (cold && !q.dead) f.chill(q, 0.25 * (1 + f.s.coldX), 'icecream');
     });
     for (const o of f.things) if (o.hp > 0 && !((o.sawn || 0) > f.t) && Math.hypot(o.x - a.x, o.y - a.y) < a.r + o.w) { o.sawn = f.t + 14; f.dent(o, a.d); }
     return a.y < 36 && a.y > -3;

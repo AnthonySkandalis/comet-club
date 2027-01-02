@@ -51,7 +51,7 @@ const MIND = {
     if ((q.cd = (q.cd ?? 0.7) - DT) <= 0) {
       q.cd = 3.5;
       q.n = (q.n || 0) + 1;
-      const z = f.warn({ shape: 'disc', x: clamp(f.x + f.dice.range(-0.5, 0.5), -4.4, 4.4), y: 0, r: 1.15, T: 1.35, bite: 2, look: 'spit' });
+      const z = f.warn({ shape: 'disc', x: f.beside(f.x + f.dice.range(-0.5, 0.5), 1.15), y: 0, r: 1.15, T: 1.35, bite: 2, look: 'spit' });
       f.say('throw', { look: 'spit', x: q.x, y: q.y, x2: z.x, y2: 0, T: z.T });
     }
     return HOLD;
@@ -70,7 +70,7 @@ const MIND = {
     }
     if (q.did || q.y > 14 || q.y < 6) return null;
     q.did = 1;
-    const z = f.warn({ shape: 'disc', x: clamp(f.x, -4.4, 4.4), y: 0, r: 0.95, T: 1.05, bite: 0, look: 'leap', by: q.i });
+    const z = f.warn({ shape: 'disc', x: f.beside(f.x, 0.95), y: 0, r: 0.95, T: 1.05, bite: 0, look: 'leap', by: q.i });
     Object.assign(q, { air: z.T, T: z.T, x0: q.x, y0: q.y, x1: z.x });
     return { vx: 0, vy: f.pace };
   },
@@ -126,7 +126,7 @@ const MIND = {
       q.cd = 2.7;
       q.n++;
       const two = q.n % 3 === 0;
-      const z = f.warn({ shape: 'disc', x: clamp(f.x, -4, 4), y: 0, r: two ? 1.25 : 1.75, T: 1.4, bite: two ? 2 : 4, look: has('blazing') ? 'fire' : 'rock', ...(has('blazing') ? { pool: 'blaze', stay: 3 } : null) });
+      const z = f.warn({ shape: 'disc', x: two ? clamp(f.x, -4, 4) : f.beside(f.x, 1.75), y: 0, r: two ? 1.25 : 1.75, T: 1.4, bite: two ? 2 : 4, look: has('blazing') ? 'fire' : 'rock', ...(has('blazing') ? { pool: 'blaze', stay: 3 } : null) });
       f.say('throw', { look: has('blazing') ? 'fire' : 'rock', x: q.x, y: q.y, x2: z.x, y2: 0, T: z.T });
       if (two) for (const d of [-2.7, 2.7]) if (Math.abs(z.x + d) < 4.8) f.warn({ shape: 'disc', x: z.x + d, y: 0, r: 1.25, T: 1.75, bite: 2, look: has('blazing') ? 'fire' : 'rock' });
     }
@@ -136,14 +136,14 @@ const MIND = {
     if (q.y > 16) return null;
     if ((q.cd = (q.cd ?? 1 + q.ph * 0.2) - DT) <= 0) {
       q.cd = 3.2;
-      const z = f.warn({ shape: 'disc', x: clamp(f.x + f.dice.range(-1, 1), -4.3, 4.3), y: 0, r: 1.2, T: 1.35, bite: 2, look: 'spit' });
+      const z = f.warn({ shape: 'disc', x: f.beside(f.x + f.dice.range(-1, 1), 1.2), y: 0, r: 1.2, T: 1.35, bite: 2, look: 'spit' });
       f.say('throw', { look: 'spit', x: q.x, y: q.y, x2: z.x, y2: 0, T: z.T });
     }
     return { vx: Math.sin(q.t * 0.025 + q.ph) * 1.4, vy: f.pace };
   },
 };
 /** Marks a line from somebody to where the crew is standing now. */
-export function aimAt(f, q, o) { return f.warn({ shape: 'line', x: q.x, y: q.y, x2: clamp(f.x, -4.4, 4.4), y2: -1.5, by: q.i, ...o }); }
+export function aimAt(f, q, o) { return f.warn({ shape: 'line', x: q.x, y: q.y, x2: f.beside(f.x, o.r), y2: -1.5, by: q.i, ...o }); }
 
 /** Gone, without anybody getting the credit. */
 function gone(f, q) {
@@ -182,7 +182,7 @@ export function walk(f) {
     if (q.stun > 0) { q.stun -= DT; go = 0; }
     for (const o of pools) {
       if (q.up > 0 || (o.x - q.x) ** 2 + (o.y - q.y) ** 2 > (o.r + q.r * 0.5) ** 2) continue;
-      if (o.k === 'tar') { if (!q.boss) go *= 1 - o.slow * (q.h ? 0.5 : 1); if (f.duo.has('hottar') && f.kits.chef) f.burn(q, f.kits.chef.burn * f.skillD, 'chef', 2); }
+      if (o.k === 'tar') { if (!q.boss) go *= 1 - o.slow * (q.h ? 0.5 : 1); if (f.duo.has('hottar') && f.kits.chef) f.burn(q, f.kits.chef.burn * f.skillD * 3, 'chef', 2); }
       if (o.k === 'fire') f.burn(q, o.d, o.who, 1.2);
       else if (f.hurt(q, o.d * DT, o.who, 1)) break;
     }

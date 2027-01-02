@@ -1,12 +1,13 @@
 // The seven at the end of the road. Each has a few things it does, in turn, with a moment to breathe in between, and gets
-// ruder as it goes on. Every one of them can be dodged.
+// ruder as it goes on. Every one of them can be dodged, however many of you there are.
 import { BOSSES } from './data.js';
 import { clamp, TUNE } from './rules.js';
 import { DT, FAR } from './road.js';
 import { spawn, aimAt } from './foes.js';
 
 const LANES = [-3.3, 0, 3.3];
-const laneAt = (x) => LANES[x < -1.65 ? 0 : x > 1.65 ? 2 : 1];
+/** The lane that the crew is in. A wide one is in all three, and gets the side it's on: nobody that wide can step aside from the middle. */
+const laneAt = (f, r) => { const to = r + f.rad > f.room ? 0 : 1.65; return LANES[f.x < -to ? 0 : f.x >= to ? 2 : 1]; };
 const AWAY = 17; // how far off they stay
 
 const BODY = {
@@ -47,13 +48,13 @@ export function healthOf(f, q) {
 
 const go = (q, x, y, k = 0.06) => { q.dx = (x - q.x) * k; q.dy = (y - q.y) * k; q.x += q.dx; q.y += q.dy; };
 const lob = (f, q, look, z) => { f.say('throw', { look, x: q.x, y: q.y, x2: z.x, y2: z.y, T: z.T }); return z; };
-const drop = (f, q, x, o) => lob(f, q, o.look, f.warn({ shape: 'disc', x: clamp(x, -4.3, 4.3), y: 0, ...o }));
+const drop = (f, q, x, o) => lob(f, q, o.look, f.warn({ shape: 'disc', x: f.beside(x, o.r), y: 0, ...o }));
 
 /** Each gets the number of ticks since it began, and says when it is done. */
 const ACTS = {
   // The bus, and anything else that comes down a lane.
   charge(f, q, a) {
-    if (a === 0) { q.lane = laneAt(f.x); f.say('rev', {}); }
+    if (a === 0) { q.lane = laneAt(f, 1.7); f.say('rev', {}); }
     if (a < 34) { go(q, q.lane, AWAY + 2, 0.14); return false; }
     if (a === 34) q.T = f.warn({ shape: 'line', x: q.lane, y: 46, x2: q.lane, y2: -5, r: 1.7, T: 1.65, bite: 7, look: 'bus' }).T;
     const b = a - 34, run = 34;
@@ -84,7 +85,7 @@ const ACTS = {
     return a > n * 24;
   },
   slam(f, q, a) {
-    if (a === 0) { q.to = clamp(f.x, -3, 3); q.T = f.warn({ shape: 'disc', x: q.to, y: 0, r: 2.55, T: 1.65, bite: 7, look: 'slam', by: q.i }).T; q.x0 = q.x; q.y0 = q.y; f.say('jump', {}); }
+    if (a === 0) { q.to = clamp(f.beside(f.x, 2.55), -3.3, 3.3); q.T = f.warn({ shape: 'disc', x: q.to, y: 0, r: 2.55, T: 1.65, bite: 7, look: 'slam', by: q.i }).T; q.x0 = q.x; q.y0 = q.y; f.say('jump', {}); }
     const k = clamp((a - 24) / (q.T - 24), 0, 1);
     if (a < q.T) { q.x = q.x0 + (q.to - q.x0) * k; q.y = q.y0 + (1.2 - q.y0) * k * k; q.up = 4 * k * (1 - k) * 7; return false; }
     q.up = 0;
@@ -124,7 +125,7 @@ const ACTS = {
     return a > n * 20;
   },
   express(f, q, a) {
-    if (a === 0) { q.lane = laneAt(f.x); f.say('rev', { train: 1 }); q.run = 1; }
+    if (a === 0) { q.lane = laneAt(f, 1.55); f.say('rev', { train: 1 }); q.run = 1; }
     if (a === 40) { q.T = f.warn({ shape: 'line', x: q.lane, y: 46, x2: q.lane, y2: -5, r: 1.55, T: 1.7, bite: 5, look: 'train' }).T; f.warn({ shape: 'line', x: q.lane, y: 46, x2: q.lane, y2: -5, r: 1.55, T: 2.15, bite: 5, look: 'train' }); }
     if (a < 40) { go(q, q.x, 74, 0.09); return false; }
     // Reaches the crew just as the warning runs out.
@@ -168,7 +169,7 @@ const ACTS = {
   lobs(f, q, a) {
     go(q, Math.sin(q.t * 0.017) * 2.8, AWAY - 1);
     const n = 3 + q.stage;
-    if (a % 34 === 0 && a / 34 < n) drop(f, q, a % 68 ? f.x + f.dice.range(-2.4, 2.4) : f.x, { r: 1.3, T: 1.3, bite: 3, look: 'spit', pool: 'acid', stay: 2.4 });
+    if (a % 34 === 0 && a / 34 < n) drop(f, q, a % 68 ? f.x + f.dice.range(-2.4, 2.4) : f.x, { r: 1.3, T: 1.3, bite: 3, look: 'spit', pool: 'acid', stay: 1.2 });
     return a > n * 34;
   },
   rise(f, q, a) {
@@ -198,7 +199,7 @@ const ACTS = {
   tap(f, q, a) {
     const n = 3 + q.stage * 2;
     go(q, f.x, AWAY - 4 + (a % 34 > 24 ? -5 : 0), 0.12);
-    if (a % 34 === 0 && a / 34 < n) f.warn({ shape: 'disc', x: clamp(f.x, -4.2, 4.2), y: 0, r: 1.55, T: 1.1, bite: 3, look: 'tap' });
+    if (a % 34 === 0 && a / 34 < n) f.warn({ shape: 'disc', x: f.beside(f.x, 1.55), y: 0, r: 1.55, T: 1.1, bite: 3, look: 'tap' });
     return a > n * 34 + 30;
   },
   swipe(f, q, a) {
@@ -208,8 +209,8 @@ const ACTS = {
   },
   pinch(f, q, a) {
     go(q, 0, AWAY - 2);
-    if (a === 0) for (const x of [-4.3, 4.3]) q.T = f.warn({ shape: 'line', x, y: 40, x2: x, y2: -4, r: 2.35, T: 1.8, bite: 4, look: 'pinch' }).T;
-    if (a === 100) f.warn({ shape: 'line', x: 0, y: 40, x2: 0, y2: -4, r: 1.7, T: 1.5, bite: 4, look: 'pinch' });
+    if (a === 0) for (const x of [-4.3, 4.3]) q.T = f.warn({ shape: 'line', x, y: 40, x2: x, y2: -4, r: clamp(4.3 - f.rad * 0.85, 1.2, 2.35), T: 1.8, bite: 4, look: 'pinch' }).T;
+    if (a === 100) { const x = f.beside(f.x * 0.01, 1.7); f.warn({ shape: 'line', x, y: 40, x2: x, y2: -4, r: 1.7, T: 1.5, bite: 4, look: 'pinch' }); }
     return a > 215;
   },
   ad(f, q, a) {

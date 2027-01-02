@@ -171,7 +171,7 @@ export class View {
     this.t += dt;
     stage.time = this.t % 1000;
     this.tint = this.tintOf || (this.tintOf = rgb(this.o.color));
-    const still = f.over || f.ups || this.still;
+    const still = f.over || f.card || this.still;
     this.alpha = still ? 0 : alpha;
     this.go = still ? 0 : f.pace; // how fast the road goes by
     this.x = this.was + (f.x - this.was) * alpha;
@@ -411,7 +411,7 @@ export class View {
   crew(dt) {
     const { f, t, tint } = this;
     this.gang(f, dt);
-    const slide = clamp((f.x - this.was) * 2.2, -0.45, 0.45), walking = f.over !== 'lost' && !f.ups && !this.still;
+    const slide = clamp((f.x - this.was) * 2.2, -0.45, 0.45), walking = f.over !== 'lost' && !f.card && !this.still;
     this.step = (this.step || 0) + (walking ? dt * (6 + this.go * 1.35) : 0);
     const { step } = this, win = this.won > 0, swing = walking && !win ? 0.62 : 0.1;
     const hop = (ph) => (win ? Math.max(0, Math.sin(t * 9 + ph)) * 0.45 : 0);

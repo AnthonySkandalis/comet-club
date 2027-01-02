@@ -61,7 +61,7 @@ export function playRoad(spec, b, { skill = 0.6, seed = 1, cards = (f) => { f.up
   f.quiet = !watch;
   const bot = new Bot(f, skill, seed);
   while (!f.over && f.t < most) {
-    if (f.ups) { cards(f); continue; }
+    if (f.card) { cards(f); continue; }
     bot.drive();
     f.step();
     if (watch) { watch(f); f.out.length = 0; }

@@ -162,6 +162,7 @@ export class Fight {
   }
   /** Up to k people get bitten. */
   lose(k, x, y, how) {
+    const by = (this.count.by ||= {}); // who takes them; a fight from before this was counted doesn't have it yet
     if (this.on('tea') || this.end) return;
     const { b } = this;
     let gone = 0;
@@ -170,6 +171,7 @@ export class Fight {
       if (this.dice.chance(this.s.armour)) { this.say('spared', { x, y }); continue; }
       gone++;
       this.count.lost++;
+      by[how] = (by[how] || 0) + 1;
       if (this.s.swear) this.earn(this.s.swear, x, y);
       if (b.crew > 0) { b.crew--; this.bitten++; continue; }
       const m = b.sp.findLast((m) => !this.w[m.id].down);
@@ -210,10 +212,13 @@ export class Fight {
       this.say('level', { level: b.level });
     }
   }
+  /** Time for a card, and everything waits. But not while something is coming down on the crew: nobody can do both. */
+  get card() { return this.ups > 0 && !this.zones.some((o) => o.t < 55 && this.caught(o)); }
   /** The leader's trick. */
   trick() {
-    if (this.charge < 1 || this.over || this.end || this.ups) return false;
+    if (this.charge < 1 || this.over || this.end || this.card) return false;
     this.charge = this.s.keep || 0;
+    this.sort(); // this is between two ticks, and some of them have gone since the last one
     trick(this, this.b.leader, this.b.rank >= 7);
     return true;
   }
@@ -342,7 +347,7 @@ export class Fight {
     if (q.ice > 0 && this.duo.has('alaska') && !q.popped) {
       q.popped = 1;
       q.ice = 0;
-      this.soon(0.05, 'boom', q.x, q.y, 1.9, d * 3.5 + Math.min(q.max * 0.3, this.might * 0.5), who);
+      this.soon(0.05, 'boom', q.x, q.y, 1.4, d * 1.2 + Math.min(q.max * 0.12, this.might * 0.2), who, 0, 0.1);
     }
     if (!(q.fire > 0) || d >= q.fd) { q.fd = d; q.fw = who; }
     q.fire = Math.max(q.fire || 0, secs);
@@ -703,13 +708,26 @@ export class Fight {
     for (let i = 0; i < this.n; i++) if (this.inside(o, clamp(x + SX[i] * this.gap, -R + 0.25, R - 0.25), SY[i] * this.gap)) n++;
     return n;
   }
+  /** How many people it takes: as many as it can where it hits the crowd squarely, and fewer the more of them got out of the way. */
+  toll(o) {
+    const hit = this.caught(o);
+    if (!hit) return 0;
+    let square = 0;
+    for (let i = 0; i < this.n; i++) if (o.shape === 'gap' || Math.hypot(SX[i], o.shape === 'disc' ? SY[i] : 0) * this.gap < o.r) square++;
+    return Math.min(hit, this.harm(o.bite * Math.min(1, hit / square)));
+  }
+  /** Where something this wide comes down if it's aimed at x: never so near the middle that a crowd of this size can't step aside. */
+  beside(x, r) {
+    const least = clamp(r + this.rad - this.room, 0, 3.3);
+    return clamp(Math.abs(x) >= least ? x : x < 0 ? -least : least, -4.4, 4.4);
+  }
   dangers() {
     for (const o of this.zones) {
       if (this.on('stop')) break;
       if (o.by && !this.ids.has(o.by)) { o.t = 0; o.off = 1; continue; } // whoever was about to do it no longer can
       if (--o.t > 0) continue;
       this.say('land', { shape: o.shape, x: o.x, y: o.y, r: o.r, x2: o.x2, y2: o.y2, look: o.look });
-      const n = Math.min(this.harm(o.bite), this.caught(o));
+      const n = this.toll(o);
       if (n) this.lose(n, o.shape === 'gap' ? this.x : clamp(o.x2 ?? o.x, this.x - this.rad, this.x + this.rad), 0, o.look);
       if (o.pool) this.pools.push({ k: o.pool, x: o.x, y: o.y, r: o.r * 0.9, t: Math.round(o.stay * 60), T: Math.round(o.stay * 60), still: 1 });
     }
@@ -719,7 +737,9 @@ export class Fight {
     for (const o of this.pools) {
       o.t--;
       if (!o.still) o.y -= this.pace * DT;
-      if (!wet && (o.k === 'acid' || o.k === 'blaze') && Math.hypot(o.x - this.x, o.y) < o.r + this.rad * 0.7) { wet = 1; this.lose(this.harm(1), o.x, Math.max(0, o.y), o.k); }
+      if (wet || (o.k !== 'acid' && o.k !== 'blaze')) continue;
+      const n = this.toll({ shape: 'disc', x: o.x, y: o.y, r: o.r, bite: 1 });
+      if (n) { wet = 1; this.lose(n, o.x, Math.max(0, o.y), o.k); }
     }
     this.pools = this.pools.filter((o) => o.t > 0 && o.y > -9);
     if (this.later.length) {
@@ -732,7 +752,7 @@ export class Fight {
   // ---- One tick
 
   step() {
-    if (this.over || this.ups) return;
+    if (this.over || this.card) return;
     this.t++;
     if (!this.end) this.charge = Math.min(1, this.charge + (DT / 75) * Math.max(0.2, 1 + this.s.ult));
     // Nobody should have to wait for the last few: the longer they take, the less they can take.
