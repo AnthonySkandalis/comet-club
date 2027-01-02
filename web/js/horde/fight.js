@@ -24,11 +24,11 @@ export const slotY = (i, n) => SY[i] * gapOf(n);
 
 /** What the crowd shoots after opening the right crate. */
 export const POWER = {
-  mini: { name: 'Miniguns!', rate: 2.5 },
+  mini: { name: 'Miniguns!', rate: 4 },
   rocket: { name: 'Rockets!', rate: 0.6, dmg: 1.7, blast: 1.25 },
   giant: { name: 'Giant bullets!', dmg: 2.2, pierce: 3, big: 1 },
-  flame: { name: 'Fire bullets!', rate: 1.35, burn: 1.6 },
-  snow: { name: 'Snowballs!', rate: 1.5, chill: 0.2 },
+  flame: { name: 'Fire bullets!', rate: 1.35, burn: 6 },
+  snow: { name: 'Snowballs!', rate: 1.5, chill: 0.34 },
 };
 const POWER_TIME = 8.5;
 
@@ -476,9 +476,12 @@ export class Fight {
       shot.p = (g.pierce || 0) + (p?.pierce || 0) + Math.floor(s.pierce) + (this.dice.chance(s.pierce % 1) ? 1 : 0);
       shot.b = Math.floor(s.bounce) + (this.dice.chance(s.bounce % 1) ? 1 : 0);
       shot.push = (g.push || 0) + s.push;
-      if (g.burn || p?.burn || this.dice.chance(s.fire)) shot.burn = (g.burn ? g.burn * this.crowdD * shooters(b.crew + 1) : d * 0.7) * (p?.burn || 1);
-      if (this.dice.chance(s.cold)) shot.cold = 0.34 * Math.min(1, 2.2 / (g.rate * (g.n || 1) * (1 + (g.pierce || 0) * 0.5))); // many small bullets are no colder than a few big ones
-      if (g.chill || p?.chill) shot.cold = (shot.cold || 0) + (g.chill || 0) + (p?.chill || 0);
+      // One of many small bullets starts fewer fires and is less cold than one of a few big ones, so that both are worth about
+      // the same with every gun. A fire is as hot as the whole crowd makes it.
+      const many = g.rate * (g.n || 1), few = Math.min(1, 2.2 / (many * (1 + (g.pierce || 0) * 0.5)));
+      if (g.burn || p?.burn || this.dice.chance(s.fire * few)) shot.burn = this.crowdD * shooters(b.crew + 1) * (g.burn || 0.08 * many) * (p?.burn || 1);
+      if (this.dice.chance(s.cold)) shot.cold = 0.34 * few;
+      if (g.chill || p?.chill) shot.cold = (shot.cold || 0) + (g.chill || 0) + (p?.chill || 0) * few;
       if (this.dice.chance(s.shock)) shot.shock = 1;
       if (g.blast || p?.blast) shot.blast = Math.max(g.blast || 0, p?.blast || 0);
       if (p?.big) shot.big = 1;

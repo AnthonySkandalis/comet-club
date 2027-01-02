@@ -283,10 +283,11 @@ export class Run {
     for (const m of b.sp) if (m.lv < TOP) add(1.25, { k: 'sp', id: m.id, lv: m.lv });
     if (free > 0) for (const id of open.sp) if (!b.sp.some((m) => m.id === id)) add(b.sp.length < 2 ? 1.1 : b.sp.length < 4 ? 0.62 : 0.4, { k: 'sp', id, lv: 0 });
     const known = Object.keys(b.perks);
-    for (const id of known) if (b.perks[id] < TOP) add(1, { k: 'perk', id, lv: b.perks[id] });
-    // The perk that somebody needs for their last step turns up more often.
+    // The perk that somebody needs for their last step turns up more often, and one that does nothing for this gun doesn't.
     const wanted = b.sp.filter((m) => !m.evo).map((m) => SPECIALISTS[m.id].with);
-    if (known.length < PERK_SLOTS) for (const id in PERKS) if (!b.perks[id]) add(wanted.includes(id) ? 1.15 : 0.5, { k: 'perk', id, lv: 0 });
+    const useful = (id) => wanted.includes(id) || !GUNS[b.gun].no?.includes(id);
+    for (const id of known) if (b.perks[id] < TOP && useful(id)) add(1, { k: 'perk', id, lv: b.perks[id] });
+    if (known.length < PERK_SLOTS) for (const id in PERKS) if (!b.perks[id] && useful(id)) add(wanted.includes(id) ? 1.15 : 0.5, { k: 'perk', id, lv: 0 });
     return all;
   }
   /** Puts cards on the table, if there are any to be picked. */

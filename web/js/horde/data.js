@@ -3,6 +3,7 @@
 
 // ---- The crowd's guns: the same one for everybody. A new one after every boss. `bosses` and `hordes` are for the card, out
 // ---- of ten: how much of it a boss feels, and how well it keeps the others away. A test fires them all to see if that's true.
+// ---- `with` is the perk that suits it best, `no` are the ones it gets nothing out of.
 
 export const GUNS = {
   pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing. One bullet, one zombie.', bosses: 1, hordes: 1, dmg: 10, rate: 2.2, range: 23 },
@@ -11,7 +12,7 @@ export const GUNS = {
   sawnoff: { name: 'Sawn-offs', tier: 1, says: 'Three pellets a shot, and each of them pushes somebody back. Up close only.', bosses: 5, hordes: 5, dmg: 19, rate: 1.5, range: 17, n: 3, wild: 0.13, push: 0.6 },
   nailgun: { name: 'Nail guns', tier: 1, says: 'Every nail slows them down. Ten, and they freeze. The frozen ones break when you walk into them.', bosses: 3, hordes: 4, dmg: 12, rate: 4, range: 19, wild: 0.03, chill: 0.1 },
   assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight. Every bullet goes through one zombie and into the next.', bosses: 10, hordes: 8, dmg: 24, rate: 4.4, range: 26, wild: 0.03, pierce: 1 },
-  crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies. The last one is hit as hard as the first.', bosses: 9, hordes: 10, dmg: 66, rate: 1.1, range: 33, pierce: 4 },
+  crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies. The last one is hit as hard as the first.', no: ['pierce', 'bounce'], bosses: 9, hordes: 10, dmg: 66, rate: 1.1, range: 33, pierce: 4 },
   flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whoever it hits, and whoever is standing next to them. The bigger your crowd, the hotter.', with: 'fire', bosses: 8, hordes: 8, dmg: 46, rate: 1.5, range: 24, burn: 0.3, lick: 1.3 },
   potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why. Helmets, buckets and shields don\u2019t help.', with: 'blast', bosses: 5, hordes: 10, dmg: 40, rate: 1.05, range: 23, blast: 1.1 },
 };
@@ -167,10 +168,10 @@ export const PERKS = {
   pierce: { name: 'Follow-Through', says: '25% more of the crowd\u2019s bullets go through and hit the next one.', per: { pierce: 0.25 } },
   bounce: { name: 'Ricochet', says: '15% more of the crowd\u2019s bullets bounce to somebody else.', per: { bounce: 0.15 } },
   blast: { name: 'Extra Powder', says: 'Explosions are 8% bigger and 12% stronger.', per: { area: 0.08, blast: 0.12 } },
-  fire: { name: 'Hot Sauce', says: 'Bullets start more fires (5%), and fire burns 14% hotter.', per: { fire: 0.05, fireX: 0.14 } },
+  fire: { name: 'Hot Sauce', says: 'Bullets start more fires, and every fire burns 14% hotter. The bigger your crowd, the hotter.', per: { fire: 0.05, fireX: 0.14 } },
   cold: { name: 'Brain Freeze', says: 'Bullets chill more often (6%), and it lasts 12% longer.', per: { cold: 0.06, coldX: 0.12 } },
   shock: { name: 'Loose Wiring', says: 'Bullets spark more often (4%), and sparks hurt 14% more.', per: { shock: 0.04, shockX: 0.14 } },
-  push: { name: 'Steel Toes', says: 'Bullets push harder, and hurt 9% more up close.', per: { push: 0.12, near: 0.09 } },
+  push: { name: 'Steel Toes', says: 'Bullets push harder, and hurt 16% more up close.', per: { push: 0.12, near: 0.16 } },
   armour: { name: 'Thick Coats', says: 'One bite in fourteen doesn\u2019t get through.', per: { armour: 0.07 } },
   range: { name: 'Long Barrels', says: 'Everybody shoots 9% further and does 3% more damage.', per: { range: 0.09, dmg: 0.03 } },
   skill: { name: 'Overtime', says: 'Specialists do 10% more damage.', per: { skill: 0.1 } },
@@ -243,7 +244,7 @@ export const RELICS = {
   piggy: { name: 'Piggy Bank', tier: 0, says: '30% more cash.', s: { cash: 0.3 } },
   cone: { name: 'Traffic Cone', tier: 0, says: 'The first six bites on every road do nothing.', s: { free: 6 } },
   umbrella: { name: 'Umbrella', tier: 0, says: 'Attacks from above take 40% fewer people.', s: { hazard: -0.4 } },
-  lighter: { name: 'Lighter', tier: 0, says: 'Bullets start 8% more fires.', s: { fire: 0.08, fireX: 0.1 } },
+  lighter: { name: 'Lighter', tier: 0, says: 'Bullets start more fires, and every fire burns 10% hotter.', s: { fire: 0.08, fireX: 0.1 } },
   coolbox: { name: 'Cool Box', tier: 0, says: 'Bullets chill 10% more often.', s: { cold: 0.1, coldX: 0.1 } },
   battery: { name: 'Car Battery', tier: 0, says: 'Bullets spark 7% more often.', s: { shock: 0.07, shockX: 0.1 } },
   spring: { name: 'Mattress Spring', tier: 0, says: '20% more bullets bounce.', s: { bounce: 0.2 } },

@@ -688,7 +688,7 @@ export function portrait(name, o = {}, c = document.createElement('canvas')) {
     if (!studio || studio.gl.isContextLost()) studio = new Stage(document.createElement('canvas'), { clear: true });
     const s = studio, cast = Array.isArray(name) ? name : [[name]];
     s.size(wide, size);
-    const tall = o.tall || 1.36, yaw = Math.PI + (o.yaw ?? 0.42);
+    const tall = o.tall || 1.36, yaw = Math.PI + (o.yaw ?? 0.42), up = o.above ?? 0.2, level = Math.sqrt(1 - up * up);
     let mid = o.face ? tall * 0.74 : tall * 0.5, r = (o.face ? tall * 0.36 : tall * 0.62) / (o.scale || 1), side = 0;
     const paint = () => {
       const d = r / Math.tan((14 * Math.PI) / 180);
@@ -697,7 +697,7 @@ export function portrait(name, o = {}, c = document.createElement('canvas')) {
         if (!s.has(m)) s.mesh(m, model(m));
         s.put(m, x, 0, -y, yaw + turn, big, 1.1, o.walk ? 0.5 : 0, 0, ...rgb(tint || o.tint || '#7F92BD'), 0, 0, gold ? -0.75 : 0, 0, 1);
       }
-      s.look([side, mid + d * 0.2, d * 0.98], [side, mid, 0], 28, { near: 0.1, far: 90 });
+      s.look([side, mid + d * up, d * level], [side, mid, 0], 28, { near: 0.1, far: 90 });
       s.paint({ ...LOOKS[0], sun: norm([-0.5, 0.75, 0.6]), fog: [500, 1], line: Math.max(1.6, 110 / (o.size || 72)) * (844 / size) * ratio }, { floor: false, shadows: false });
       pen.clearRect(0, 0, wide, size);
       pen.drawImage(s.canvas, 0, 0);
@@ -707,7 +707,7 @@ export function portrait(name, o = {}, c = document.createElement('canvas')) {
       const [x0, x1, y0, y1] = edges(pen, wide, size), much = Math.max(x1 - x0, y1 - y0) / 0.9;
       if (!(much > 0)) break;
       side += ((x0 + x1) / 2 - 0.5) * 2 * r * (wide / size);
-      mid -= ((o.fit === 'low' ? y1 - 0.5 - 0.45 * much : (y0 + y1) / 2 - 0.5)) * 2 * r;
+      mid -= ((o.fit === 'low' ? y1 - 0.5 - 0.45 * much : (y0 + y1) / 2 - 0.5)) * 2 * r / level;
       r *= much;
       paint();
     }

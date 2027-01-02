@@ -40,7 +40,7 @@ test('everything in it points at something that exists', () => {
   for (const s in SCENES) for (const z in SCENES[s].only || {}) assert.ok(ZOMBIES[z], z);
   WORLDS.forEach((w, i) => w.bosses.forEach((b) => assert.equal(BOSSES[b].world, i)));
   for (const p of POWERS) assert.ok(POWER[p], p);
-  for (const g in GUNS) { const { with: perk, bosses, hordes, says } = GUNS[g]; assert.ok(!perk || PERKS[perk], g); for (const n of [bosses, hordes]) assert.ok(Number.isInteger(n) && n > 0 && n <= 10, g); assert.ok(says.length > 30 && says.length < 110, `${g} says too little or too much`); }
+  for (const g in GUNS) { const { with: perk, no = [], bosses, hordes, says } = GUNS[g]; assert.ok([perk || 'dmg', ...no].every((p) => PERKS[p]), g); for (const n of [bosses, hordes]) assert.ok(Number.isInteger(n) && n > 0 && n <= 10, g); assert.ok(says.length > 30 && says.length < 110, `${g} says too little or too much`); }
   // Every number anywhere adds up with the others.
   const finite = (b, what) => { for (const [k, v] of Object.entries(statsOf(b))) assert.ok(Number.isFinite(v), `${what} breaks ${k}`); };
   for (const p in PERKS) finite(crew({ perks: { [p]: TOP } }), p);
@@ -164,6 +164,14 @@ test('cards are always something you can use', () => {
     assert.equal(st.now.k, 'map');
     assert.ok(b.sp.length <= run.slots && ids(b.perks).length <= PERK_SLOTS);
   }
+});
+
+test('a perk your gun gets nothing out of isn\u2019t on a card, unless somebody needs it', () => {
+  const on = (gun, sp, perks = {}) => { const st = begin({ seed: 8, leader: 'sarge' }); Object.assign(st.b, { gun, perks, sp: [{ id: sp, lv: 2, evo: 0 }] }); return new Run(st).deck().filter(([, o]) => o.k === 'perk').map(([, o]) => o.id); };
+  assert.ok(D.GUNS.crossbow.no.every((p) => on('smg', 'bouncer').includes(p)));
+  assert.ok(D.GUNS.crossbow.no.every((p) => !on('crossbow', 'bouncer').includes(p) && !on('crossbow', 'bouncer', { [p]: 2 }).includes(p)));
+  assert.equal(D.SPECIALISTS.carpenter.with, 'bounce');
+  assert.ok(on('crossbow', 'carpenter').includes('bounce'), 'the Carpenter needs it for the last step');
 });
 
 test('a shop only sells what you can pay for and carry', () => {

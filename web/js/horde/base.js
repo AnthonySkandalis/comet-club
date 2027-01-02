@@ -41,7 +41,7 @@ export function pic(name, o = {}, now = false) {
 const TURN = { nana: -0.62, kiki: -0.6, lolly: -0.66, bouncer: 0.6, butcher: 0.3 };
 const POSE = {
   sp: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], leader: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], relic: (id, size, o) => ['r_' + id, { size, tall: 1.2, yaw: 0.1, scale: 1.02, ...o }],
-  gun: (id, size, o) => ['gun_' + id, { size, tall: 2.1, yaw: 1.05, fit: 1, ...o }],
+  gun: (id, size, o) => ['gun_' + id, { size, tall: 2.1, yaw: 1.05, fit: 1, ...(id === 'crossbow' && { above: 0.78, yaw: 0.8 }), ...o }], // from the side a crossbow is a rifle
 };
 const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, doll: 1.4 };
 export const face = (kind, id, size, o = {}) => pic(...POSE[kind](id, size, o));
@@ -65,9 +65,9 @@ export const pips = (lv, to = lv, top = TOP) => h('span.pips', { role: 'img', 'a
 export const bar = (k, cls = '') => h(`span.bar${cls}`, {}, h('i', { style: { '--k': String(Math.max(0, Math.min(1, k))) } }));
 /** What a gun is good for, out of ten. The mark on each bar is the one they have now. */
 export function aim(b, g) {
-  const d = GUNS[g], now = GUNS[b.gun], perk = d.with;
+  const d = GUNS[g], now = GUNS[b.gun], perk = d.with, lost = (d.no || []).filter((p) => b.perks[p]).map((p) => PERKS[p].name);
   const row = (name, get) => { const n = get(d), was = get(now); return [h('small', {}, name), h('span.bar.to', { style: { '--at': String(was / 10) } }, h('i', { style: { '--k': String(n / 10) } })), h(`b${n > was ? '.more' : n < was ? '.less' : ''}`, {}, String(n))]; };
-  return h('span.under.aim', {}, row('Bosses', (x) => x.bosses), row('Hordes', (x) => x.hordes), row('Reach', (x) => Math.round(x.range / 3.3)), perk && h('small.with', {}, icon(b.perks[perk] ? 'tick' : 'star'), `Goes well with ${PERKS[perk].name}`));
+  return h('span.under.aim', {}, row('Bosses', (x) => x.bosses), row('Hordes', (x) => x.hordes), row('Reach', (x) => Math.round(x.range / 3.3)), perk && h('small.with', {}, icon(b.perks[perk] ? 'tick' : 'star'), `Goes well with ${PERKS[perk].name}`), lost.length > 0 && h('small.with', {}, icon('cross'), `Gets nothing out of your ${both(lost)}`));
 }
 /** Something to choose: a picture, a name, what it does, and something on the right. */
 export const option = ({ art, name, text, tag, foot, side, cls = '', ...props }) => h(`button.offer${cls}`, { type: 'button', ...props },

@@ -172,6 +172,19 @@ test('what the card says about a gun is what it does, and a later one is never a
   }
 });
 
+test('no card for the crowd is a dud, and neither is what\u2019s in a crate', () => {
+  const through = (gun, tough, perks, power) => [21, 22].reduce((n, seed) => {
+    let came = 0;
+    const f = playRoad(spec({ seed, depth: 9, world: 1 }), crew({ gun, crew: 50, sp: [], perks }), { skill: 0.9, seed, most: 60 * 26, setup(f) { f.tough = tough; f.road.items = f.road.items.filter((i) => i.k === 'wave'); f.lose = () => { came++; }; f.trick = () => false; if (power) f.power = { k: power, until: 1e9 }; } });
+    return n + came / (came + f.count.kills);
+  }, 0);
+  for (const [gun, tough] of [['pistol', 9], ['smg', 20], ['crossbow', 90]]) {
+    const none = through(gun, tough, {});
+    for (const k of ['rate', 'dmg', 'crit', 'pierce', 'bounce', 'fire', 'cold', 'shock', 'push', 'range']) if (!GUNS[gun].no?.includes(k)) assert.ok(through(gun, tough, { [k]: 4 }) < none * 0.93, `four times ${k} does nothing for a ${gun}`);
+    for (const k of ids(POWER)) assert.ok(through(gun, tough, {}, k) < none * 0.5, `${k} is hardly better than a ${gun}`);
+  }
+});
+
 test('a potato that goes through somebody explodes for each of them', () => {
   const bangs = (pierce) => {
     const f = new Fight(spec(), crew({ gun: 'potato', crew: 1, sp: [], perks: pierce ? { pierce: 5 } : {} })), was = f.boom;
