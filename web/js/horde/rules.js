@@ -66,6 +66,7 @@ export const TUNE = {
   boss: 68, // seconds of might
   late: 1.2, // and past the third world
   harder: 0.13, // more health for every threat level
+  dear: 0.08, // what everything costs and pays more with every stop
 };
 const LATE = ROWS * 3;
 const curve = (depth, a, b) => a ** Math.min(depth, LATE) * b ** Math.max(0, depth - LATE);

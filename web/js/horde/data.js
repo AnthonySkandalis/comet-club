@@ -7,14 +7,14 @@
 
 export const GUNS = {
   pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing. One bullet, one zombie.', bosses: 1, hordes: 1, dmg: 10, rate: 2.2, range: 23 },
-  smg: { name: 'Submachine guns', tier: 1, says: 'More than twice as many bullets. Not all of them are careful.', bosses: 4, hordes: 4, dmg: 12.5, rate: 5, range: 20, wild: 0.06 },
+  smg: { name: 'Submachine guns', tier: 1, says: 'More than twice as many bullets. Not all of them are careful.', bosses: 4, hordes: 4, dmg: 14.3, rate: 5, range: 20, wild: 0.06 },
   rifle: { name: 'Hunting rifles', tier: 1, says: 'Slow and far. Every bullet goes through one zombie and into the next.', bosses: 4, hordes: 6, dmg: 28, rate: 1.55, range: 32, pierce: 1 },
   sawnoff: { name: 'Sawn-offs', tier: 1, says: 'Three pellets a shot, and each of them pushes somebody back. Up close only.', bosses: 5, hordes: 5, dmg: 19, rate: 1.5, range: 17, n: 3, wild: 0.13, push: 0.6 },
-  nailgun: { name: 'Nail guns', tier: 1, says: 'Every nail slows them down. Ten, and they freeze. The frozen ones break when you walk into them.', bosses: 3, hordes: 4, dmg: 12, rate: 4, range: 19, wild: 0.03, chill: 0.1 },
-  assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight. Every bullet goes through one zombie and into the next.', bosses: 10, hordes: 8, dmg: 24, rate: 4.4, range: 26, wild: 0.03, pierce: 1 },
+  nailgun: { name: 'Nail guns', tier: 1, says: 'Every nail slows them down. Ten, and they freeze. The frozen ones break when you walk into them.', bosses: 3, hordes: 4, dmg: 12.8, rate: 4, range: 19, wild: 0.03, chill: 0.1 },
+  assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight. Every bullet goes through one zombie and into the next.', bosses: 10, hordes: 8, dmg: 26, rate: 4.4, range: 26, wild: 0.03, pierce: 1 },
   crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies. The last one is hit as hard as the first.', no: ['pierce', 'bounce'], bosses: 9, hordes: 10, dmg: 66, rate: 1.1, range: 33, pierce: 4 },
-  flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whoever it hits, and whoever is standing next to them. The bigger your crowd, the hotter.', with: 'fire', bosses: 8, hordes: 8, dmg: 46, rate: 1.5, range: 24, burn: 0.3, lick: 1.3 },
-  potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why. Helmets, buckets and shields don\u2019t help.', with: 'blast', bosses: 5, hordes: 10, dmg: 40, rate: 1.05, range: 23, blast: 1.1 },
+  flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whoever it hits, and whoever is standing next to them. The bigger your crowd, the hotter.', with: 'fire', bosses: 8, hordes: 8, dmg: 52, rate: 1.5, range: 24, burn: 0.32, lick: 1.3 },
+  potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why. Helmets, buckets and shields don\u2019t help.', with: 'blast', bosses: 5, hordes: 10, dmg: 34, rate: 1.05, range: 23, blast: 1.05 },
 };
 
 // ---- Specialists: ordinary people who are very good at one thing. Five levels, and one last step (evo) for whoever
@@ -405,7 +405,7 @@ export const EVENTS = {
   skip: { name: 'The tiny \u2715', folk: 1, says: 'There is a \u2715 in the sky, no bigger than a fingernail. If you could hit exactly that, you could skip whatever comes next.', choices: [['tap', 'Aim for the \u2715'], ['wait', 'Wait the full 30 seconds']] },
   busstop: { name: 'Bus stop', folk: 1, says: 'Ten people are waiting for a bus that isn\u2019t coming. They have been queueing properly this whole time.', choices: [['invite', 'Ask them along'], ['bags', 'Offer to look after their bags']] },
   merge: { name: 'Merge', says: 'A machine hums at the side of the road. The picture on it shows two people going in, and one coming out, slightly larger.', choices: [['merge', 'Put two specialists in'], ['walk', 'Absolutely not']] },
-  vending: { name: 'Vending machine', says: 'It still works. It takes notes, and it doesn\u2019t give change.', choices: [['buy', 'Put $45 in'], ['kick', 'Kick it'], ['walk', 'Walk on']] },
+  vending: { name: 'Vending machine', says: 'It still works. It takes notes, and it doesn\u2019t give change.', choices: [['buy', 'Put $# in'], ['kick', 'Kick it'], ['walk', 'Walk on']] },
   reviews: { name: 'The comments', says: 'Somebody has nailed ten years of reviews to a barn door. They are all about you.', choices: [['read', 'Read every single one'], ['burn', 'Burn the barn']] },
   wheel: { name: 'Daily spin', says: 'A large wheel with eight prizes on it, all of them amazing. It seems to slow down in odd places.', choices: [['spin', 'Spin it'], ['walk', 'Come back tomorrow']] },
   pro: { name: 'Level 99 player', says: 'He has every hat. He\u2019ll train one of your people personally, for a fee: eight of the others have to go and watch his videos.', choices: [['train', 'Send eight people off'], ['walk', 'Mute him']] },

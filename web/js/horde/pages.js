@@ -226,7 +226,7 @@ export function book(app, which = 'people') {
       const d = DUOS[id], known = saw('d.' + id), pals = d.of.map((x) => face('sp', x, 52, saw('s.' + x) || known ? {} : SHADE));
       return h(`div.offer.two${known ? '' : '.shut'}`, {}, h('span.art', {}, pals), h('span.what', {}, h('b', {}, known ? d.name : '?'), h('span', {}, known ? d.says : both(d.of.map((x) => (saw('s.' + x) ? SPECIALISTS[x].name : 'Somebody'))))));
     }))],
-    things: () => [h('p', {}, `${T.seen('r')} of ${Object.keys(RELICS).length} picked up.`), ...['By the side of the road', 'Rare', 'From a boss'].map((title, tier) => h('section', {}, h('h2', {}, title), h('div.album', {}, Object.keys(RELICS).filter((id) => RELICS[id].tier === tier).map((id) => {
+    things: () => [h('p', {}, `${T.seen('r')} of ${Object.keys(RELICS).length} picked up.`), ...['By the side of the road', 'Rare', 'From a boss, or the top shelf'].map((title, tier) => h('section', {}, h('h2', {}, title), h('div.album', {}, Object.keys(RELICS).filter((id) => RELICS[id].tier === tier).map((id) => {
       const d = RELICS[id];
       if (!saw('r.' + id)) return stamp(face('relic', id, 72, SHADE), open.relics.includes(id) ? '?' : 'Not here yet', shut('relic', id, face('relic', id, 130, SHADE)), '.dim');
       return stamp(face('relic', id, 72), d.name, () => note(d.name, h('div.stand', {}, face('relic', id, 150)), h('p', {}, d.says)));

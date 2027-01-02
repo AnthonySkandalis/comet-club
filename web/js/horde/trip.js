@@ -118,7 +118,7 @@ export function trip(app, slot) {
     event() {
       const { id } = st.now, e = EVENTS[id], room = run.s.cap - b.crew;
       page(head(e.name), scenery(id, app.color), h('p.story', {}, e.says), e.folk && room < 12 && h('p.small', {}, `${room > 0 ? `You have room for ${count(room, 'more person', 'more people')}.` : 'You have no room for more people.'} Whoever doesn\u2019t fit leaves you some cash.`),
-        h('div.stack', {}, e.choices.map(([k, text], i) => { const no = run.cant(k); return h(i ? 'button.btn.line' : 'button.btn', { type: 'button', disabled: Boolean(no), onclick: then(() => run.choose(k)) }, text, no && h('small', {}, `${no}.`)); })));
+        h('div.stack', {}, e.choices.map(([k, text], i) => { const no = run.cant(k); return h(i ? 'button.btn.line' : 'button.btn', { type: 'button', disabled: Boolean(no), onclick: then(() => run.choose(k)) }, text.replace('#', run.dear(45)), no && h('small', {}, `${no}.`)); })));
     },
     camp() {
       const rest = run.rest, room = Math.max(0, run.s.cap - b.crew), can = run.teachable;
@@ -133,7 +133,7 @@ export function trip(app, slot) {
       const n = st.now;
       page(head({ boss: 'It was guarding these', elite: 'They left something', supply: 'Supply drop', trial: 'Your free trial' }[n.from] || 'Take your pick', n.offers.length > 1 ? 'Pick one. It joins what you already have.' : 'Yours, if you want it. It joins what you already have.'),
         h('div.offers', {}, n.offers.map((id, i) => option({ cls: ['', '.rare', '.epic'][RELICS[id].tier], art: face('relic', id, 72), tag: ['Souvenir', 'Rare souvenir', 'Boss\u2019s own'][RELICS[id].tier], name: RELICS[id].name, text: RELICS[id].says, onclick: then(() => run.pick(i), 'relic') }))),
-        h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1), 'cash') }, n.offers.length > 1 ? 'None of them, $20 instead' : 'No, $20 instead'));
+        h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1), 'cash') }, `${n.offers.length > 1 ? 'None of them' : 'No'}, $${run.dear(20)} instead`));
     },
     gun() {
       const { offers } = st.now, mine = GUNS[b.gun], name = mine.name.toLowerCase();
@@ -162,13 +162,13 @@ export function trip(app, slot) {
     shop() {
       const { items, small } = st.now;
       const room = run.s.cap - b.crew;
-      const read = (i) => (i.k === 'card' ? reading(b, i.sold ? i.card : run.card(i)) : i.k === 'relic' ? { art: face('relic', i.id, 60), tag: ['Souvenir', 'Rare souvenir'][RELICS[i.id].tier], name: RELICS[i.id].name, text: RELICS[i.id].says } : i.k === 'people' ? { art: icon('people'), name: `${i.n} people`, text: `Looking for work. Have their own guns.${room > 0 && room < i.n && !i.sold ? ` You have room for ${room}.` : ''}` } : i.k === 'reroll' ? { art: icon('roll'), name: 'Two card swaps', text: 'For when you don\u2019t like what you get.' } : { art: icon('training'), name: 'A lesson', text: 'Somebody of your choice goes up a level.' });
+      const read = (i) => (i.k === 'card' ? reading(b, i.sold ? i.card : run.card(i)) : i.k === 'relic' ? { art: face('relic', i.id, 60), tag: ['Souvenir', 'Rare souvenir', 'Top shelf'][RELICS[i.id].tier], name: RELICS[i.id].name, text: RELICS[i.id].says } : i.k === 'people' ? { art: icon('people'), name: `${i.n} people`, text: `Looking for work. Have their own guns.${room > 0 && room < i.n && !i.sold ? ` You have room for ${room}.` : ''}` } : i.k === 'reroll' ? { art: icon('roll'), name: 'Two card swaps', text: 'For when you don\u2019t like what you get.' } : { art: icon('training'), name: 'A lesson', text: 'Somebody of your choice goes up a level.' });
       const can = (i) => !run.why(i), at = st.been.length;
       if (order.at !== at || order.list.length !== items.length) order = { at, list: items.map((_, n) => n).sort((p, q) => can(items[q]) - can(items[p])) };
       const shelf = order.list.map((n) => {
         const i = items[n];
         const { foot, ...r } = read(i), no = run.why(i), dull = i.k !== 'relic' && !(i.k === 'card' && i.card.k === 'sp');
-        return option({ ...r, cls: `${dull ? '.flat' : ''}${i.sold ? '.sold' : ''}${i.card?.rare ? '.rare' : ''}`, text: no && !i.sold && no !== 'Not enough cash' ? `${r.text} ${no}.`.trim() : r.text, foot: !i.sold && under(foot), side: h('span.price', {}, i.sold ? 'Sold' : `$${run.price(i)}`), disabled: Boolean(no), onclick: () => { if (!run.buy(n)) return; app.play('buy'); if (!save()) return; if (st.now.k === 'shop') { const y = scrollY; draw(); scrollTo(0, y); } else draw(); } });
+        return option({ ...r, cls: `${dull ? '.flat' : ''}${i.sold ? '.sold' : ''}${i.card?.rare || RELICS[i.id]?.tier === 1 ? '.rare' : RELICS[i.id]?.tier === 2 ? '.epic' : ''}`, text: no && !i.sold && no !== 'Not enough cash' ? `${r.text} ${no}.`.trim() : r.text, foot: !i.sold && under(foot), side: h('span.price', {}, i.sold ? 'Sold' : `$${run.price(i)}`), disabled: Boolean(no), onclick: () => { if (!run.buy(n)) return; app.play('buy'); if (!save()) return; if (st.now.k === 'shop') { const y = scrollY; draw(); scrollTo(0, y); } else draw(); } });
       });
       page(head(small ? 'The kiosk' : 'Shop', pickBy(st, ['Everything must go. Preferably with you.', 'No refunds. No questions either.', 'The till still works, so he still works.'])), h('div.offers.shelf', {}, shelf), h('button.btn.hot', { type: 'button', onclick: then(() => run.leave()) }, 'That\u2019s all, thanks'));
     },

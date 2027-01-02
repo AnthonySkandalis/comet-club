@@ -141,7 +141,7 @@ export function table(app, run, title, done, save) {
       h('div.deal-foot', {},
         h('button', { type: 'button', disabled: !others || b.cash < fee, 'aria-label': !others ? 'Swap: there are no other cards' : fee ? `Swap for other cards, $${fee}` : `Swap for other cards, ${count(b.rerolls, 'time')} left`, onclick: act(() => { if (run.reroll()) { save(); draw(true); } }, 'roll') }, icon('roll'), h('span', {}, 'Swap'), h('small', {}, !others ? 'No others' : fee ? `$${fee}` : `${b.rerolls} left`)),
         h('button', { type: 'button', disabled: b.bans <= 0 || !some, 'aria-pressed': String(striking), onclick: act(() => { striking = !striking; draw(); box.querySelector(striking ? '.offer' : '[aria-pressed]').focus({ preventScroll: true }); }) }, icon('strike'), h('span', {}, striking ? 'Never mind' : 'Strike off'), h('small', {}, `${b.bans} left`)),
-        h('button', { type: 'button', onclick: act(() => { run.skip(); save(); draw(true); }) }, icon('cash'), h('span', {}, 'None'), h('small', {}, '+$8'))));
+        h('button', { type: 'button', onclick: act(() => { run.skip(); save(); draw(true); }) }, icon('cash'), h('span', {}, 'None'), h('small', {}, `+$${run.dear(8)}`))));
     // Nobody should pick a card because they happened to be tapping there.
     if (fresh) { box.dataset.wait = '1'; box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); setTimeout(() => { delete box.dataset.wait; }, 400); if (box.isConnected) box.focus({ preventScroll: true }); }
   };

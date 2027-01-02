@@ -2,7 +2,7 @@
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
-import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, PERK_SLOTS } from './rules.js';
+import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, PERK_SLOTS, TUNE } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
 export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
@@ -132,12 +132,14 @@ export class Run {
   get slots() { return this.s.slots; }
   /** How hard it is by now. */
   get depth() { const { from = 0, step = 1 } = MODES[this.st.mode]; return from + step * (this.st.world * this.rows + Math.max(0, this.st.row)); }
+  /** What an amount of money comes to by now. */
+  dear(n) { return Math.round(n * (1 + this.depth * TUNE.dear)); }
   get node() { return this.st.row >= 0 ? this.st.map[this.st.row][this.st.lane] : null; }
 
   /** What a gift at the next stop comes to. */
   promise(kind) {
     const { step = 1 } = MODES[this.st.mode], depth = this.depth + (this.st.row < 0 ? 0 : step);
-    return kind === 'people' ? 8 + Math.floor(depth * 0.3) : kind === 'cash' ? Math.round((28 + depth * 1.5) * (1 + this.s.cash)) : 1;
+    return kind === 'people' ? 8 + Math.floor(depth * 0.3) : kind === 'cash' ? Math.round(28 * (1 + depth * TUNE.dear) * (1 + this.s.cash)) : 1;
   }
 
   // ---- Walking the map
@@ -174,7 +176,7 @@ export class Run {
   eventFor(n) {
     const { b, st } = this, told = st.told || [];
     const bare = !this.souvenirs(1, 'event').offers.length; // you have every souvenir there is
-    const fine = asOf(EVENTS, this.id).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < 20) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
+    const fine = asOf(EVENTS, this.id).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < this.dear(20)) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
     // Nobody tells the same story twice, unless you've been on the road for so long that you have heard them all.
     let open = fine.filter((e) => !told.includes(e));
     if (!open.length) open = fine.filter((e) => !told.slice(-8).includes(e));
@@ -251,7 +253,7 @@ export class Run {
   gift(kind) {
     const { st } = this;
     if (kind === 'people') st.queue.push({ k: 'got', what: 'people', n: this.join(8 + Math.floor(this.depth * 0.3), 1), chips: this.chips });
-    if (kind === 'cash') { const n = Math.round((28 + this.depth * 1.5) * (1 + this.s.cash)); this.b.cash += n; st.queue.push({ k: 'got', what: 'cash', n }); }
+    if (kind === 'cash') { const n = this.dear(28 * (1 + this.s.cash)); this.b.cash += n; st.queue.push({ k: 'got', what: 'cash', n }); }
     if (kind === 'card') st.queue.push({ k: 'deal', n: 1 });
     if (kind === 'training') st.queue.push(this.teachable ? { k: 'teach', n: 1, from: 'road' } : { k: 'deal', n: 1 });
   }
@@ -316,7 +318,7 @@ export class Run {
       offers.push({ ...o, to: Math.min(TOP, o.lv + 1 + ahead + good), rare: Math.min(good, TOP - o.lv - 1 - ahead) });
     }
     if (offers.length < n) offers.push({ k: 'people', id: 'people', n: 10, rare: 0 });
-    if (offers.length < n) offers.push({ k: 'cash', id: 'cash', n: 30, rare: 0 });
+    if (offers.length < n) offers.push({ k: 'cash', id: 'cash', n: this.dear(30), rare: 0 });
     st.cards = offers;
   }
   /** Levels gained: that many cards to pick. */
@@ -341,7 +343,7 @@ export class Run {
   }
   dealt() { const { st } = this; st.picks--; st.cards = null; this.deal(); if (!st.cards && st.now.k === 'deal') this.next(); }
   /** Other cards, please: a few times for nothing, and after that for money. */
-  get fee() { return this.b.rerolls > 0 ? 0 : Math.round((12 + 8 * (this.st.fees || 0)) * (1 + this.depth * 0.03)); }
+  get fee() { return this.b.rerolls > 0 ? 0 : this.dear(12 + 8 * (this.st.fees || 0)); }
   /** Is there anything else that could be on the table? */
   get others() {
     const { st, b } = this;
@@ -378,7 +380,7 @@ export class Run {
   skip() {
     const { st, b } = this;
     if (!st.cards) return false;
-    b.cash += 8;
+    b.cash += this.dear(8);
     this.dealt();
     return true;
   }
@@ -392,7 +394,7 @@ export class Run {
     const offers = [];
     const good = Math.min(0.75, (from === 'elite' ? 0.3 : 0.2) + this.s.luck * 0.2);
     while (offers.length < n) {
-      const tier = from === 'boss' ? 2 : d.chance(good) ? 1 : 0;
+      const tier = from === 'boss' || from === 'top' ? 2 : d.chance(good) ? 1 : 0;
       const left = [tier, 1, 0].flatMap((t, i) => (i && t === tier ? [] : [pool(t).filter((r) => !offers.includes(r))])).find((l) => l.length);
       if (!left) break;
       offers.push(d.pick(left));
@@ -412,7 +414,7 @@ export class Run {
     const { k, offers } = st.now;
     if (k !== 'relic' && k !== 'gun') return;
     if (i >= 0 && !offers[i]) return;
-    if (k === 'relic') { if (i >= 0) this.keep(offers[i]); else b.cash += 20; }
+    if (k === 'relic') { if (i >= 0) this.keep(offers[i]); else b.cash += this.dear(20); }
     if (k === 'gun' && i >= 0) b.gun = offers[i];
     this.next();
   }
@@ -425,7 +427,7 @@ export class Run {
     if (st.now.k !== 'camp') return;
     if (what === 'rest') st.queue.push({ k: 'got', what: 'people', n: this.join(this.rest) });
     if (what === 'train') { if (!this.teachable) return; st.queue.push({ k: 'teach', n: 1, from: 'camp' }); }
-    if (what === 'forage') { const n = Math.round(25 * (1 + this.s.cash)); this.b.cash += n; st.queue.push({ k: 'got', what: 'cash', n }, { k: 'deal', n: 1 }); }
+    if (what === 'forage') { const n = this.dear(25 * (1 + this.s.cash)); this.b.cash += n; st.queue.push({ k: 'got', what: 'cash', n }, { k: 'deal', n: 1 }); }
     this.next();
   }
   /** Somebody learns something. */
@@ -459,10 +461,13 @@ export class Run {
     }
     const pool = this.souvenirs(small ? 1 : 2, 'shop').offers;
     for (const id of pool) items.push({ k: 'relic', id, price: RELICS[id].tier ? 95 : 62 });
+    // By the second world there is money for something from the top shelf.
+    const top = st.world && !small ? this.souvenirs(1, 'top').offers[0] : '';
+    if (top && RELICS[top].tier === 2) items.push({ k: 'relic', id: top, price: 150 });
     items.push({ k: 'people', n: 10, price: 28 });
     if (!small) items.push({ k: 'reroll', n: 2, price: 22 });
     if (!small) items.push({ k: 'lesson', price: 58 });
-    for (const i of items) i.price = Math.round(i.price * d.range(0.9, 1.1) * (1 + this.depth * 0.022));
+    for (const i of items) i.price = this.dear(i.price * d.range(0.9, 1.1));
     st.now = { k: 'shop', items, small: small ? 1 : 0 };
   }
   price(i) { return Math.max(1, Math.round(i.price * Math.max(0.3, 1 + this.s.shop))); }
@@ -506,7 +511,7 @@ export class Run {
   // ---- Events
 
   /** What keeps you from choosing something, if anything does. */
-  cant(what) { return this.st.now.id === 'vending' && what === 'buy' && this.b.cash < 45 ? `You have $${this.b.cash}` : ''; }
+  cant(what) { return this.st.now.id === 'vending' && what === 'buy' && this.b.cash < this.dear(45) ? `You have $${this.b.cash}` : ''; }
   choose(what) {
     const { st } = this;
     if (st.now.k !== 'event' || this.cant(what)) return;
@@ -518,15 +523,17 @@ export class Run {
     st.stats.told = [...(st.stats.told || []), id + '.' + what];
     this.next();
   }
+  /** Gets money, or pays it as far as there is any, and says how much it was. */
   cash(n) {
-    const { b, st } = this, was = b.cash;
-    b.cash = Math.max(0, was + n);
-    if (n < 0) st.stats.spent += was - b.cash;
-    return Math.abs(n);
+    const { b, st } = this;
+    const much = n < 0 ? Math.min(b.cash, this.dear(-n)) : this.dear(n);
+    b.cash += n < 0 ? -much : much;
+    if (n < 0) st.stats.spent += much;
+    return much;
   }
   lend(id, n = 1) { // a perk, or money if there is no room for it
     const { b } = this;
-    if (b.perks[id] >= TOP || (!b.perks[id] && Object.keys(b.perks).length >= PERK_SLOTS)) { b.cash += 30; return false; }
+    if (b.perks[id] >= TOP || (!b.perks[id] && Object.keys(b.perks).length >= PERK_SLOTS)) { this.cash(30); return false; }
     b.perks[id] = Math.min(TOP, (b.perks[id] || 0) + n);
     return true;
   }
@@ -557,10 +564,10 @@ const STORIES = {
   pins: {
     left: (r, d) => pull(r, d.chance(0.5)),
     right: (r, d) => pull(r, d.chance(0.5)),
-    leave: (r) => { r.cash(12); return 'You leave him to it. He throws his slippers after you. There was $12 in one of them.'; },
+    leave: (r) => 'You leave him to it. He throws his slippers after you. There was $' + r.cash(12) + ' in one of them.',
   },
   skip: {
-    tap: (r, d) => { if (d.chance(0.55)) { r.st.mods.skip = 1; return 'Got it. Exactly in the middle. The next ordinary road is skipped, and you get what was at the end of it.'; } const n = r.cash(-Math.min(r.b.cash, 20)); return 'You hit just next to it. A shop opens. By the time you have found the way out, you have bought something for $' + n + '.'; },
+    tap: (r, d) => { if (d.chance(0.55)) { r.st.mods.skip = 1; return 'Got it. Exactly in the middle. The next ordinary road is skipped, and you get what was at the end of it.'; } const n = r.cash(-20); return 'You hit just next to it. A shop opens. By the time you have found the way out, you have bought something for $' + n + '.'; },
     wait: (r) => 'The thirty seconds take a minute and a half. ' + r.some(7, (n) => few(n, 'Somebody else was waiting too, and comes along.', '# other people were waiting too, and come along.'), 'Other people were waiting too, but you have no room for them.'),
   },
   busstop: {
@@ -578,7 +585,7 @@ const STORIES = {
   },
   reviews: {
     read: (r) => { const n = -r.join(-4); r.st.queue.unshift({ k: 'deal', n: 1, rare: 1 }); return 'Most of it hurts, and some of it helps. ' + few(n, 'One of you agrees with the reviews, and leaves. ', '# people agree with the reviews and leave. ') + 'The rest of you have learned something.'; },
-    burn: (r) => (r.lend('fire') ? learnt('It burns beautifully, and everybody learns something from it.', r, 'fire') : 'It burns beautifully. Under the ashes: $30.'),
+    burn: (r) => (r.lend('fire') ? learnt('It burns beautifully, and everybody learns something from it.', r, 'fire') : 'It burns beautifully. Under the ashes: $' + r.dear(30) + '.'),
   },
   wheel: {
     spin: (r, d) => d.pick([
@@ -587,7 +594,7 @@ const STORIES = {
       () => { r.st.queue.unshift(r.souvenirs(2, 'wheel')); return 'It stops at \u201cmystery gift\u201d. There are two, and you may keep one.'; },
       () => { r.st.queue.unshift({ k: 'deal', n: 1, rare: 1 }); return 'It stops at \u201cbonus card\u201d.'; },
       () => { r.b.rerolls += 2; return 'It stops at \u201cspin again\u201d, but the wheel is stuck. You take the two spins along for later.'; },
-      () => 'So close! It stops one notch before everything. You win $' + r.cash(1) + '.',
+      () => { r.b.cash++; return 'So close! It stops one notch before everything. You win $1.'; },
       () => 'It stops at \u201cx0\u201d. ' + few(-r.join(-5), 'One of you is not sure what that means, and leaves to be on the safe side.', '# people are not sure what that means, and leave to be on the safe side.', 'That can\u2019t be good, but nothing happens.'),
       () => { r.st.queue.unshift({ k: 'deal', n: 2 }); return 'Jackpot. The wheel seems more surprised than you are. Two cards.'; },
     ])(),
@@ -606,11 +613,11 @@ const STORIES = {
     raid: (r) => 'Protein bars, mostly. Somebody pays you $' + r.cash(26) + ' for them' + r.some(5, (n) => few(n, ', and one member comes along for the cardio.', ', and # members come along for the cardio.'), '. The members would like to come along, but there is no room.'),
   },
   trial: {
-    sign: (r) => { r.st.queue.unshift(r.souvenirs(3, 'trial')); if (r.b.cash >= 30) return 'You get your souvenir. The paragraph under the thumb said the trial costs $' + r.cash(-Math.min(60, r.b.cash)) + '.'; return 'You get your souvenir. The paragraph under the thumb was about ' + few(-r.join(-7), 'one of your people. They work', '# of your people. They work', 'your people, if you had any. They would work') + ' for him now.'; },
+    sign: (r) => { r.st.queue.unshift(r.souvenirs(3, 'trial')); if (r.b.cash >= r.dear(30)) return 'You get your souvenir. The paragraph under the thumb said the trial costs $' + r.cash(-60) + '.'; return 'You get your souvenir. The paragraph under the thumb was about ' + few(-r.join(-7), 'one of your people. They work', '# of your people. They work', 'your people, if you had any. They would work') + ' for him now.'; },
     read: (r) => { r.b.rerolls++; return 'It says exactly what you think it says. He leaves in a hurry, without his pen. One more chance to swap your cards.'; },
   },
   shelter: {
-    stay: (r) => { const n = r.cash(-Math.min(r.b.cash, 15)); return 'Peaches, a real bed, and ' + (n ? 'a bill for $' + n : 'no bill, because they can see you are broke') + '. In the morning, ' + r.some(13, (k) => few(k, 'one of them comes along.', '# of them come along.'), 'some of them want to come along, but there is no room.'); },
+    stay: (r) => { const n = r.cash(-15); return 'Peaches, a real bed, and ' + (n ? 'a bill for $' + n : 'no bill, because they can see you are broke') + '. In the morning, ' + r.some(13, (k) => few(k, 'one of them comes along.', '# of them come along.'), 'some of them want to come along, but there is no room.'); },
     swap: (r) => { const n = -r.join(-4); r.st.queue.unshift(r.souvenirs(2, 'shelter')); return 'Your stories are better than theirs. ' + few(n, 'One of your people stays to hear the end. ', '# of your people stay to hear the end. ') + 'In return, you may pick something from the shelf.'; },
   },
   dog: {
@@ -637,11 +644,11 @@ const STORIES = {
     sell: (r) => 'Everybody wants to see somebody lose to a slightly bigger number. $' + r.cash(32) + '.',
   },
   petrol: {
-    fill: (r) => (r.lend('blast') ? learnt('Every bottle, every flask, and one hot-water bottle.', r, 'blast') : 'Every bottle, every flask. Somebody down the road pays $30 for the lot.'),
+    fill: (r) => (r.lend('blast') ? learnt('Every bottle, every flask, and one hot-water bottle.', r, 'blast') : 'Every bottle, every flask. Somebody down the road pays $' + r.dear(30) + ' for the lot.'),
     shop: (r) => { r.st.queue.unshift({ k: 'kiosk' }); return 'The till is on. The man behind it is asleep, or very relaxed.'; },
   },
   actor: {
-    join: (r) => r.some(15, (n) => { r.cash(-Math.min(r.b.cash, 10)); return few(n, 'He comes along on his own, without his make-up artist. ', '# people come along: him, his make-up artist, and everybody who holds something. ') + 'Lunch is on you.'; }, 'There is no room for him, or for his make-up artist. He looks surprised. He is good at that.'),
+    join: (r) => r.some(15, (n) => { r.cash(-10); return few(n, 'He comes along on his own, without his make-up artist. ', '# people come along: him, his make-up artist, and everybody who holds something. ') + 'Lunch is on you.'; }, 'There is no room for him, or for his make-up artist. He looks surprised. He is good at that.'),
     sign: (r) => 'He signs your sleeve. On the next corner, somebody offers you $' + r.cash(45) + ' for it.',
   },
   storm: {
