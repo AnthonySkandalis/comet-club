@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
-import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, PERK_SLOTS } from '../web/js/horde/rules.js';
+import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
 import { chart, begin, everything, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
@@ -164,6 +164,16 @@ test('cards are always something you can use', () => {
     assert.equal(st.now.k, 'map');
     assert.ok(b.sp.length <= run.slots && ids(b.perks).length <= PERK_SLOTS);
   }
+});
+
+test('every rank of a perk changes the number on its card', () => {
+  assert.deepEqual(ids(GAINS).sort(), ids(PERKS).sort());
+  const b = crew();
+  for (const p of ids(PERKS)) {
+    assert.ok(!/\d/.test(PERKS[p].says), `${p}: numbers go next to the words, where they can be worked out`);
+    for (let r = 0; r < TOP; r++) assert.notEqual(gainOf(b, p, r), gainOf(b, p, r + 1), `${p}, rank ${r + 1}`);
+  }
+  assert.deepEqual([gainOf(b, 'crit'), gainOf(b, 'crit', 1), gainOf(b, 'hivis', 2), gainOf({ ...b, perks: { rate: 2 } }, 'rate')], ['4%', '9%', '\u221224%', '+16%']);
 });
 
 test('a perk your gun gets nothing out of isn\u2019t on a card, unless somebody needs it', () => {

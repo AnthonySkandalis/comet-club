@@ -61,7 +61,7 @@ export function ropes(app) {
     h('p', {}, 'You lead a crowd up a road full of zombies. Drag anywhere to move. They shoot by themselves, at whatever is in front of them.'),
     row(pic([['gate', -1.5], ['gate', 1.5], ['bar:3', 0, 0, 0, 1, '#2F7BFF'], ['pane:3', 0, 0, 0, 1, '#2F7BFF']], { size: 58, tall: 3, yaw: 0.35 }), 'Gates', 'Blue brings people, red takes them away. Shoot through a gate to raise its number.'),
     row(pic('crate', { size: 58, tall: 1.5 }), 'Crates', 'Something good, if you can shoot it open before you get there.'),
-    row(face('sp', 'chef', 58), 'Specialists', 'Every level is a card. Specialists fight in their own way, perks help everybody.'),
+    row(face('sp', 'chef', 58), 'Specialists', 'Every level is a card. Specialists fight in their own way, perks help everybody. There is room for five specialists and six perks, so be picky.'),
     row(face('sp', 'chef', 58, { gold: 1 }), 'The last step', 'At level five, with the right perk, a specialist turns into something else altogether.'),
     row(face('leader', 'nana', 58), 'Your leader', 'Has a trick up their sleeve. Tap the round button when it\u2019s full.'),
     row(pic([['y_fire', 0, 0], ['y_bunks', 0.2, 1.6, 0.1, 0.9]], { size: 58, tall: 1.9, yaw: 0.2 }), 'The hideout', 'You lose everything at the end of a run, except tins. Tins make the next one easier.'),

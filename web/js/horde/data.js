@@ -159,27 +159,28 @@ export const DUOS = {
   silver: { of: ['farmer', 'birdwatcher'], name: 'Countryside Code', says: 'Critical hits push them back and count half as much again.' },
 };
 
-// ---- Perks: everybody gets better at something. Five ranks. `per` is what one rank adds.
+// ---- Perks: everybody gets better at something. Five ranks. `per` is what one rank adds. The numbers on a card come from
+// GAINS in rules.js, so the words don't need any.
 
 export const PERKS = {
-  rate: { name: 'Trigger Finger', says: 'Everybody shoots 8% faster.', per: { rate: 0.08 } },
-  dmg: { name: 'Sugar Rush', says: 'Everybody does 9% more damage.', per: { dmg: 0.09 } },
-  crit: { name: 'Keen Eye', says: '5% more critical hits, and they hurt more.', per: { crit: 0.05, critX: 0.12 } },
-  pierce: { name: 'Follow-Through', says: '25% more of the crowd\u2019s bullets go through and hit the next one.', per: { pierce: 0.25 } },
-  bounce: { name: 'Ricochet', says: '15% more of the crowd\u2019s bullets bounce to somebody else.', per: { bounce: 0.15 } },
-  blast: { name: 'Extra Powder', says: 'Explosions are 8% bigger and 12% stronger.', per: { area: 0.08, blast: 0.12 } },
-  fire: { name: 'Hot Sauce', says: 'Bullets start more fires, and every fire burns 14% hotter. The bigger your crowd, the hotter.', per: { fire: 0.05, fireX: 0.14 } },
-  cold: { name: 'Brain Freeze', says: 'Bullets chill more often (6%), and it lasts 12% longer.', per: { cold: 0.06, coldX: 0.12 } },
-  shock: { name: 'Loose Wiring', says: 'Bullets spark more often (4%), and sparks hurt 14% more.', per: { shock: 0.04, shockX: 0.14 } },
-  push: { name: 'Steel Toes', says: 'Bullets push harder, and hurt 16% more up close.', per: { push: 0.12, near: 0.16 } },
-  armour: { name: 'Thick Coats', says: 'One bite in fourteen doesn\u2019t get through.', per: { armour: 0.07 } },
-  range: { name: 'Long Barrels', says: 'Everybody shoots 9% further and does 3% more damage.', per: { range: 0.09, dmg: 0.03 } },
-  skill: { name: 'Overtime', says: 'Specialists do 10% more damage.', per: { skill: 0.1 } },
+  rate: { name: 'Trigger Finger', says: 'Everybody shoots faster.', per: { rate: 0.08 } },
+  dmg: { name: 'Sugar Rush', says: 'Everybody does more damage.', per: { dmg: 0.09 } },
+  crit: { name: 'Keen Eye', says: 'More critical hits, and they hurt more.', per: { crit: 0.05, critX: 0.12 } },
+  pierce: { name: 'Follow-Through', says: 'The crowd\u2019s bullets go through and hit the next one, too.', per: { pierce: 0.25 } },
+  bounce: { name: 'Ricochet', says: 'The crowd\u2019s bullets bounce to somebody else.', per: { bounce: 0.15 } },
+  blast: { name: 'Extra Powder', says: 'All explosions are bigger and stronger.', per: { area: 0.08, blast: 0.12 } },
+  fire: { name: 'Hot Sauce', says: 'Bullets set some of them on fire, and every fire burns hotter. The bigger your crowd, the hotter.', per: { fire: 0.05, fireX: 0.14 } },
+  cold: { name: 'Brain Freeze', says: 'Some bullets chill. That makes them slow, and in the end it freezes them.', per: { cold: 0.06, coldX: 0.12 } },
+  shock: { name: 'Loose Wiring', says: 'Some bullets spark over to whoever is near.', per: { shock: 0.04, shockX: 0.14 } },
+  push: { name: 'Steel Toes', says: 'Bullets push harder, and hurt more up close.', per: { push: 0.12, near: 0.16 } },
+  armour: { name: 'Thick Coats', says: 'Not every bite gets through.', per: { armour: 0.07 } },
+  range: { name: 'Long Barrels', says: 'Everybody shoots further, and a little harder.', per: { range: 0.09, dmg: 0.03 } },
+  skill: { name: 'Overtime', says: 'Specialists do more damage.', per: { skill: 0.1 } },
   recruit: { name: 'Word of Mouth', says: 'The more zombies you kill, the more people turn up.', per: { recruit: 1 } },
-  xp: { name: 'Quick Learners', says: '9% more experience.', per: { xp: 0.09 } },
-  cash: { name: 'Deep Pockets', says: '20% more cash, and 2% more damage.', per: { cash: 0.2, dmg: 0.02 } },
-  ult: { name: 'Loud Whistle', says: 'Your leader\u2019s trick charges 13% faster.', per: { ult: 0.13 } },
-  hivis: { name: 'High Visibility', says: 'Attacks give more warning and take 12% fewer people.', per: { hazard: -0.12, warn: 0.1, speed: 0.05 } },
+  xp: { name: 'Quick Learners', says: 'More experience, which means more cards.', per: { xp: 0.09 } },
+  cash: { name: 'Deep Pockets', says: 'More cash, and a little more damage.', per: { cash: 0.2, dmg: 0.02 } },
+  ult: { name: 'Loud Whistle', says: 'Your leader\u2019s trick charges faster.', per: { ult: 0.13 } },
+  hivis: { name: 'High Visibility', says: 'Attacks give more warning, and take fewer people.', per: { hazard: -0.12, warn: 0.1, speed: 0.05 } },
 };
 export const TOP = 5; // levels a specialist has, and ranks a perk has
 

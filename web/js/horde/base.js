@@ -3,7 +3,7 @@ import { h, sheet } from '../ui.js';
 import { icon, has } from './icons.js';
 import { portrait } from './scene.js';
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, TOP, RANKS, mid, both } from './data.js';
-import { statsOf, kitOf, needOf, headsOf } from './rules.js';
+import { statsOf, kitOf, needOf, headsOf, more, part, GAINS, gainOf, PERK_SLOTS } from './rules.js';
 
 /** A sheet that knows which game it belongs to. */
 export const note = (title, ...kids) => { const d = sheet(title, ...kids); d.classList.add('horde'); return d; };
@@ -75,28 +75,34 @@ export const option = ({ art, name, text, tag, foot, side, cls = '', ...props })
 
 // ---- Cards
 
-/** What helps to know about a card: who could learn what with it. */
+/** What a perk does for you now, and what it does with this card. */
+export const gain = (b, id, to) => { const [what] = GAINS[id], now = gainOf(b, id), then = gainOf(b, id, to); return h('small.gain', { role: 'img', 'aria-label': `${what}: ${now} now, ${then} with this` }, what, h('b', {}, now), icon('next'), h('b.more', {}, then)); };
+/** What helps to know about a card: who could learn what with it, and who can't any more. */
 function hint(b, o) {
-  const mine = (id) => b.sp.find((m) => m.id === id);
+  const mine = (id) => b.sp.find((m) => m.id === id), name = (id) => SPECIALISTS[id].name, known = Object.keys(b.perks).length;
   if (o.k === 'perk') {
-    const who = b.sp.filter((m) => !m.evo && SPECIALISTS[m.id].with === o.id).map((m) => SPECIALISTS[m.id].name);
-    return who.length ? [icon('star'), `${both(who)} ${who.length > 1 ? 'need' : 'needs'} this for the last step`] : null;
+    const open = b.sp.filter((m) => !m.evo), who = open.filter((m) => SPECIALISTS[m.id].with === o.id).map((m) => name(m.id));
+    if (who.length) return [icon('star'), `${both(who)} ${who.length > 1 ? 'need' : 'needs'} this for the last step`];
+    const left = !o.lv && known === PERK_SLOTS - 1 && open.sort((p, q) => q.lv - p.lv).find((m) => !b.perks[SPECIALISTS[m.id].with]);
+    return left ? [icon('lock'), `Your last place, and ${mid(name(left.id))} still needs ${PERKS[SPECIALISTS[left.id].with].name}`] : null;
   }
   if (o.k !== 'sp') return null;
   const pair = Object.values(DUOS).find((d) => d.of.includes(o.id) && d.of.every((x) => x === o.id || mine(x)));
-  if (pair && (!o.lv || (o.lv < 3 && o.to >= 3))) return [icon('people'), `Goes well with ${mid(SPECIALISTS[pair.of.find((x) => x !== o.id)].name)}: ${pair.name}`];
-  const need = SPECIALISTS[o.id].with;
-  if (o.to >= 3 || b.perks[need]) return [icon(b.perks[need] ? 'tick' : 'star'), `Last step: level 5 and ${PERKS[need].name}`];
-  return null;
+  if (pair && (!o.lv || (o.lv < 3 && o.to >= 3))) return [icon('people'), h('span', {}, `With ${mid(name(pair.of.find((x) => x !== o.id)))}, both at level 3: `, h('b', {}, `${pair.name}. `), h('span.long', {}, pair.says))];
+  const need = SPECIALISTS[o.id].with, has = b.perks[need];
+  if (!has && (known >= PERK_SLOTS || b.banned.includes(need))) return [icon('cross'), `No last step: ${b.banned.includes(need) ? 'you struck off' : 'no place left for'} ${PERKS[need].name}`];
+  return o.to >= 3 || has ? [icon(has ? 'tick' : 'star'), `Last step: level 5 and ${PERKS[need].name}`] : null;
 }
+/** What's under the words on a card: how far along it is, and up to two things that are good to know. */
+export const under = (foot) => foot && h('span.under', {}, foot[0], foot.slice(1).filter(Boolean).map((x) => (x instanceof Node ? x : h('small', {}, x))));
 /** Name, picture and words for a card. */
 export function reading(b, o) {
-  const more = o.to - o.lv, up = (what) => (more > 1 ? `, ${['', '', 'two', 'three'][more] || more} ${what}s up` : '');
+  const n = o.to - o.lv, up = (what) => (n > 1 ? `, ${['', '', 'two', 'three'][n] || n} ${what}s up` : ''), place = (have, of) => (have ? `, place\u00a0${have + 1}\u00a0of\u00a0${of}` : '');
   if (o.k === 'sp') {
     const d = SPECIALISTS[o.id];
-    return { art: face('sp', o.id, 76), name: d.name, tag: o.lv ? `Level ${o.to}${up('level')}` : `New: ${d.gun}${more > 1 ? `, level ${o.to}` : ''}`, text: d.says.slice(o.lv, o.to).join(' '), foot: [pips(o.lv, o.to), hint(b, o)] };
+    return { art: face('sp', o.id, 76), name: d.name, tag: o.lv ? `${d.gun}: level ${o.to}${up('level')}` : `New: ${d.gun}${n > 1 ? ` at level ${o.to}` : ''}${place(b.sp.length, statsOf(b).slots)}`, text: d.says.slice(o.lv, o.to).join(' '), foot: [pips(o.lv, o.to), hint(b, o)] };
   }
-  if (o.k === 'perk') { const d = PERKS[o.id]; return { art: icon(o.id), name: d.name, tag: o.lv ? `Rank ${o.to}${up('rank')}` : `New perk${more > 1 ? `, rank ${o.to}` : ''}`, text: d.says + (more > 1 ? ` Times ${['', '', 'two', 'three'][more]}.` : ''), foot: [pips(o.lv, o.to), hint(b, o)] }; }
+  if (o.k === 'perk') { const d = PERKS[o.id]; return { art: icon(o.id), name: d.name, tag: o.lv ? `Rank ${o.to}${up('rank')}` : `New perk${n > 1 ? ` at rank ${o.to}` : ''}${place(Object.keys(b.perks).length, PERK_SLOTS)}`, text: d.says, foot: [pips(o.lv, o.to), gain(b, o.id, o.to), hint(b, o)] }; }
   if (o.k === 'evo') { const d = SPECIALISTS[o.id]; return { art: face('sp', o.id, 76, { gold: 1 }), name: d.evo.name, tag: `${d.name}: the last step`, text: d.evo.says }; }
   if (o.k === 'duo') { const d = DUOS[o.id]; return { art: [face('sp', d.of[0], 52), face('sp', d.of[1], 52)], name: d.name, tag: both(d.of.map((x) => SPECIALISTS[x].name)), text: d.says }; }
   if (o.k === 'people') { const room = statsOf(b).cap - b.crew; return { art: icon('people'), name: `${o.n} people`, tag: 'Nothing left to learn', text: room >= o.n ? 'They were just walking by.' : room > 0 ? `You have room for ${room}. The others chip in.` : 'You have no room for them, but they chip in.' }; }
@@ -105,7 +111,7 @@ export function reading(b, o) {
 const RARE = ['', '.rare', '.epic', '.gold'];
 export function cardOption(b, o, props = {}) {
   const { foot, ...r } = reading(b, o);
-  return option({ ...r, cls: `${RARE[o.rare || 0]}${o.k === 'perk' || o.k === 'people' || o.k === 'cash' ? '.flat' : ''}${o.k === 'duo' ? '.two' : ''}`, foot: foot && h('span.under', {}, foot[0], foot[1] && h('small', {}, foot[1])), ...props });
+  return option({ ...r, cls: `${RARE[o.rare || 0]}${o.k === 'perk' || o.k === 'people' || o.k === 'cash' ? '.flat' : ''}${o.k === 'duo' ? '.two' : ''}`, foot: under(foot), ...props });
 }
 
 // One, two, three, for people with a keyboard. Once for everybody: a phone sees sixty tables in a run, and no keys at all.
@@ -147,13 +153,12 @@ export function table(app, run, title, done, save) {
 
 // ---- Who and what you have with you
 
-const pc = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${Math.abs(Math.round(n * 100))}%`;
 /** What it all adds up to, for people who like to know. */
 function sums(b) {
   const s = statsOf(b);
   const all = (1 + s.dmg) * s.grown - 1;
-  return [['The crowd\u2019s damage', pc((1 + all) * (1 + s.crowd) * (1 + s.crowdX) - 1)], ['Specialists\u2019 damage', pc((1 + all) * (1 + s.skill) * (1 + s.skillX) - 1)], ['Shooting speed', pc((1 + s.rate) * (1 + s.rateX) - 1)], ['Range', pc(s.range)],
-    ['Critical hits', `${Math.round(s.crit * 100)}%, times ${s.critX.toFixed(1)}`], s.armour > 0 && ['Bites that don\u2019t get through', `${Math.round(s.armour * 100)}%`], ['Room for', `${s.cap + 1 + b.sp.length} people`], s.luck > 0 && ['Better cards', pc(s.luck)], ['Experience', pc(s.xp)], ['Cash', pc(s.cash)]].filter(Boolean);
+  return [['The crowd\u2019s damage', more((1 + all) * (1 + s.crowd) * (1 + s.crowdX) - 1)], ['Specialists\u2019 damage', more((1 + all) * (1 + s.skill) * (1 + s.skillX) - 1)], ['Shooting speed', more((1 + s.rate) * (1 + s.rateX) - 1)], ['Range', more(s.range)],
+    ['Critical hits', `${part(s.crit)}, times ${s.critX.toFixed(1)}`], s.armour > 0 && ['Bites that don\u2019t get through', part(s.armour)], ['Room for', `${s.cap + 1 + b.sp.length} people`], s.luck > 0 && ['Better cards', more(s.luck)], ['Experience', more(s.xp)], ['Cash', more(s.cash)]].filter(Boolean);
 }
 const who = { crowd: 'The crowd', trick: 'The trick', other: 'Barrels and bad luck', gnome: 'The gnome', mates: 'Zombies on your side' };
 export const nameOf = (id) => SPECIALISTS[id]?.name || who[id] || id;
@@ -173,17 +178,22 @@ export function crewSheet(run) {
   note('Your crew',
     h('div.member.boss', {}, h('div.top3', {}, face('leader', b.leader, 60, b.rank >= 10 ? { gold: 1 } : {}), h('span', {}, h('b', {}, L.name), h('small', {}, `Rank ${b.rank}. ${plus.says}`), h('small', {}, h('b', {}, `${L.ult.name}: `), b.rank >= 7 ? `${L.ult.says} ${L.ult.more}` : L.ult.says)))),
     h('p', {}, `${count(b.crew, 'person', 'people')} with ${GUNS[b.gun].name.toLowerCase()}. ${GUNS[b.gun].says}`),
-    b.sp.length > 0 && h('section', {}, h('h3', {}, 'Specialists'), b.sp.map(learn)),
+    b.sp.length > 0 && h('section', {}, h('h3', {}, `Specialists, ${b.sp.length} of ${statsOf(b).slots}`), b.sp.map(learn)),
     b.duos.length > 0 && h('section', {}, h('h3', {}, 'Duos'), h('ul.perks', {}, b.duos.map((d) => h('li', {}, icon('people'), h('span', {}, h('b', {}, DUOS[d].name), DUOS[d].says))))),
-    Object.keys(b.perks).length > 0 && h('section', {}, h('h3', {}, 'Perks'), h('ul.perks', {}, Object.entries(b.perks).map(([p, n]) => h('li', {}, icon(p), h('span', {}, h('b', {}, PERKS[p].name), PERKS[p].says), pips(n))))),
+    Object.keys(b.perks).length > 0 && h('section', {}, h('h3', {}, `Perks, ${Object.keys(b.perks).length} of ${PERK_SLOTS}`), h('ul.perks', {}, Object.entries(b.perks).map(([p, n]) => h('li', {}, icon(p), h('span', {}, h('b', {}, PERKS[p].name), PERKS[p].says, h('small', {}, `${GAINS[p][0]}: ${gainOf(b, p)}`)), pips(n))))),
     b.relics.length > 0 && h('section', {}, h('h3', {}, 'Souvenirs'), h('ul.perks', {}, b.relics.map((r) => h('li', {}, face('relic', r, 40), h('span', {}, h('b', {}, RELICS[r].name), RELICS[r].says))))),
     Object.keys(st.stats.tally).length > 0 && h('section', {}, h('h3', {}, 'Who did the damage'), tally(st.stats.tally)),
     h('section', {}, h('h3', {}, 'What it adds up to'), h('table.sums', {}, h('tbody', {}, sums(b).map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, v)))))));
 }
+/** Everybody you have with you, in a row. Tap them for the rest. */
+export function crewButton(app, run) {
+  const { b } = run;
+  return h('button.who2', { type: 'button', 'aria-label': 'Your crew', onclick: () => { app.play('tick'); crewSheet(run); } }, face('leader', b.leader, 40), b.sp.map((m) => face('sp', m.id, 30, m.evo ? { gold: 1 } : {})));
+}
 /** Always at the top during a run: how many of you there are, and what you have. */
 export function purse(app, run, left) {
   const { b } = run, full = b.crew >= run.s.cap;
-  return h('header.purse', {}, left, h('button.who2', { type: 'button', 'aria-label': 'Your crew', onclick: () => { app.play('tick'); crewSheet(run); } }, face('leader', b.leader, 40), b.sp.map((m) => face('sp', m.id, 30, m.evo ? { gold: 1 } : {}))),
+  return h('header.purse', {}, left, crewButton(app, run),
     h('div.coins', {}, coin('people', headsOf(b), full ? 'people, and no room for more' : 'people', full ? '.brim' : ''), coin('cash', b.cash, 'dollars'), h('span.coin.lv', { role: 'img', 'aria-label': `Level ${b.level}` }, icon('level'), h('b', {}, String(b.level)), bar(b.xp / needOf(b.level))), b.lives > 0 && coin('heart', b.lives, b.lives > 1 ? 'spare lives' : 'spare life')));
 }
 export const toRank = (points, rank) => (rank >= RANKS.length ? 1 : (points - RANKS[rank - 1]) / (RANKS[rank] - RANKS[rank - 1]));

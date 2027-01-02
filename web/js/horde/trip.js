@@ -1,7 +1,7 @@
 // A run, page by page: the map, whatever you meet on it, and what it was all worth. The rules are in run.js. This only
 // shows what `now` says, and passes on what you tap.
 import { h } from '../ui.js';
-import { THEMES, icon, num, count, option, aim, coin, pips, bar, face, bossPic, pic, reading, table, purse, tally, crewSheet, toRank, steady, land, headsOf } from './base.js';
+import { THEMES, icon, num, count, option, aim, coin, pips, bar, face, bossPic, pic, reading, under, gain, table, purse, tally, crewSheet, toRank, steady, land, headsOf } from './base.js';
 import { SPECIALISTS, PERKS, RELICS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, TOP } from './data.js';
 import { Run } from './run.js';
 import { DEEDS } from './save.js';
@@ -13,7 +13,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, ...kids) => { const e = document.createElementNS(NS, tag); for (const k in attrs) if (attrs[k] !== undefined) e.setAttribute(k, attrs[k]); e.append(...kids.flat().filter(Boolean)); return e; };
 /** After the third world it starts all over again, only worse. */
 export const place = (world) => WORLDS[world % 3].name + (world > 2 ? `, round ${Math.floor(world / 3) + 1}` : '');
-const KIND = { fight: 'A road', elite: 'Somebody difficult', shop: 'Shop', event: 'Something\u2019s up', supply: 'Supply drop', camp: 'Camp', boss: 'The end of the road' };
+const KIND = { fight: 'A road', elite: 'An elite', shop: 'Shop', event: 'Something\u2019s up', supply: 'Supply drop', camp: 'Camp', boss: 'The end of the road' };
 const GIFT = { people: (n) => `${n} people`, cash: (n) => `$${n}`, card: () => 'A card', training: () => 'A lesson' };
 
 // ---- The map, lying on its side so that all of it fits on a phone
@@ -83,7 +83,7 @@ export function trip(app, slot) {
       const ahead = (n) => { const kinds = [...new Set(n.to.map((t) => map[row + 2]?.[t]?.k).filter(Boolean))]; return kinds.length > 0 && h('small.then', {}, 'Then ', kinds.map((k, i) => [i ? ' or ' : '', KIND[k].toLowerCase().replace('the end of the road', 'the boss').replace('something\u2019s up', 'a surprise').replace('supply drop', 'a supply drop').replace('camp', 'a camp').replace('shop', 'a shop')])); };
       const way = (l) => {
         const n = map[row + 1][l];
-        const [name, text] = n.k === 'fight' ? [SCENES[n.scene].name, SCENES[n.scene].says] : n.k === 'elite' ? [KIND.elite, `One zombie with a name, halfway up. A souvenir and a good card.${n.scene === 'plain' ? '' : ` ${SCENES[n.scene].says}`}`]
+        const [name, text] = n.k === 'fight' ? [SCENES[n.scene].name, SCENES[n.scene].says] : n.k === 'elite' ? [KIND.elite, `Somebody difficult, halfway up. Leaves a souvenir and a good card.${n.scene === 'plain' ? '' : ` ${SCENES[n.scene].says}`}`]
           : n.k === 'boss' ? [BOSSES[n.boss].name, app.knows('b.' + n.boss) ? BOSSES[n.boss].says : BOSSES[n.boss].line] : { shop: ['Shop', 'Cards, souvenirs and people, for cash.'], event: [KIND.event, 'Could be anything.'], supply: [KIND.supply, 'A souvenir, for nothing.'], camp: ['Camp', 'Rest, teach somebody something, or go and look for cash.'] }[n.k];
         return option({ cls: `.way2.${n.k}`, art: n.k === 'boss' ? bossPic(n.boss, 64) : h('i.round', {}, icon(n.k)), name, text, foot: ahead(n), side: n.gift && h('span.gift', {}, icon(n.gift), GIFT[n.gift](run.promise(n.gift))), onclick: () => go(l) });
       };
@@ -137,7 +137,7 @@ export function trip(app, slot) {
       })));
     },
     drill() {
-      page(head('Train a perk', 'One rank, for everybody.'), h('div.offers', {}, Object.keys(b.perks).filter((p) => b.perks[p] < TOP).map((p) => option({ cls: '.flat', art: icon(p), name: PERKS[p].name, tag: `Rank ${b.perks[p] + 1}`, text: PERKS[p].says, foot: h('span.under', {}, pips(b.perks[p], b.perks[p] + 1)), onclick: then(() => run.drill(p), 'pick') }))));
+      page(head('Train a perk', 'One rank, for everybody.'), h('div.offers', {}, Object.keys(b.perks).filter((p) => b.perks[p] < TOP).map((p) => option({ cls: '.flat', art: icon(p), name: PERKS[p].name, tag: `Rank ${b.perks[p] + 1}`, text: PERKS[p].says, foot: under([pips(b.perks[p], b.perks[p] + 1), gain(b, p, b.perks[p] + 1)]), onclick: then(() => run.drill(p), 'pick') }))));
     },
     merge() {
       let one = null;
@@ -154,7 +154,7 @@ export function trip(app, slot) {
       const read = (i) => (i.k === 'card' ? reading(b, i.sold ? i.card : run.card(i)) : i.k === 'relic' ? { art: face('relic', i.id, 60), tag: ['Souvenir', 'Rare souvenir'][RELICS[i.id].tier], name: RELICS[i.id].name, text: RELICS[i.id].says } : i.k === 'people' ? { art: icon('people'), name: `${i.n} people`, text: `Looking for work. Have their own guns.${room > 0 && room < i.n && !i.sold ? ` You have room for ${room}.` : ''}` } : i.k === 'reroll' ? { art: icon('roll'), name: 'Two card swaps', text: 'For when you don\u2019t like what you get.' } : { art: icon('training'), name: 'A lesson', text: 'Somebody of your choice goes up a level.' });
       const shelf = items.map((i, n) => {
         const { foot, ...r } = read(i), no = run.why(i), dull = i.k !== 'relic' && !(i.k === 'card' && i.card.k === 'sp');
-        return option({ ...r, cls: `${dull ? '.flat' : ''}${i.sold ? '.sold' : ''}${i.card?.rare ? '.rare' : ''}`, text: no && !i.sold && no !== 'Not enough cash' ? `${r.text} ${no}.`.trim() : r.text, foot: foot && !i.sold && h('span.under', {}, foot[0], foot[1] && h('small', {}, foot[1])), side: h('span.price', {}, i.sold ? 'Sold' : `$${run.price(i)}`), disabled: Boolean(no), onclick: () => { if (!run.buy(n)) return; app.play('buy'); if (!save()) return; if (st.now.k === 'shop') { const y = scrollY; draw(); scrollTo(0, y); } else draw(); } });
+        return option({ ...r, cls: `${dull ? '.flat' : ''}${i.sold ? '.sold' : ''}${i.card?.rare ? '.rare' : ''}`, text: no && !i.sold && no !== 'Not enough cash' ? `${r.text} ${no}.`.trim() : r.text, foot: !i.sold && under(foot), side: h('span.price', {}, i.sold ? 'Sold' : `$${run.price(i)}`), disabled: Boolean(no), onclick: () => { if (!run.buy(n)) return; app.play('buy'); if (!save()) return; if (st.now.k === 'shop') { const y = scrollY; draw(); scrollTo(0, y); } else draw(); } });
       });
       page(head(small ? 'The kiosk' : 'Shop', pickBy(st, ['Everything must go. Preferably with you.', 'No refunds. No questions either.', 'The till still works, so he still works.'])), h('div.offers.shelf', {}, shelf), h('button.btn.hot', { type: 'button', onclick: then(() => run.leave()) }, 'That\u2019s all, thanks'));
     },

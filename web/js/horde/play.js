@@ -7,7 +7,7 @@ import { healthOf } from './bosses.js';
 import { DT } from './road.js';
 import { ZOMBIES, TRAITS, BOSSES, LEADERS, SPECIALISTS, GUNS } from './data.js';
 import { needOf, clamp } from './rules.js';
-import { icon, num, beast, face, bar, table, crewSheet, note } from './base.js';
+import { icon, num, beast, face, bar, table, crewSheet, crewButton, note } from './base.js';
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const SAYS = {
@@ -204,13 +204,13 @@ export function road(app, run, { over, leave, save }) {
   function cards() {
     busy = 'level';
     shouts.replaceChildren();
-    open(h('button.icon.hold', { type: 'button', 'aria-label': 'Pause', onclick: aside }, icon('pause')),
-      table(app, run, () => (learning && b.level < 3 ? 'Everybody learns something' : `Level ${b.level}`), () => { f.refresh(); f.tune(); muster(); close(); keep(); }, save));
+    open(h('button.icon.hold', { type: 'button', 'aria-label': 'Pause', onclick: aside }, icon('pause')), crewButton(app, run),
+      table(app, run, () => (learning && b.level < 3 ? 'Learn something' : `Level ${b.level}`), () => { f.refresh(); f.tune(); muster(); close(); keep(); }, save));
   }
   /** While the cards are on the table nothing moves anyway, but you may still want to go. */
   function aside() {
     app.play('tick');
-    const d = note('Paused', h('div.pair', {}, app.switchButton('sound'), app.switchButton('music')), h('button.btn.line', { type: 'button', onclick: () => { d.close(); leave(); } }, 'Leave it for later'), h('p.small', {}, 'It\u2019s saved. The cards stay on the table.'));
+    const d = note('Paused', h('div.pair', {}, app.switchButton('sound'), app.switchButton('music')), h('button.btn.line', { type: 'button', onclick: () => { d.close(); leave(); } }, 'Leave it for later'), h('button.btn.line', { type: 'button', onclick: () => { audio.play('tick'); crewSheet(run); } }, 'Your crew'), h('p.small', {}, 'It\u2019s saved. The cards stay on the table.'));
   }
   function pause(why, title = 'Paused') {
     if (busy || f.over) return;

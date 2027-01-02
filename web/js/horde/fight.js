@@ -7,7 +7,7 @@
 //   zombie  { i: id, k: kind, x, y, r: radius, hp, max, v: speed, c: what it is worth, h: 1 if it is a big one, ... }
 //   shot    { x, y, vx, vy, d: damage, w: how many bullets it stands for, p: how many it goes through, t: ticks left, s: whose }
 import { GUNS, SPECIALISTS, TOP } from './data.js';
-import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, headsOf } from './rules.js';
+import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, headsOf, RECRUIT } from './rules.js';
 import { plan, DT, R, PACE, FAR } from './road.js';
 import { skills, travel, trick } from './skills.js';
 import { spawn, walk, fell } from './foes.js';
@@ -426,7 +426,7 @@ export class Fight {
     if (this.until.evict > this.t && count.rent < 30) { count.rent++; this.earn(1, q.x, q.y); }
     if (q.c && !q.h) { this.graves.push([this.t, q.k, q.x, q.y + this.far]); if (this.graves.length > 30) this.graves.shift(); }
     if (s.gnome && ++count.gnome >= s.gnome) { count.gnome = 0; this.soon(0.06, 'boom', q.x, q.y, 2, 32 * this.tough * this.worn + this.might * 0.12, 'gnome', 1); }
-    if (s.recruit && (count.word += q.c * s.recruit) >= 46) { count.word -= 46; this.join(1, q.x, q.y); }
+    if (s.recruit && (count.word += q.c * s.recruit) >= RECRUIT) { count.word -= RECRUIT; this.join(1, q.x, q.y); }
     if (this.kits.nurse?.cure && !q.h && ++count.cure >= this.kits.nurse.cure) { count.cure = 0; this.join(1, q.x, q.y); }
     if (s.turn && !q.h && this.dice.chance(s.turn)) this.turn(q.x, q.y, q.k);
     this.say('dead', { i: q.i, x: q.x, y: q.y, z: q.k, r: q.r, h: q.h, who, ice: q.ice > 0, fire: q.fire > 0 });

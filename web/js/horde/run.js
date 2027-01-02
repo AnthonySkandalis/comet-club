@@ -550,6 +550,7 @@ export class Run {
 /** How many it was, in words: one of them, several (# is the number), or none after all. */
 const few = (n, one, many, none = '') => (n > 1 ? many.replace('#', n) : n ? one : none);
 /** What happens next, in the words of whoever was there. */
+const learnt = (story, r, id) => `${story} ${PERKS[id].name} ${r.b.perks[id] > 1 ? `is now rank ${r.b.perks[id]}` : 'is yours'}. ${PERKS[id].says}`;
 const STORIES = {
   pins: {
     left: (r, d) => pull(r, d.chance(0.5)),
@@ -575,7 +576,7 @@ const STORIES = {
   },
   reviews: {
     read: (r) => { const n = -r.join(-4); r.st.queue.unshift({ k: 'deal', n: 1, rare: 1 }); return 'Most of it hurts, and some of it helps. ' + few(n, 'One of you agrees with the reviews, and leaves. ', '# people agree with the reviews and leave. ') + 'The rest of you have learned something.'; },
-    burn: (r) => (r.lend('fire') ? 'It burns beautifully. Everybody gets a little better at fire.' : 'It burns beautifully. Under the ashes: $30.'),
+    burn: (r) => (r.lend('fire') ? learnt('It burns beautifully, and everybody learns something from it.', r, 'fire') : 'It burns beautifully. Under the ashes: $30.'),
   },
   wheel: {
     spin: (r, d) => d.pick([
@@ -634,7 +635,7 @@ const STORIES = {
     sell: (r) => 'Everybody wants to see somebody lose to a slightly bigger number. $' + r.cash(32) + '.',
   },
   petrol: {
-    fill: (r) => (r.lend('blast') ? 'Every bottle, every flask, and one hot-water bottle. Your explosions get better.' : 'Every bottle, every flask. Somebody down the road pays $30 for the lot.'),
+    fill: (r) => (r.lend('blast') ? learnt('Every bottle, every flask, and one hot-water bottle.', r, 'blast') : 'Every bottle, every flask. Somebody down the road pays $30 for the lot.'),
     shop: (r) => { r.st.queue.unshift({ k: 'kiosk' }); return 'The till is on. The man behind it is asleep, or very relaxed.'; },
   },
   actor: {

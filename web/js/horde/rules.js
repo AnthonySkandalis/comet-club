@@ -115,6 +115,22 @@ export function statsOf(b) {
   s.slow = clamp(s.slow, -0.5, 0.6);
   return s;
 }
+/** More or less than usual, and how many out of a hundred. */
+export const more = (n) => `${n > 0 ? '+' : n < 0 ? '\u2212' : ''}${Math.abs(Math.round(n * 100))}%`;
+export const part = (n) => `${Math.round(n * 100)}%`;
+/** What a perk comes down to: what to call it, and where to read it off. */
+export const GAINS = {
+  rate: ['Shooting speed', (s) => more((1 + s.rate) * (1 + s.rateX) - 1)], dmg: ['Damage', (s) => more((1 + s.dmg) * s.grown - 1)], crit: ['Critical hits', (s) => part(s.crit)],
+  pierce: ['Bullets that go through', (s) => part(s.pierce)], bounce: ['Bullets that bounce', (s) => part(s.bounce)], blast: ['Damage of explosions', (s) => more(s.blast)],
+  fire: ['Damage of fires', (s) => more(s.fireX)], cold: ['Bullets that chill', (s) => part(s.cold)], shock: ['Bullets that spark', (s) => part(s.shock)], push: ['Damage up close', (s) => more(s.near)],
+  armour: ['Bites that don\u2019t get through', (s) => part(s.armour)], range: ['Range', (s) => more(s.range)], skill: ['Specialists\u2019 damage', (s) => more((1 + s.skill) * (1 + s.skillX) - 1)],
+  recruit: ['People per 100 Shamblers', (s) => String(Math.round((s.recruit * 100) / RECRUIT))], xp: ['Experience', (s) => more(s.xp)], cash: ['Cash', (s) => more(s.cash)], ult: ['Charging speed', (s) => more(s.ult)],
+  hivis: ['People an attack takes', (s) => more(s.hazard)],
+};
+/** So many zombies bring one more person, for every rank of Word of Mouth. */
+export const RECRUIT = 46;
+/** The number that goes with a perk, for this crew, if the perk had this rank. */
+export const gainOf = (b, id, rank = b.perks[id] || 0) => GAINS[id][1](statsOf({ ...b, perks: { ...b.perks, [id]: rank } }));
 /** Everybody, the leader and the specialists too: this is the number over your heads. */
 export const headsOf = (b) => b.crew + 1 + b.sp.length;
 export const PERK_SLOTS = 6;
