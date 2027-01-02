@@ -1,5 +1,5 @@
 // What the fight, the run and the pages all need to know: dice that can be saved, and what a crew adds up to.
-import { SPECIALISTS, PERKS, RELICS, LEADERS, HIDEOUT, THREATS, RANKS, DUOS, GUNS, PARTS, ROWS, TOP } from './data.js';
+import { SPECIALISTS, PERKS, RELICS, LEADERS, HIDEOUT, THREATS, RANKS, DUOS, GUNS, PARTS, RULES, ROWS, TOP } from './data.js';
 
 /** Random numbers with a memory of one whole number, so they can be put away in the middle of a road. */
 export class Dice {
@@ -48,8 +48,8 @@ export const HORDE_EPOCH = '2026-12-30';
  * keeps what there was on EDITION. On your own there is everything at once.
  */
 export const EDITION = '2027-01-04';
-/** What there is of a table for the road `id`, its date or its code. `ids` is for when only some of it counts. */
-export const asOf = (table, id, ids = Object.keys(table)) => { const day = !id ? '9' : /^\d{4}-/.test(id) ? id : EDITION; return ids.filter((k) => !(table[k].since > day)); };
+/** What there is of a table for the road `id`: its date, its code, or a w and the Monday of its week. `ids` is for when only some of it counts. */
+export const asOf = (table, id, ids = Object.keys(table)) => { const day = !id ? '9' : /^w?\d{4}-/.test(id) ? id.slice(-10) : EDITION; return ids.filter((k) => !(table[k].since > day)); };
 /** Which of the WORLDS that is, this far up the road. After the first one you choose, and after the third it all starts again. */
 export const placeOf = (st, world = st.world) => st.via?.[world] ?? world % 3;
 /** Who leads on a road that is the same for everybody. */
@@ -135,6 +135,9 @@ export function statsOf(b) {
   if (b.rank >= 6) s.start += 6;
   if (b.rank >= 8) s.money += 60;
   if (b.rank >= 10) s.ready = 1;
+  const rule = RULES[b.rule];
+  add(rule?.s);
+  for (const k in rule?.most) s[k] = Math.min(s[k], rule.most[k]);
   s.armour = Math.min(0.75, s.armour);
   s.hazard = Math.max(-0.8, s.hazard);
   s.slow = clamp(s.slow, -0.5, 0.6);
@@ -161,6 +164,8 @@ export const gainOf = (b, id, rank = b.perks[id] || 0) => GAINS[id][1](statsOf({
 /** Everybody, the leader and the specialists too: this is the number over your heads. */
 export const headsOf = (b) => b.crew + 1 + b.sp.length;
 export const PERK_SLOTS = 6;
+/** How many perks there is room for. */
+export const perkRoom = (b) => PERK_SLOTS + (RULES[b.rule]?.perks || 0);
 /** A specialist who has nothing left to learn but the last step. */
 export const canEvolve = (b, x) => x.lv >= TOP && !x.evo && (b.perks[SPECIALISTS[x.id].with] || 0) > 0;
 export const openDuos = (b, id) => asOf(DUOS, id).filter((d) => !b.duos.includes(d) && DUOS[d].of.every((id) => b.sp.some((x) => x.id === id && x.lv >= 3)));

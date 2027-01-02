@@ -1,10 +1,10 @@
-// As Advertised on the server: what somebody has built up, kept safe between devices, and who got how far on the road
-// of the day. Fights happen on the phone and are too long to play back, so like the times in the puzzles they are taken
-// at their word, as long as they could have happened.
+// As Advertised on the server: what somebody has built up, kept safe between devices, who got how far on the road of the
+// day and on the one of the week, and what is left of the boss of a club. Fights happen on the phone and are too long to
+// play back, so like the times in the puzzles they are taken at their word, as long as they could have happened.
 import { tidy, merge, tale } from '../../web/js/horde/save.js';
 import { LEADERS, SPECIALISTS, THREATS, BOSSES } from '../../web/js/horde/data.js';
 import { legsOf } from '../../web/js/horde/run.js';
-import { mondayOf, bossOf, clubHealth, clubTins, clubKey, WEEKS } from '../../web/js/horde/week.js';
+import { mondayOf, weekId, weekIn, bossOf, clubHealth, clubTins, clubKey, WEEKS } from '../../web/js/horde/week.js';
 import { isDateKey, addDays } from '../../web/js/engine.js';
 import { parseCode } from '../../web/js/generate.js';
 
@@ -25,9 +25,11 @@ export const possible = (r) => Number.isInteger(r.dmg) && r.dmg >= 0 && r.dmg <=
 const wayIn = (r) => (legsOf(typeof r.way === 'string' ? r.way : '').reduce((n, l) => n + l.lanes.length, 0) === r.stops && r.stops ? r.way : undefined);
 
 export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
-  /** A date for the road of the day, or the code of any other. */
+  /** A date for the road of the day, a w and a Monday for the one of the week, or the code of any other. */
   const levelOf = (raw) => {
     if (isDateKey(raw)) return { day: raw };
+    const week = weekIn(raw);
+    if (week) return { week };
     if (parseCode(raw, 1, false)?.code !== raw) throw new Oops(404, "That code doesn't work");
     return {};
   };
@@ -85,33 +87,43 @@ export function hordeRoutes({ sql, Oops, tell, link, today, checkDay }) {
     },
 
     'GET /api/horde/:id': async ({ me, param, query }) => {
-      const { day } = levelOf(param);
+      const { day, week } = levelOf(param);
       const all = query.get('scope') === 'all';
       const runs = await sql`with ranked as (
           select p.id, p.name, p.color, r.score, r.stops, r.kills, r.won, r.facts ->> 'leader' as leader, r.facts ->> 'way' as way, rank() over (order by r.score desc)::int as place, r.created_at
           from horde_runs r join players p on p.id = r.player_id where r.level = ${param} and (${all}::boolean or p.club_id = ${me.club_id})
         ) select id, name, color, score, stops, kills, won, leader, way, place from ranked where place <= 50 or id = ${me.id} order by place, created_at`;
+      if (week) { // and who got furthest on the one before
+        const [last] = await sql`select p.id, p.name, r.score from horde_runs r join players p on p.id = r.player_id
+          where r.level = ${weekId(addDays(week, -7))} and r.score > 0 and (${all}::boolean or p.club_id = ${me.club_id}) order by r.score desc, r.created_at limit 1`;
+        return { open: true, runs, last: last || null };
+      }
       const secret = day && day >= addDays(today(), -1) && !runs.some((r) => r.id === me.id);
       return secret ? { open: false, runs: [] } : { open: true, runs };
     },
-    /** One finished run. The first one counts: after that you know what's round the corner. */
+    /** One finished run. The first one counts, because after that you know what's round the corner. On the road of the week you're supposed to, and there it's the best one. */
     'POST /api/horde/:id': async ({ me, param, body, later }) => {
-      const { day } = levelOf(param);
+      const { day, week } = levelOf(param);
       if (day) checkDay(day);
+      if (week && (week > addDays(today(), 1) || today() > addDays(week, 9))) throw new Oops(400, 'That road is closed');
       if (!believable(body)) throw new Oops(400, "That run doesn't add up");
       const { score, stops, kills, bosses, most, level, secs, leader, crew } = body, way = wayIn(body);
-      const [mine] = await sql`insert into horde_runs (level, player_id, day, score, stops, kills, won, facts)
+      const [mine] = await sql`with was as (select score from horde_runs where level = ${param} and player_id = ${me.id})
+        insert into horde_runs (level, player_id, day, score, stops, kills, won, facts)
         values (${param}, ${me.id}, ${day ?? null}::date, ${score}, ${stops}, ${kills}, ${Boolean(body.won)}, ${JSON.stringify({ bosses, most, level, secs, leader, crew, way })}::jsonb)
-        on conflict do nothing returning score`;
-      const board = await sql`select r.player_id, r.score from horde_runs r join players p on p.id = r.player_id
+        on conflict (level, player_id) do update set score = excluded.score, stops = excluded.stops, kills = excluded.kills, won = excluded.won, facts = excluded.facts, created_at = now()
+          where ${Boolean(week)}::boolean and excluded.score > horde_runs.score
+        returning coalesce((select score from was), 0) as was`;
+      const board = await sql`select r.player_id, r.score, p.name from horde_runs r join players p on p.id = r.player_id
         where r.level = ${param} and p.club_id = ${me.club_id} order by r.score desc, r.created_at`;
       const kept = board.find((r) => r.player_id === me.id).score;
       const rival = board.find((r) => r.player_id !== me.id);
       // Only tell whoever was in front until a moment ago.
-      if (mine && day && rival && score > rival.score) {
-        later(tell([{ to: rival.player_id, title: `${me.name} got further than you`, body: `As Advertised: ${score.toLocaleString('en-GB')} points to your ${rival.score.toLocaleString('en-GB')}.`, tag: `horde-${day}`, url: link(`#horde/${day}`) }]));
+      if (mine && (day || week) && rival && score > rival.score && mine.was <= rival.score) {
+        later(tell([{ to: rival.player_id, title: `${me.name} got further than you`, body: `As Advertised${week ? ' this week' : ''}: ${score.toLocaleString('en-GB')} points to your ${rival.score.toLocaleString('en-GB')}.`, tag: `horde-${param}`, url: link(`#horde/${param}`) }]));
       }
-      return { saved: Boolean(mine), score: kept, place: 1 + board.filter((r) => r.score > kept).length, of: board.length };
+      const above = board.filter((r) => r.score > kept), next = above.at(-1);
+      return { saved: Boolean(mine), score: kept, place: 1 + above.length, of: board.length, ...(week && { ahead: next ? { name: next.name, score: next.score } : null }) };
     },
 
     // The boss of your club, this week, and who did what to it. The day is yours: it may not be Monday everywhere.

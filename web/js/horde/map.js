@@ -61,9 +61,9 @@ function trail(p, rows) {
   const fits = leg && leg.lanes.length === row + 1;
   return { p, legs: fits ? legs : [], world, row, place: fits ? leg.place : world % 3, lane: fits ? leg.lanes[row] : row === rows - 1 ? 1 : -1 };
 }
-/** What: { seed, id, rows, hand }, the road they were all on. Comes with fill(runs), for when the clubhouse has answered. */
+/** What: { seed, id, rows, hand, rule }, the road they were all on. Comes with fill(runs), for when the clubhouse has answered. */
 export function flags(app, what) {
-  const { seed, id, rows, hand } = what, me = store.get('me')?.id;
+  const { seed, id, rows, hand, rule } = what, me = store.get('me')?.id;
   const box = h('section.flags', { hidden: true });
   box.fill = (runs) => {
     const all = runs.filter((p) => p.stops > 0).map((p) => trail(p, rows)), my = all.find((t) => t.p.id === me);
@@ -76,7 +76,7 @@ export function flags(app, what) {
       chips.replaceChildren(...tabs.map((t) => h('button', { type: 'button', 'aria-pressed': String(t === w), onclick: () => { app.play('tick'); open(t); } }, nameOf(t.world, t.place), h('i', { 'aria-label': count(t.here.length, 'flag') }, String(t.here.length)))));
       const on = chips.children[tabs.indexOf(w)];
       chips.scrollLeft = on.offsetLeft - chips.offsetLeft - 20;
-      const map = chart(seed, w.world, rows, hand, id, w.place), says = h('p.small.legend2', { 'aria-live': 'polite' });
+      const map = chart(seed, w.world, rows, hand, id, w.place, rule), says = h('p.small.legend2', { 'aria-live': 'polite' });
       const who = (r, l) => w.here.filter((t) => t.row === r && (t.lane === l || (t.lane < 0 && map[r].findLastIndex(Boolean) === l)));
       const routes = s('g', { class: 'routes' }), poles = s('g', {});
       /** Who got as far as this, and how. */

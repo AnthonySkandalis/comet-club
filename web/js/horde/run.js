@@ -1,14 +1,17 @@
 // A run: the map, the cards, the camps and shops, the strange people by the side of the road, and what you walk away
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
-import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, PARTS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
-import { dice, seedOf, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, placeOf, PERK_SLOTS, TUNE } from './rules.js';
+import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, PARTS, SCENES, WORLDS, BOSSES, EVENTS, RULES, ROWS, TOP, mid } from './data.js';
+import { dice, seedOf, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, placeOf, perkRoom, TUNE } from './rules.js';
 
-// The road of the day has shorter worlds and is steeper, and you get something to swim with.
-export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 }, practice: {}, club: { at: 12, picks: 8, lift: 2 } };
-/** What everybody gets when it has to be fair. */
+// The road of the day has shorter worlds and is steeper, and you get something to swim with. So does the one of the week.
+const SHORT = { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25, endless: 1 };
+export const MODES = { free: {}, daily: SHORT, week: SHORT, code: { crew: 8, picks: 3 }, practice: {}, club: { at: 12, picks: 8, lift: 2 } };
+/** The same, with whatever is odd about the road of the week. */
+export const shapeOf = (st) => ({ ...MODES[st.mode], ...RULES[st.b.rule]?.shape });
 /** The shape of a run. Raise it and every run that somebody is in the middle of is gone, tins and all: a new field with a default is nearly always better. */
 export const VERSION = 1;
+/** What everybody gets when it has to be fair. */
 export const FAIR = { rank: 5, up: { bunks: 4, range: 3, workshop: 3, canteen: 4, radio: 1, list: 1, cashbox: 2 } };
 const LANES = [0, 1, 2];
 export const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no room for them, and what all of them together do at most
@@ -18,18 +21,18 @@ export const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no ro
 const ODDS = { fight: 5, event: 2.3, elite: 1.4, shop: 1.3, supply: 0.6 };
 export const REWARDS = { people: 3, cash: 2, card: 2, training: 1.2 };
 
-/** world is how far you are, and place is where: see placeOf. */
-export function chart(seed, world, rows = ROWS, hand = 0, id = '', place = world % 3) {
-  const d = dice(seed, 'map', world);
+/** world is how far you are, and place is where: see placeOf. rule is one of RULES. */
+export function chart(seed, world, rows = ROWS, hand = 0, id = '', place = world % 3, rule = '') {
+  const d = dice(seed, 'map', world), { all, road, odds: most, gifts } = RULES[rule] || {}, rewards = { ...REWARDS, ...gifts };
   const last = rows - 1, camp = rows - 2;
   let nodes, tries = 0;
   const node = (r, k) => {
     const n = { k, to: [] };
     if (k === 'fight' || k === 'elite') {
       const open = {};
-      for (const s of asOf(SCENES, id)) if (SCENES[s].from <= world && (SCENES[s].in ?? place) === place) open[s] = SCENES[s].odds;
+      for (const s of asOf(SCENES, id)) if (SCENES[s].from <= world && (SCENES[s].in ?? place) === place && !(road?.only && SCENES[s].only)) open[s] = SCENES[s].odds;
       n.scene = k === 'elite' ? d.pick(['plain', 'plain', 'jam', 'petrol']) : d.weigh(open);
-      if (k === 'fight') n.gift = d.weigh(REWARDS);
+      if (k === 'fight') n.gift = d.weigh(rewards);
     }
     if (k === 'event') n.event = d.next();
     if (k === 'boss') n.boss = bossFor(d, world, hand, id, place);
@@ -56,21 +59,22 @@ export function chart(seed, world, rows = ROWS, hand = 0, id = '', place = world
         if (!nodes[r][l]) continue;
         const to = nodes[r][l].to.sort();
         const before = r ? LANES.filter((p) => nodes[r - 1][p]?.to.includes(l)).map((p) => nodes[r - 1][p].k) : [];
-        const odds = { ...ODDS };
+        const odds = { ...ODDS, ...most };
         if (r < 2 && rows > 5) delete odds.elite;
         for (const k of before) if (k !== 'fight') delete odds[k];
         const k = r === 0 ? 'fight' : r === camp ? 'camp' : d.weigh(odds);
-        nodes[r][l] = { ...node(r, k), to };
+        nodes[r][l] = { ...node(r, k === 'fight' && all ? all : k), to };
       }
     }
   } while (++tries < 80 && !fair(nodes, camp));
   // Not the same road three times next to each other.
   const first = LANES.filter((l) => nodes[0][l]);
-  for (let i = 1; i < first.length; i++) while (nodes[0][first[i]].gift === nodes[0][first[i - 1]].gift) nodes[0][first[i]].gift = d.weigh(REWARDS);
+  if (!all) for (let i = 1; i < first.length; i++) while (nodes[0][first[i]].gift === nodes[0][first[i - 1]].gift) nodes[0][first[i]].gift = d.weigh(rewards);
   return nodes;
 }
 function fair(nodes, camp) {
   const has = (k) => nodes.some((row) => row.some((n) => n?.k === k));
+  if (camp < 2) return true;
   if (camp > 3 && !(has('shop') && has('elite') && has('event'))) return false;
   if (camp <= 3 && !(has('shop') || has('elite'))) return false;
   let least = 99, most = 0;
@@ -89,9 +93,9 @@ function bossFor(d, world, hand, id, place) {
 
 // ---- Beginning
 
-export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank = 1, up = {}, open, code = '', day = '' }) {
+export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank = 1, up = {}, open, code = '', day = '', week = '', rule = '' }) {
   const b = {
-    leader, rank, threat, up: { ...up }, grown: 0, gun: 'pistol', crew: 0, sp: [], perks: {}, relics: [], duos: [], level: 1, xp: 0, cash: 0, lives: up.flares || 0, rerolls: 0, bans: 0, banned: [],
+    leader, rank, threat, up: { ...up }, grown: 0, gun: RULES[rule]?.gun || 'pistol', crew: 0, sp: [], perks: {}, relics: [], duos: [], level: 1, xp: 0, cash: 0, lives: up.flares || 0, rerolls: 0, bans: 0, banned: [], ...(rule && { rule }),
   };
   const s = statsOf(b);
   b.crew = Math.max(4, 12 + s.start);
@@ -99,20 +103,20 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   b.rerolls = 1 + s.rerolls;
   b.bans = 1 + s.bans;
   const st = {
-    v: VERSION, seed, mode, code, day, threat, b, open: open || everything(day || code), world: 0, row: -1, lane: 1, map: null, been: [], now: { k: 'map' }, queue: [], picks: 0, cards: null, dealt: 0, rolls: 0, road: null, mods: {},
+    v: VERSION, seed, mode, code, day, ...(week && { week }), threat, b, open: open || everything(day || code || week, rule), world: 0, row: -1, lane: 1, map: null, been: [], now: { k: 'map' }, queue: [], picks: 0, cards: null, dealt: 0, rolls: 0, road: null, mods: {},
     stats: { kills: 0, worth: 0, roads: 0, elites: 0, bosses: 0, cash: 0, lost: 0, joined: 0, most: 0, ticks: 0, tally: {}, seen: {}, evo: 0, duo: 0, level: 0, picked: {}, perfect: 0, wins: 0, slain: [], spent: 0, swaps: 0, gone: [] },
     over: '', score: 0,
   };
   const run = new Run(st);
   const start = LEADERS[leader].start;
   const id = start === '?' ? run.d('start').pick(st.open.sp) : start;
-  if (id) b.sp.push({ id, lv: 1 + headStart(rank), evo: 0 }); else st.picks++;
-  const { crew = 0, picks = 0, cash = 0 } = MODES[mode];
-  b.crew += crew;
+  if (id && s.slots > 0) b.sp.push({ id, lv: 1 + headStart(rank), evo: 0 }); else st.picks++;
+  const { crew = 0, picks = 0, cash = 0 } = shapeOf(st);
+  b.crew = Math.min(s.cap, b.crew + crew);
   st.picks += picks;
   b.cash += cash;
   st.stats.most = headsOf(b);
-  st.map = chart(seed, 0, run.rows, s.hand, run.id);
+  st.map = chart(seed, 0, run.rows, s.hand, run.id, 0, rule);
   if (st.picks) run.deal();
   return st;
 }
@@ -178,29 +182,33 @@ const headStart = (rank) => (rank >= 9 ? 2 : rank >= 3 ? 1 : 0);
 const LEG = `[0-${WORLDS.length - 1}][0-2]{1,${ROWS}}`, WAY = new RegExp(`^${LEG}(-${LEG}){0,140}$`);
 export const wayOf = (st) => { const legs = []; for (const [world, , lane] of st.been) (legs[world] ||= [placeOf(st, world)]).push(lane); return legs.map((l) => l.join('')).join('-'); };
 export const legsOf = (way) => (WAY.test(way || '') ? way.split('-').map((l) => ({ place: Number(l[0]), lanes: [...l.slice(1)].map(Number) })) : []);
-export const everything = (id) => ({ sp: asOf(SPECIALISTS, id), relics: asOf(RELICS, id) });
+export const everything = (id, rule) => ({ sp: asOf(SPECIALISTS, id), relics: asOf(RELICS, id).filter((r) => !RULES[rule]?.no?.includes(r)) });
 
 export class Run {
   constructor(st) { this.st = st; }
   get b() { return this.st.b; }
   get s() { return statsOf(this.st.b); }
   get now() { return this.st.now; }
-  get rows() { return MODES[this.st.mode].rows || ROWS; }
+  get rows() { return shapeOf(this.st).rows || ROWS; }
   get place() { return placeOf(this.st); }
+  /** What is odd about it, if this is the road of the week. */
+  get rule() { return RULES[this.st.b.rule] || {}; }
+  /** Does it go on for as long as you do, or is there something to win? */
+  get endless() { return Boolean(shapeOf(this.st).endless); }
   /** Which road it is, if it's one that everybody gets. */
-  get id() { return this.st.day || this.st.code; }
+  get id() { const { day, code, week } = this.st; return day || code || (week ? 'w' + week : ''); }
   /** Dice for one purpose, that don't depend on what else was rolled. */
   d(what, n = '') { return dice(this.st.seed, what, this.st.world, this.st.row, n); }
   get slots() { return this.s.slots; }
   /** How hard it is by now. */
-  get depth() { const { from = 0, step = 1, at } = MODES[this.st.mode]; return at ?? from + step * (this.st.world * this.rows + Math.max(0, this.st.row)); }
+  get depth() { const { from = 0, step = 1, at } = shapeOf(this.st); return at ?? from + step * (this.st.world * this.rows + Math.max(0, this.st.row)); }
   /** What an amount of money comes to by now. */
   dear(n) { return Math.round(n * (1 + this.depth * TUNE.dear)); }
   get node() { return this.st.row >= 0 ? this.st.map[this.st.row][this.st.lane] : null; }
 
   /** What a gift at the next stop comes to. */
   promise(kind) {
-    const { step = 1 } = MODES[this.st.mode], depth = this.depth + (this.st.row < 0 ? 0 : step);
+    const { step = 1 } = shapeOf(this.st), depth = this.depth + (this.st.row < 0 ? 0 : step);
     return kind === 'people' ? 8 + Math.floor(depth * 0.3) : kind === 'cash' ? Math.round(28 * (1 + this.s.cash) * (1 + depth * TUNE.dear)) : 1;
   }
 
@@ -229,8 +237,8 @@ export class Run {
     return true;
   }
   meet(n) {
-    const { st } = this;
-    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, place: this.place, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1, ...(st.parts && { hard: 1 + TUNE.parts * st.parts }), ...st.club };
+    const { st } = this, { road } = this.rule;
+    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, place: this.place, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, ...road, foes: (st.mods.foes || 1) * (road?.foes || 1), ...(st.parts && { hard: 1 + TUNE.parts * st.parts }), ...st.club };
     st.mods.foes = 0;
     st.now = { k: 'road' };
     st.saved = null;
@@ -238,7 +246,7 @@ export class Run {
   eventFor(n) {
     const { b, st } = this, told = st.told || [];
     const bare = !this.souvenirs(1, 'event').offers.length; // you have every souvenir there is
-    const fine = asOf(EVENTS, this.id).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < this.dear(20)) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
+    const fine = asOf(EVENTS, this.id).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < this.dear(20)) && !(e === 'skip' && this.rule.all) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
     // Nobody tells the same story twice, unless you've been on the road for so long that you have heard them all.
     let open = fine.filter((e) => !told.includes(e));
     if (!open.length) open = fine.filter((e) => !told.slice(-8).includes(e));
@@ -248,13 +256,13 @@ export class Run {
   }
   /** On to whatever is next in line, or back to the map. */
   next() {
-    const { st } = this;
+    const { st, b } = this;
     this.hold();
     if (st.over) { st.now = { k: 'end' }; return; }
     const i = st.queue.shift() || { k: 'map' };
     st.now = i;
     if (i.k === 'teach' && !this.teachable) Object.assign(i, { k: 'deal', n: 1 });
-    if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand, this.id, this.place); st.now = { k: 'map' }; }
+    if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand, this.id, this.place, b.rule); st.now = { k: 'map' }; }
     if (i.k === 'kiosk') this.shop(1);
     if (i.k === 'ambush') this.meet({ k: 'elite', scene: 'plain' });
     if (i.k === 'bout') this.meet({ k: 'boss', boss: st.bout });
@@ -310,10 +318,10 @@ export class Run {
     const d = this.d('loot');
     const tier = Math.min(2, st.world + 1);
     const guns = asOf(GUNS, this.id).filter((g) => GUNS[g].tier === tier && g !== b.gun);
-    if (st.world < 2 || (st.mode === 'daily' && GUNS[b.gun].tier < 2)) st.queue.push({ k: 'gun', offers: d.some(guns, 3) });
+    if (this.rule.gun) st.queue.push({ k: 'part' }); else if (st.world < 2 || (this.endless && GUNS[b.gun].tier < 2)) st.queue.push({ k: 'gun', offers: d.some(guns, 3) });
     if (asOf(PARTS, this.id).length) st.parts = (st.parts || 0) + 1;
     st.queue.push({ k: 'part' }, this.souvenirs(3, 'boss'));
-    if (st.world === 2 && st.mode !== 'daily') { st.stats.wins = 1; st.score += 10000; st.queue.push({ k: 'won' }); } else st.queue.push(this.ahead);
+    if (st.world === 2 && !this.endless) { st.stats.wins = 1; st.score += 10000; st.queue.push({ k: 'won' }); } else st.queue.push(this.ahead);
   }
   /** Where the road goes from here. After the first world, and every third one after that, it forks. */
   get ahead() {
@@ -359,6 +367,8 @@ export class Run {
   // ---- Cards
 
   get teachable() { return this.b.sp.some((m) => m.lv < TOP); }
+  /** Nobody goes alone: are you still waiting for somebody, if there can be anybody at all? */
+  get alone() { return !this.b.sp.length && this.slots > 0; }
   /** Everything that could be on a card right now, with how likely it is. */
   deck() {
     const { b } = this, { open } = this.st;
@@ -370,9 +380,9 @@ export class Run {
     const known = Object.keys(b.perks);
     // The perk that somebody needs for their last step turns up more often, and one that does nothing for this gun doesn't.
     const wanted = b.sp.filter((m) => !m.evo).map((m) => SPECIALISTS[m.id].with);
-    const useful = (id) => wanted.includes(id) || !GUNS[b.gun].no?.includes(id);
+    const useful = (id) => wanted.includes(id) || !(GUNS[b.gun].no?.includes(id) || this.rule.no?.includes(id));
     for (const id of known) if (b.perks[id] < TOP && useful(id)) add(1, { k: 'perk', id, lv: b.perks[id] });
-    if (known.length < PERK_SLOTS) for (const id of asOf(PERKS, this.id)) if (!b.perks[id] && useful(id)) add(wanted.includes(id) ? 1.15 : 0.5, { k: 'perk', id, lv: 0 });
+    if (known.length < perkRoom(b)) for (const id of asOf(PERKS, this.id)) if (!b.perks[id] && useful(id)) add(wanted.includes(id) ? 1.15 : 0.5, { k: 'perk', id, lv: 0 });
     return all;
   }
   /** Puts cards on the table, if there are any to be picked. */
@@ -387,8 +397,8 @@ export class Run {
     for (const id of openDuos(b, this.id)) if (offers.length < n - 1 && !b.banned.includes(id) && (!offers.some((o) => o.k === 'duo') || d.chance(0.3))) offers.push({ k: 'duo', id, rare: 3 });
     const { luck } = this.s;
     let deck = this.deck();
-    if (!b.sp.length) deck = deck.filter(([, o]) => o.k === 'sp'); // nobody goes alone
-    const ahead = b.sp.length ? 0 : headStart(b.rank), { lift = 0 } = MODES[st.mode];
+    if (this.alone) deck = deck.filter(([, o]) => o.k === 'sp');
+    const ahead = this.alone ? headStart(b.rank) : 0, { lift = 0 } = MODES[st.mode];
     while (offers.length < n && deck.length) {
       let at = d.next() * deck.reduce((a, c) => a + c[0], 0), i = 0;
       while (i < deck.length - 1 && (at -= deck[i][0]) >= 0) i++;
@@ -427,7 +437,7 @@ export class Run {
   get others() {
     const { st, b } = this;
     if (!st.cards) return false;
-    const all = this.deck().filter(([, o]) => b.sp.length || o.k === 'sp').length + b.sp.filter((m) => canEvolve(b, m) && !b.banned.includes('evo.' + m.id)).length + openDuos(b, this.id).filter((d) => !b.banned.includes(d)).length;
+    const all = this.deck().filter(([, o]) => !this.alone || o.k === 'sp').length + b.sp.filter((m) => canEvolve(b, m) && !b.banned.includes('evo.' + m.id)).length + openDuos(b, this.id).filter((d) => !b.banned.includes(d)).length;
     return all > st.cards.filter((o) => o.k !== 'people' && o.k !== 'cash').length;
   }
   reroll() {
@@ -481,7 +491,7 @@ export class Run {
     return { k: 'relic', offers, from };
   }
   /** Three parts for the gun you have by now, out of the ones you don't have yet. */
-  spares() { const { b } = this, have = b.parts || []; return this.d('part').some(asOf(PARTS, this.id)).filter((p) => !have.includes(p) && !PARTS[p].no?.includes(b.gun)).slice(0, 3); }
+  spares() { const { b } = this, have = b.parts || []; return this.d('part').some(asOf(PARTS, this.id)).filter((p) => !have.includes(p) && !PARTS[p].no?.includes(b.gun) && !this.rule.no?.includes(p)).slice(0, 3); }
   keep(id) {
     const { b } = this;
     b.relics.push(id);
@@ -549,7 +559,7 @@ export class Run {
     if (top && RELICS[top].tier === 2) items.push({ k: 'relic', id: top, price: 150 });
     items.push({ k: 'people', n: 10, price: 28 });
     if (!small) items.push({ k: 'reroll', n: 2, price: 22 });
-    if (!small) items.push({ k: 'lesson', price: 58 });
+    if (!small && this.slots > 0) items.push({ k: 'lesson', price: 58 });
     for (const i of items) i.price = this.dear(i.price * d.range(0.9, 1.1));
     st.now = { k: 'shop', items, small: small ? 1 : 0 };
   }
@@ -567,7 +577,7 @@ export class Run {
     if (i.k === 'card') {
       const { k, lv } = this.card(i);
       if (!lv && k === 'sp' && b.sp.length >= this.slots) return 'No room for another specialist';
-      if (!lv && k === 'perk' && Object.keys(b.perks).length >= PERK_SLOTS) return 'No room for another perk';
+      if (!lv && k === 'perk' && Object.keys(b.perks).length >= perkRoom(b)) return 'No room for another perk';
       if (lv >= TOP) return 'Nothing left to learn';
     }
     if (i.k === 'people' && b.crew >= this.s.cap) return 'You have no room for them';
@@ -616,7 +626,7 @@ export class Run {
   }
   lend(id, n = 1) { // a perk, or money if there is no room for it
     const { b } = this;
-    if (b.perks[id] >= TOP || (!b.perks[id] && Object.keys(b.perks).length >= PERK_SLOTS)) { this.cash(30); return false; }
+    if (b.perks[id] >= TOP || (!b.perks[id] && Object.keys(b.perks).length >= perkRoom(b))) { this.cash(30); return false; }
     b.perks[id] = Math.min(TOP, (b.perks[id] || 0) + n);
     return true;
   }
@@ -708,7 +718,7 @@ const STORIES = {
       const { b } = r, m = b.sp.find((x) => x.id === 'dogwalker');
       if (m && m.lv < TOP) { m.lv++; return 'It gets along with the other dogs. The Dog Walker is now level ' + m.lv + '.'; }
       if (!m && b.sp.length < r.slots && !b.banned.includes('dogwalker')) { b.sp.push({ id: 'dogwalker', lv: 1, evo: 0 }); return 'After a kilometre, somebody comes running up behind you with a lead, out of breath. The Dog Walker joins you.'; }
-      if (!b.relics.includes('kennel')) { r.keep('kennel'); return 'It has brought its own treats. You get the Bag of Treats.'; }
+      if (!b.relics.includes('kennel') && !r.rule.no?.includes('kennel')) { r.keep('kennel'); return 'It has brought its own treats. You get the Bag of Treats.'; }
       return r.some(8, (n) => few(n, 'It finds somebody hiding under a porch', 'It finds # people hiding under a porch'), 'It finds eight people hiding under a porch. There is no room for them') + ', and is very pleased with itself.';
     },
     owner: (r) => 'The owner is a zombie. You read the tag again, and think about that for a while. There was $' + r.cash(35) + ' in the collar.',

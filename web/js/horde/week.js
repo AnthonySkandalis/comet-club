@@ -1,13 +1,24 @@
-// What there is for a week, from Monday to Sunday: the boss of a club. The clubhouse uses the same rules.
-import { BOSSES, SECOND } from './data.js';
+// What there is for a week, from Monday to Sunday: a road with something odd about it, and the boss of a club. The
+// clubhouse uses the same rules.
+import { BOSSES, LEADERS, RULES, SECOND } from './data.js';
 import { asOf } from './rules.js';
 import { mondayOf } from '../nine-engine.js';
+import { isDateKey } from '../engine.js';
 
 export { mondayOf };
 /** The first Monday on which there was something for a whole week. */
 export const WEEKS = SECOND;
 export const weekNumber = (week) => Math.round((Date.parse(week) - Date.parse(WEEKS)) / 604800000);
 const turn = (list, n) => list[((n % list.length) + list.length) % list.length];
+
+/** What's odd about the road of a week. */
+export const ruleOf = (week) => turn(asOf(RULES, week), weekNumber(week));
+/** What that road is called: everywhere a day's would have its date, and a code's its letters. */
+export const weekId = (week) => 'w' + week;
+/** And back: the Monday, or nothing if that isn't one. */
+export const weekIn = (id) => { const week = /^w\d{4}-\d\d-\d\d$/.test(id) ? id.slice(1) : ''; return isDateKey(week) && mondayOf(week) === week && week >= WEEKS ? week : ''; };
+/** Who leads there: everybody in turn, but nobody who'd be no use. */
+export const leadsIn = (week) => { const all = asOf(LEADERS, week), { not = [] } = RULES[ruleOf(week)]; let n = weekNumber(week) * 3; while (not.includes(turn(all, n))) n++; return turn(all, n); };
 
 /** Whose turn it is to make life difficult for a club. Never the same one twice in a row. */
 export const bossOf = (week) => turn(asOf(BOSSES, week), weekNumber(week) * 4 + 1);

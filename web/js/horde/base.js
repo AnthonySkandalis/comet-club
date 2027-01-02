@@ -3,8 +3,11 @@ import { h, sheet } from '../ui.js';
 import { icon, has } from './icons.js';
 import { portrait, gunName } from './scene.js';
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, PARTS, TOP, RANKS, mid, both } from './data.js';
-import { statsOf, kitOf, gunOf, needOf, headsOf, more, part, GAINS, gainOf, PERK_SLOTS } from './rules.js';
+import { statsOf, kitOf, gunOf, needOf, headsOf, more, part, GAINS, gainOf, perkRoom } from './rules.js';
 
+export const low = (s) => s[0].toLowerCase() + s.slice(1);
+/** What people shout has its own full stop. */
+export const stop = (s) => (/[?!]$/.test(s) ? s : s + '.');
 /** A sheet that knows which game it belongs to. */
 export const note = (title, ...kids) => { const d = sheet(title, ...kids); d.classList.add('horde'); return d; };
 export const num = (n) => Math.round(n).toLocaleString('en-GB');
@@ -84,14 +87,14 @@ function hint(b, o) {
   if (o.k === 'perk') {
     const open = b.sp.filter((m) => !m.evo), who = open.filter((m) => SPECIALISTS[m.id].with === o.id).map((m) => name(m.id));
     if (who.length) return [icon('star'), `${both(who)} ${who.length > 1 ? 'need' : 'needs'} this for the last step`];
-    const left = !o.lv && known === PERK_SLOTS - 1 && open.sort((p, q) => q.lv - p.lv).find((m) => !b.perks[SPECIALISTS[m.id].with]);
+    const left = !o.lv && known === perkRoom(b) - 1 && open.sort((p, q) => q.lv - p.lv).find((m) => !b.perks[SPECIALISTS[m.id].with]);
     return left ? [icon('lock'), `Your last place, and ${mid(name(left.id))} still needs ${PERKS[SPECIALISTS[left.id].with].name}`] : null;
   }
   if (o.k !== 'sp') return null;
   const pair = Object.values(DUOS).find((d) => d.of.includes(o.id) && d.of.every((x) => x === o.id || mine(x)));
   if (pair && (!o.lv || (o.lv < 3 && o.to >= 3))) return [icon('people'), h('span', {}, `With ${mid(name(pair.of.find((x) => x !== o.id)))}, both at level 3: `, h('b', {}, `${pair.name}. `), h('span.long', {}, pair.says))];
   const need = SPECIALISTS[o.id].with, has = b.perks[need];
-  if (!has && (known >= PERK_SLOTS || b.banned.includes(need))) return [icon('cross'), `No last step: ${b.banned.includes(need) ? 'you struck off' : 'no place left for'} ${PERKS[need].name}`];
+  if (!has && (known >= perkRoom(b) || b.banned.includes(need))) return [icon('cross'), `No last step: ${b.banned.includes(need) ? 'you struck off' : 'no place left for'} ${PERKS[need].name}`];
   return o.to >= 3 || has ? [icon(has ? 'tick' : 'star'), `Last step: level 5 and ${PERKS[need].name}`] : null;
 }
 /** What's under the words on a card: how far along it is, and up to two things that are good to know. */
@@ -103,7 +106,7 @@ export function reading(b, o) {
     const d = SPECIALISTS[o.id];
     return { art: face('sp', o.id, 76), name: d.name, tag: o.lv ? `${d.gun}: level ${o.to}${up('level')}` : `New: ${d.gun}${n > 1 ? ` at level ${o.to}` : ''}${place(b.sp.length, statsOf(b).slots)}`, text: d.says.slice(o.lv, o.to).join(' '), foot: [pips(o.lv, o.to), hint(b, o)] };
   }
-  if (o.k === 'perk') { const d = PERKS[o.id]; return { art: icon(o.id), name: d.name, tag: o.lv ? `Rank ${o.to}${up('rank')}` : `New perk${n > 1 ? ` at rank ${o.to}` : ''}${place(Object.keys(b.perks).length, PERK_SLOTS)}`, text: d.says, foot: [pips(o.lv, o.to), gain(b, o.id, o.to), hint(b, o)] }; }
+  if (o.k === 'perk') { const d = PERKS[o.id]; return { art: icon(o.id), name: d.name, tag: o.lv ? `Rank ${o.to}${up('rank')}` : `New perk${n > 1 ? ` at rank ${o.to}` : ''}${place(Object.keys(b.perks).length, perkRoom(b))}`, text: d.says, foot: [pips(o.lv, o.to), gain(b, o.id, o.to), hint(b, o)] }; }
   if (o.k === 'evo') { const d = SPECIALISTS[o.id]; return { art: face('sp', o.id, 76, { gold: 1 }), name: d.evo.name, tag: `${d.name}: the last step`, text: d.evo.says }; }
   if (o.k === 'duo') { const d = DUOS[o.id]; return { art: [face('sp', d.of[0], 52), face('sp', d.of[1], 52)], name: d.name, tag: both(d.of.map((x) => SPECIALISTS[x].name)), text: d.says }; }
   if (o.k === 'people') { const room = statsOf(b).cap - b.crew; return { art: icon('people'), name: `${o.n} people`, tag: 'Nothing left to learn', text: room >= o.n ? 'They were just walking by.' : room > 0 ? `You have room for ${room}. The others chip in.` : 'You have no room for them, but they chip in.' }; }
@@ -182,7 +185,7 @@ export function crewSheet(run) {
     b.parts?.length > 0 && h('section', {}, h('h3', {}, 'On every gun'), h('ul.perks', {}, b.parts.filter((p) => PARTS[p]).map((p) => h('li', {}, face('part', p, 40), h('span', {}, h('b', {}, PARTS[p].name), PARTS[p].no?.includes(b.gun) ? 'Does nothing for the gun you have now.' : PARTS[p].says))))),
     b.sp.length > 0 && h('section', {}, h('h3', {}, `Specialists, ${b.sp.length} of ${statsOf(b).slots}`), b.sp.map(learn)),
     b.duos.length > 0 && h('section', {}, h('h3', {}, 'Duos'), h('ul.perks', {}, b.duos.map((d) => h('li', {}, icon('people'), h('span', {}, h('b', {}, DUOS[d].name), DUOS[d].says))))),
-    Object.keys(b.perks).length > 0 && h('section', {}, h('h3', {}, `Perks, ${Object.keys(b.perks).length} of ${PERK_SLOTS}`), h('ul.perks', {}, Object.entries(b.perks).map(([p, n]) => h('li', {}, icon(p), h('span', {}, h('b', {}, PERKS[p].name), PERKS[p].says, h('small', {}, `${GAINS[p][0]}: ${gainOf(b, p)}`)), pips(n))))),
+    Object.keys(b.perks).length > 0 && h('section', {}, h('h3', {}, `Perks, ${Object.keys(b.perks).length} of ${perkRoom(b)}`), h('ul.perks', {}, Object.entries(b.perks).map(([p, n]) => h('li', {}, icon(p), h('span', {}, h('b', {}, PERKS[p].name), PERKS[p].says, h('small', {}, `${GAINS[p][0]}: ${gainOf(b, p)}`)), pips(n))))),
     b.relics.length > 0 && h('section', {}, h('h3', {}, 'Souvenirs'), h('ul.perks', {}, b.relics.map((r) => h('li', {}, face('relic', r, 40), h('span', {}, h('b', {}, RELICS[r].name), RELICS[r].says))))),
     Object.keys(st.stats.tally).length > 0 && h('section', {}, h('h3', {}, 'Who did the damage'), tally(st.stats.tally)),
     h('section', {}, h('h3', {}, 'What it adds up to'), h('table.sums', {}, h('tbody', {}, sums(b).map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, v)))))));
@@ -197,6 +200,12 @@ export function purse(app, run, left) {
   const { b } = run, full = b.crew >= run.s.cap;
   return h('header.purse', {}, left, crewButton(app, run),
     h('div.coins', {}, coin('people', headsOf(b), full ? 'people, and no room for more' : 'people', full ? '.brim' : ''), coin('cash', b.cash, 'dollars'), h('span.coin.lv', { role: 'img', 'aria-label': `Level ${b.level}` }, icon('level'), h('b', {}, String(b.level)), bar(b.xp / needOf(b.level))), b.lives > 0 && coin('heart', b.lives, b.lives > 1 ? 'spare lives' : 'spare life')));
+}
+/** What you get with a leader: what they are good at, their trick, and who comes along, if anybody can. */
+export function facts(L, rank, alone) {
+  const S = SPECIALISTS[L.start], plus = rank >= 5 ? L.plus : L;
+  return h('ul.facts', {}, h('li', {}, icon('star'), h('span', {}, plus.says)), h('li', {}, icon('ult'), h('span', {}, h('b', {}, `${stop(L.ult.name)} `), L.ult.says, rank >= 7 && ` ${L.ult.more}`)),
+    !alone && h('li', {}, icon('people'), h('span', {}, S ? [h('b', {}, `Brings ${mid(S.name)}. `), S.says[0]] : L.start ? 'Brings somebody, but doesn\u2019t know who yet.' : 'Brings whoever you like.')));
 }
 export const toRank = (points, rank) => (rank >= RANKS.length ? 1 : (points - RANKS[rank - 1]) / (RANKS[rank] - RANKS[rank - 1]));
 export { icon, has, kitOf, headsOf };

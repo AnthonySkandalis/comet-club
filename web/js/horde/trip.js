@@ -69,7 +69,7 @@ export function trip(app, slot) {
         legend.replaceChildren(h('b', {}, name), `: ${text}`, n.gift && r > row ? ` Gets you ${GIFT[n.gift](run.promise(n.gift)).replace(/^A /, 'a ')}.` : '');
       };
       const left = map.length - 1 - row;
-      page(head(place(st), row < 0 ? WORLDS[run.place].line : left === 1 ? 'One more, and it\u2019s a big one.' : `${left} more to go.`), mine(run, go, peek), legend, h('div.offers', { 'aria-label': 'Where to?' }, run.ways.map(way)),
+      page(head(place(st), row < 0 ? run.rule.says || WORLDS[run.place].line : left === 1 ? 'One more, and it\u2019s a big one.' : `${left} more to go.`), mine(run, go, peek), legend, h('div.offers', { 'aria-label': 'Where to?' }, run.ways.map(way)),
         !app.knows('map') && h('p.small', {}, 'Every stop gets you something. Fights give what it says on the right.'));
       app.know('map');
     },
@@ -176,7 +176,7 @@ export function trip(app, slot) {
   function draw() {
     if (st.now.k === 'road') { fight(); return; }
     app.audio.mood(st.now.k === 'end' ? 'end' : 'map', run.place);
-    if (st.cards) { page(table(app, run, () => (!run.b.sp.length ? 'Who comes along?' : st.row < 0 && !st.world ? 'Before you go' : st.now.k === 'deal' && st.rare ? 'A good one' : 'Pick a card'), draw, save)); return; }
+    if (st.cards) { page(table(app, run, () => (run.alone ? 'Who comes along?' : st.row < 0 && !st.world ? 'Before you go' : st.now.k === 'deal' && st.rare ? 'A good one' : 'Pick a card'), draw, save)); return; }
     PAGES[st.now.k]();
   }
   draw();
@@ -224,26 +224,32 @@ function ending(app, slot, run) {
   const won = Boolean(stats.wins), L = LEADERS[b.leader], fair = st.mode !== 'free';
   if (fresh) { app.play(won ? 'fanfare' : 'over'); app.seen(slot); }
   const score = h('b.big', { style: { '--n': String(num(st.score).length) } }, num(st.score)), tins = h('b');
-  const where = !st.been.length ? 'You never left.' : st.world > 2 || stats.endless || st.mode === 'daily' ? `Stop ${st.been.length}, ${place(st)}.` : won ? 'All three worlds.' : `Stop ${st.been.length} of ${run.rows * 3}, ${place(st)}.`;
+  const where = !st.been.length ? 'You never left.' : st.world > 2 || stats.endless || run.endless ? `Stop ${st.been.length}, ${place(st)}.` : won ? 'All three worlds.' : `Stop ${st.been.length} of ${run.rows * 3}, ${place(st)}.`;
   const up = books.after > books.before;
   const points = app.points(b.leader), rank = app.rank(b.leader), T = app.tale;
   const near = nearest(app).filter((id) => !app.meta.deeds[id] && DEEDS[id].of > 1 && DEEDS[id].get(T) / DEEDS[id].of > 0.3).slice(0, 3);
   const harder = won && !fair && app.threats > st.threat ? st.threat + 1 : 0;
-  const spend = !fair && app.cheap, again = (cls) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go('horde/new') }, 'Again'), home = (cls, text) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go('horde/home') }, text);
+  const week = st.week && app.weekly(st.week), more = week && !week.over, board = (cls) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go(app.pageOf(slot)) }, 'Leaderboard'), rank2 = h('p.small', { 'aria-live': 'polite' });
+  const spend = !fair && app.cheap, again = (cls) => h(`button.btn${cls}`, { type: 'button', onclick: () => { if (more) { app.play('go'); app.take(app.again(week)); } else kit.go('horde/new'); } }, 'Again'), home = (cls, text) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go('horde/home') }, text);
   const page = steady(h(`div.page.horde.ending.w${run.place}`, {}, h('header.top', {}, h('div', {}, h('h1', {}, won ? 'As advertised' : dice('over', st.seed, st.been.length).pick(OVER)), h('p', {}, st.quit && !won ? `You went home. ${where}` : where)), kit.back('horde')),
-    h('div.total', {}, score, h('span', {}, 'points', app.isBest(slot) && h('em', {}, 'Your best'))),
+    h('div.total', {}, score, h('span', {}, 'points', app.isBest(slot) && h('em', {}, week ? 'Your best this week' : 'Your best')), week && rank2),
     h('div.sum', {}, h('div', {}, h('b', {}, num(stats.kills)), stats.kills === 1 ? 'zombie' : 'zombies'), h('div', {}, h('b', {}, num(stats.most)), 'people at most'), h('div', {}, h('b', {}, String(b.level)), b.level === 1 ? 'level' : 'levels'), h('div', {}, h('b', {}, `${stats.ticks ? Math.max(1, Math.round(stats.ticks / 3600)) : 0} min`), 'of fighting')),
     h('section', {}, h('div.head', {}, h('h2', {}, 'Tins'), h('span.coin', {}, icon('tins'), tins)), books.pay.lines.length ? h('ul.bill', {}, books.pay.lines.map(([k, n, t]) => h('li', {}, h('span', {}, PAY[k](n)), h('b', {}, `+${num(t)}`)))) : h('p', {}, 'You turned round before the first road was over. Nobody pays for that.'),
       books.pay.n > 0 && !Object.keys(app.meta.up).length && h('p', {}, 'Tins buy things for your hideout. Those stay, and they make every run after this one easier.')),
     h('section.lead', {}, face('leader', b.leader, 72, rank >= 10 ? { gold: 1 } : {}), h('div', {}, h('h2', {}, up ? `${L.name} is now rank ${books.after}` : `${L.name}, rank ${rank}`), bar(toRank(points, rank)), h('p', {}, `+${num(books.points)} points. `, up ? RANK_SAYS[books.after] : rank < RANKS.length ? `${num(RANKS[rank] - points)} to go for the next one.` : 'There is no rank eleven.'))),
     harder > 0 && h('section.harder', {}, h('div.head', {}, h('h2', {}, `Threat level ${harder} is open`), h('span', {}, `+${harder * 10}% tins`)), h('p', {}, `${THREATS[harder - 1].says} ${harder > 1 ? 'And everything from the levels before it.' : 'There are fifteen levels, and every one adds something.'}`), h('button.btn.line', { type: 'button', onclick: () => { app.lastThreat = harder; kit.go('horde/new'); } }, `Play at threat level ${harder}`)),
     books.deeds.length > 0 && h('section', {}, h('h2', {}, 'New'), h('ul.news', {}, books.deeds.map((id) => { const [art, text] = prize(id); return h('li', {}, art, h('span', {}, h('b', {}, text), h('small', {}, `${DEEDS[id].name}: ${DEEDS[id].says}`))); }))),
-    h('div.stack', {}, fair ? h('button.btn.hot', { type: 'button', onclick: () => kit.go(app.pageOf(slot)) }, 'Leaderboard') : spend ? home('.hot', 'Spend your tins') : again('.hot'),
-      h('div.pair', {}, spend ? again('.line') : home('.line', 'Hideout'), h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share')),
+    h('div.stack', {}, more ? again('.hot') : fair ? board('.hot') : spend ? home('.hot', 'Spend your tins') : again('.hot'),
+      h('div.pair', {}, more ? board('.line') : spend ? again('.line') : home('.line', 'Hideout'), h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share')),
       st.over === 'lost' && !st.quit && st.road?.kind === 'boss' && offer(app, st.road.boss)),
     near.length > 0 && h('section', {}, h('h2', {}, 'Nearly there'), h('ul.deeds', {}, near.map((id) => goal(app, id)))),
     Object.keys(stats.tally).length > 0 && h('section', {}, h('h2', {}, 'Who did the work'), tally(stats.tally, 8)),
     h('button.text', { type: 'button', onclick: () => crewSheet(run) }, 'Look at the crew once more')));
+  if (week) {
+    const still = app.isBest(slot) ? '' : `Your best this week is still ${num(slot.top.score)}. `;
+    const say = ({ place: at, of, ahead, score: mine }) => still + (of < 2 ? 'Nobody else in your club has been up here yet.' : ahead ? `Place ${at} of ${of} in your club. ${num(ahead.score - mine)} more, and you\u2019re past ${ahead.name}.` : 'That\u2019s first place in your club.');
+    app.listen(slot, (r) => { rank2.textContent = r ? say(r) : still; });
+  }
   applyTheme(THEMES[run.place]);
   kit.show(page);
   land(page.querySelector('h1'));

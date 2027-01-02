@@ -93,14 +93,14 @@ export function plan(spec, s = { more: 0 }) {
   const stream = (what) => dice(seed, what, depth);
   const secs = (SECONDS[world] || 72) * (kind === 'elite' ? 1.08 : 1);
   const length = secs * PACE;
-  const herd = scene.only || (place > 2 ? { ...(world > 2 ? FAUNA[2] : {}), ...FAUNA[place] } : FAUNA[Math.min(world, 2)]), fauna = Object.fromEntries(asOf(ZOMBIES, spec.id, Object.keys(herd)).map((k) => [k, herd[k]]));
+  const herd = spec.only || scene.only || (place > 2 ? { ...(world > 2 ? FAUNA[2] : {}), ...FAUNA[place] } : FAUNA[Math.min(world, 2)]), fauna = Object.fromEntries(asOf(ZOMBIES, spec.id, Object.keys(herd)).map((k) => [k, herd[k]]));
 
   // Zombies: a wave every few seconds, each a little bigger than the one before, and one last big one.
   const w = stream('waves');
   const budget = crowdOf(depth) * (scene.foes || 1) * (spec.foes || 1) * (1 + s.more);
   // `at` is for somebody who walks. Joggers set off later, so that they don't arrive with the wave before them.
   const horde = (at, much, more) => {
-    const who = wave(w, fauna, much, depth, scene.rest), v = who.reduce((n, [k]) => n + ZOMBIES[k].v, 0) / who.length;
+    const who = wave(w, fauna, much, depth, spec.only ? spec.rest : scene.rest), v = who.reduce((n, [k]) => n + ZOMBIES[k].v, 0) / who.length;
     add(at + PACE * (FAR / (PACE + ZOMBIES.shambler.v) - FAR / (PACE + v)), 'wave', { who, ...more });
   };
   if (kind === 'boss') {
@@ -122,7 +122,7 @@ export function plan(spec, s = { more: 0 }) {
 
   const over = kind === 'boss' ? 62 + 46 * 27 : length * 0.88;
   const g = stream('gates');
-  const every = (kind === 'boss' ? 96 : 88) / (scene.gates || 1);
+  const every = (kind === 'boss' ? 96 : 88) / ((scene.gates || 1) * (spec.gates || 1));
   for (let at = spec.first ? 26 : 30 + g.range(0, 14), i = 0; at < over; at += every * g.range(0.85, 1.15), i++) add(at, 'gate', gates(g, depth, spec.first && !i));
 
   const c = stream('crates');

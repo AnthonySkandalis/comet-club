@@ -7,17 +7,18 @@ import { parseCode } from '../generate.js';
 import { isDateKey, addDays } from '../engine.js';
 import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, owedOf, tale, build, DEEDS } from './save.js';
-import { begin, spar, swing, chart, wayOf, FAIR, MODES, VERSION, Run } from './run.js';
+import { begin, spar, swing, chart, wayOf, legsOf, FAIR, VERSION, Run } from './run.js';
 import { Fight } from './fight.js';
-import { mondayOf, clubKey, WEEKS } from './week.js';
-import { LEADERS, HIDEOUT, ROWS } from './data.js';
-import { HORDE_EPOCH, leaderOf, seedOf, statsOf, costOf, headsOf, placeOf } from './rules.js';
+import { mondayOf, clubKey, ruleOf, leadsIn, weekId, weekIn, WEEKS } from './week.js';
+import { LEADERS, HIDEOUT, RULES } from './data.js';
+import { HORDE_EPOCH, leaderOf, seedOf, costOf, headsOf, placeOf } from './rules.js';
 import { closeStudio } from './scene.js';
-import { THEMES, icon, num } from './base.js';
+import { THEMES, icon, num, low } from './base.js';
 import { trip } from './trip.js';
 import { place } from './map.js';
 import { hub, setOut, hideout, leaders, book, road } from './pages.js';
 import { practice, clubBoss } from './bouts.js';
+import { weekly } from './odd.js';
 
 const REACH = [0.95, 1.3, 1.8];
 
@@ -62,18 +63,33 @@ export function createApp(kit) {
   const slotAt = (key) => { const s = store.get(key); return s && (!s.st || s.st.v === VERSION) ? { key, ...s } : null; };
   const keep = ({ key, ...rest }) => store.set(key, rest);
   const half = (s) => Boolean(s?.st && !s.books);
+  /** Is that still the same run? The road of the week is the same one every time, so that one counts your goes. */
+  const same = (a, b) => a?.seed === b.seed && a.go === b.go;
   /** Has another tab got further with this run, or started a new one in its place? */
-  const moved = (s) => { const k = store.get(s.key); return Boolean(k) && (k.st?.seed !== s.st.seed || Boolean(k.books) !== Boolean(s.books) || (k.n || 0) > (s.n || 0)); };
-  const dayKeyOf = (day) => 'horde.day.' + day, codeKeyOf = (code) => 'horde.code.' + code, goKeyOf = (day) => 'horde.go.' + day;
+  const moved = (s) => { const k = store.get(s.key); return Boolean(k) && (!same(k.st, s.st) || Boolean(k.books) !== Boolean(s.books) || (k.n || 0) > (s.n || 0)); };
+  const dayKeyOf = (day) => 'horde.day.' + day, codeKeyOf = (code) => 'horde.code.' + code, goKeyOf = (day) => 'horde.go.' + day, weekKeyOf = (week) => 'horde.week.' + week;
   const where = (st) => {
-    const run = new Run(st), rows = MODES[st.mode].rows || ROWS;
-    return { leader: LEADERS[st.b.leader] ? st.b.leader : 'sarge', place: place(st), stop: st.been.length, of: st.mode === 'daily' || st.stats.endless ? 0 : rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
+    const run = new Run(st);
+    return { leader: LEADERS[st.b.leader] ? st.b.leader : 'sarge', place: place(st), stop: st.been.length, of: run.endless || st.stats.endless ? 0 : run.rows * 3, crew: headsOf(st.b) - 1, level: st.b.level, room: run.s.cap };
   };
+  /** What the clubhouse has to say about a run. Whoever is showing it wants to know, whichever copy of it they have. */
+  let ear = null;
+  const told = (s, r) => {
+    const k = slotAt(s.key);
+    s.told = r;
+    if (k?.st && same(k.st, s.st)) keep({ ...k, told: r });
+    if (ear?.s.key === s.key && same(ear.s.st, s.st)) { ear.s.told = r; ear.hear(r); }
+  };
+  /** The better of two results, if there are any. */
+  const best = (a, b) => (!a || (b && b.score > a.score) ? b : a);
+
+  /** The first step on a road that is the same for everybody. */
+  const setOff = ({ id, day = '', code = '', week = '', rule = '', leader, threat = 0 }) => begin({ seed: seedOf('horde', day || code || id), mode: day ? 'daily' : week ? 'week' : 'code', day, code, week, rule, threat, leader, rank: FAIR.rank, up: FAIR.up });
 
   /** Only the last ending can be looked at again. Of the others, the result is enough, once you've seen them. */
   const newest = (key) => {
     const last = store.get('horde.last'), old = last && last !== key && store.get(last);
-    if (old?.books && !old.fresh) store.set(last, { result: old.result });
+    if (old?.books && !old.fresh) store.set(last, { result: old.result, top: old.top, goes: old.goes });
     store.set('horde.last', key);
   };
   /** Roads of the day from more than a week ago that nobody ever finished. They take up room, and somebody is still owed the tins. */
@@ -85,9 +101,10 @@ export function createApp(kit) {
       if (half(s)) try { app.giveUp(s, true); } catch { /* then it's only in the way */ }
       if (key < goKeyOf(addDays(kit.today(), -3))) store.del(key);
     }
-    const keys = find('horde.day.'), was = app.tins, first = dayKeyOf(addDays(kit.today(), -7));
+    // The road of last week can still be walked to the end. The ones before that are over.
+    const was = app.tins, keys = [...find('horde.day.').filter((k) => k < dayKeyOf(addDays(kit.today(), -7))), ...find('horde.week.').filter((k) => k < weekKeyOf(addDays(mondayOf(kit.today()), -7)))];
     for (const key of keys) {
-      const s = key < first && slotAt(key);
+      const s = slotAt(key);
       if (!half(s)) continue;
       try { app.giveUp(s, true); } catch { store.del(key); }
     }
@@ -183,16 +200,30 @@ export function createApp(kit) {
 
     /** The road of the day: the same for everybody. */
     daily: (day) => ({ day, key: dayKeyOf(day), leader: leaderOf(day), slot: slotAt(dayKeyOf(day)) }),
+    /** The road of the week: as many goes as you like, and only the best one counts. Before the first one there is, this is what it will be. */
+    weekly(week = mondayOf(kit.today())) {
+      const soon = week < WEEKS, now = soon ? WEEKS : week, id = weekId(now), key = weekKeyOf(now), slot = slotAt(key), days = Math.round((Date.parse(addDays(now, 7)) - Date.parse(kit.today())) / 864e5);
+      return { week: now, id, key, slot, soon, rule: ruleOf(now), leader: leadsIn(now), top: slot?.top, goes: slot?.goes || 0, days, over: days < 1 };
+    },
+    /** Once more, from the beginning. */
+    again(what) { if (!half(slotAt(what.key))) app.start(app.weekly(what.week)); return slotAt(what.key); },
     /** A road with a name: easy, medium and hard are threat levels zero, four and eight. */
     coded(code) { const { tier } = parseCode(code, 1, false); return { code, key: codeKeyOf(code), threat: tier * 4, leader: leaderOf(code), slot: slotAt(codeKeyOf(code)) }; },
     start(what) {
-      const { key, day = '', code = '', leader, threat = 0 } = what;
-      const st = begin({ seed: seedOf('horde', day || code), mode: day ? 'daily' : 'code', day, code, threat, leader, rank: FAIR.rank, up: FAIR.up });
-      keep({ key, st });
+      const { key, week, top, goes = 0 } = what, st = setOff(what);
+      if (week) st.go = goes + 1;
+      keep({ key, st, ...(week && { top, goes: goes + 1 }) });
     },
     /** What the clubhouse knows about a road. If you took it on another device, that was your go. Says whether that's news. */
     heard(what, runs) {
       const mine = runs.find((p) => p.id === store.get('me')?.id);
+      if (what.week) {
+        const s = slotAt(what.key);
+        if (!mine || s?.top?.score >= mine.score) return false;
+        const { score, stops, kills, won, leader } = mine;
+        keep({ goes: 0, ...s, key: what.key, top: { score, stops, kills, won, leader, elsewhere: 1 } });
+        return true;
+      }
       if (!mine || slotAt(what.key)) return false;
       const { score, stops, won } = mine;
       keep({ key: what.key, result: { score, stops, won, elsewhere: 1 } });
@@ -215,13 +246,15 @@ export function createApp(kit) {
       if (s.key === 'horde.run') { const w = where(s.st); store.set('horde.at', `${LEADERS[w.leader].name}, ${w.place}, stop ${Math.max(1, w.stop)}`); }
       return true;
     },
+    /** Calls back with what the clubhouse says about a run: at once, even if that's nothing yet, and when the answer comes. */
+    listen(s, hear) { ear = { s, hear }; hear(s.told); },
     /** Somebody has seen what came of it. */
     seen(s) { delete s.fresh; if (moved(s)) return; keep(s); newest(s.key); },
     seenGo(s) { delete s.fresh; if (!moved(s)) keep(s); },
     /** A run goes into the books, once, and as soon as it's over: whoever closes the page now has still been there. Late is for the ones that nobody is waiting for any more. */
     settle(s, late) {
       const kept = store.get(s.key);
-      if (kept?.books && kept.st?.seed === s.st.seed) Object.assign(s, kept);
+      if (kept?.books && same(kept.st, s.st)) Object.assign(s, kept);
       if (s.books) return;
       const { st } = s, { stats } = st;
       if (st.mode === 'practice') { s.books = { none: 1 }; keep(s); return; }
@@ -238,21 +271,20 @@ export function createApp(kit) {
         send(`boss/${st.day}`, s.result).then((r) => {
           if (mine) store.set('horde.boss', { ...c, left: r.left });
           if (!r.saved) { Object.assign(s.result, { dmg: r.dmg, elsewhere: 1 }); toast('You had already had your go on another device. That one counts.'); }
-          s.told = r;
-          if (late) keep({ key: s.key, result: s.result }); else if (!moved(s)) keep(s);
-          s.hear?.(r);
+          if (late) keep({ key: s.key, result: s.result }); else { if (!r.saved && !moved(s)) keep(s); told(s, r); }
           if (!r.left) sync();
         }, (e) => { if (!e.offline && !late) toast(`This one doesn\u2019t count. ${e.message}`); });
         return;
       }
       load();
-      s.best = st.mode !== 'code' && st.score > (meta.best[st.mode === 'daily' ? 'daily' : 'score'] || 0);
+      s.best = st.week ? st.score > (s.top?.score || 0) : st.mode !== 'code' && st.score > (meta.best[st.mode === 'daily' ? 'daily' : 'score'] || 0);
       s.books = settle(meta, st);
       s.result = {
         score: st.score, stops: st.been.length, kills: stats.kills, bosses: stats.bosses, most: stats.most, level: st.b.level, secs: Math.round(stats.ticks / 60), won: stats.wins ? 1 : 0, leader: st.b.leader, crew: st.b.sp.map((m) => m.id), way: wayOf(st),
       };
+      if (st.week) s.top = best(s.top, s.result);
       keepMeta();
-      if (late) { keep({ key: s.key, result: s.result }); later(); return; }
+      if (late) { keep({ key: s.key, result: s.result, top: s.top, goes: s.goes }); later(); return; }
       s.fresh = 1;
       st.saved = null;
       newest(s.key);
@@ -260,7 +292,9 @@ export function createApp(kit) {
       if (!half(slotAt('horde.run'))) store.set('horde.at', null);
       // A day on which you turned round at the first corner isn't a day on which you played.
       if (s.books.pay.n) played(st.day);
-      if (st.mode !== 'free') send(`horde/${encodeURIComponent(st.day || st.code)}`, s.result).then((r) => {
+      // Of the road of the week, the clubhouse only needs to hear about your best go.
+      if (st.week ? s.best : st.mode !== 'free') send(`horde/${encodeURIComponent(new Run(st).id)}`, s.result, { replace: Boolean(st.week) }).then((r) => {
+        if (st.week) { told(s, r); return; }
         if (r.saved || r.score === s.result.score) return;
         // Somebody had their go on another device.
         s.result = { ...s.result, score: r.score, elsewhere: 1 };
@@ -270,7 +304,7 @@ export function createApp(kit) {
       sync();
     },
     isBest: (s) => Boolean(s.best),
-    pageOf: (s) => (s.st.day ? `horde/${s.st.day}` : s.st.code ? `horde/${encodeURIComponent(s.st.code)}` : 'horde'),
+    pageOf: (s) => { const { id } = new Run(s.st); return id ? `horde/${encodeURIComponent(id)}` : 'horde'; },
     /** Codes you've played, most recent first. The oldest ones go, but not if you're halfway. */
     remember(code) {
       const all = [code, ...store.get('horde.codes', []).filter((c) => c !== code)], stays = (c, i) => i < 12 || half(slotAt(codeKeyOf(c)));
@@ -279,15 +313,17 @@ export function createApp(kit) {
     },
 
     /** Tells friends, with a small picture of every stop. */
-    share: act(async (s) => {
-      const { st, result: r } = s;
-      const hand = statsOf(st.b).hand, maps = {}, SIGN = { fight: '\u{1F9DF}', elite: '\u{1F47F}', shop: '\u{1F6D2}', event: '\u2753', supply: '\u{1F381}', camp: '\u26FA', boss: '\u{1F479}' };
-      const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, MODES[st.mode].rows || ROWS, hand, st.day || st.code, placeOf(st, w)))[row][lane]?.k] || '').join('');
-      const what = st.day ? `As Advertised, ${kit.nice(st.day, { day: 'numeric', month: 'long' })}` : st.code ? `As Advertised, ${st.code}` : 'As Advertised';
+    share: act(async ({ st, result: r }) => {
+      const run = new Run(st), { rule } = st.b;
+      const maps = {}, SIGN = { fight: '\u{1F9DF}', elite: '\u{1F47F}', shop: '\u{1F6D2}', event: '\u2753', supply: '\u{1F381}', camp: '\u26FA', boss: '\u{1F479}' };
+      const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, run.rows, run.s.hand, run.id, placeOf(st, w), rule))[row][lane]?.k] || '').join('');
+      const what = st.day ? `As Advertised, ${kit.nice(st.day, { day: 'numeric', month: 'long' })}` : st.code ? `As Advertised, ${st.code}` : st.week ? `As Advertised this week, ${low(RULES[rule].name)}` : 'As Advertised';
       const text = `${what}: ${num(r.score)} points with ${LEADERS[r.leader].name}. ${r.won ? 'Won it' : `Got to stop ${r.stops}`}.\n${signs}${r.won ? '\u{1F3C6}' : '\u{1FAA6}'}`;
-      const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : `${kit.inviteUrl()}#horde${st.day ? '/' + st.day : ''}`;
+      const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : `${kit.inviteUrl()}#horde${run.id ? '/' + run.id : ''}`;
       await pass(text, url);
     }),
+    /** The same for your best go of the week, which may have been any of them. */
+    shareTop: (w) => app.share({ st: { ...setOff(w), been: legsOf(w.top.way).flatMap(({ lanes }, world) => lanes.map((lane, row) => [world, row, lane])) }, result: w.top }),
     /** Your turn, everybody. */
     callOut: act((text) => pass(text, `${kit.inviteUrl()}#horde/boss`)),
     dare: (code) => kit.dare(code)(),
@@ -352,7 +388,16 @@ export function createApp(kit) {
         app.startGo(d);
         return play(app.go.slot);
       }
-      const today = kit.today();
+      const today = kit.today(), now = mondayOf(today), week = id === 'week' ? now : weekIn(id);
+      if (week) {
+        const w = app.weekly(week > now ? now : week);
+        if (what !== 'play') return weekly(app, w);
+        // Only the very first go starts by itself: after that, going back to a page is no reason to set out again.
+        if (!w.slot && !w.soon && !w.over) { app.start(w); w.slot = slotAt(w.key); }
+        if (!w.slot?.st) return kit.go(w.over ? `horde/${w.id}` : 'horde/week');
+        if (id !== w.id) history.replaceState(null, '', `#horde/${w.id}/play`); // whoever loads this page again on Monday is still on last week's road
+        return play(w.slot);
+      }
       if (id === 'today' || isDateKey(id)) {
         const d = app.daily(id === 'today' || id > today || id < HORDE_EPOCH ? today : id);
         if (what !== 'play') return road(app, d);

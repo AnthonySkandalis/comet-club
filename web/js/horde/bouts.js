@@ -99,7 +99,6 @@ export function swung(app, slot, run) {
     if (!left && !won.firstChild) { won.append(h('div.stand.party', {}, bossPic(st.bout, 176, { wide: 1.8, fit: 'low', dark: '#1A0F30' }))); if (slot.fresh) app.play('fanfare'); }
   };
   if (!slot.books) app.settle(slot);
-  slot.hear = tell;
   applyTheme(THEMES[run.place]);
   show(app, h(`div.page.horde.ending.trip.w${run.place}`, {},
     h('header.top', {}, h('div', {}, h('h1', {}, dead ? 'Down it goes' : st.over === 'won' ? 'Time\u2019s up' : 'It got you'), h('p', {}, dead || st.over === 'won' ? `${count(headsOf(b), 'person', 'people')} came back.` : `After ${secs}. What you did to it stays done.`)), kit.back('horde/boss')),
@@ -107,6 +106,6 @@ export function swung(app, slot, run) {
     h('div.stack', {}, button('Who did what', () => { app.play('tick'); kit.go('horde/boss'); }, '.btn.hot')),
     Object.keys(stats.tally).length > 0 && h('section', {}, h('h2', {}, 'Who did the work'), tally(stats.tally, 6)),
     h('button.text', { type: 'button', onclick: () => crewSheet(run) }, 'Look at the crew once more')));
-  tell(slot.told);
+  app.listen(slot, tell);
   if (slot.fresh) app.seenGo(slot);
 }

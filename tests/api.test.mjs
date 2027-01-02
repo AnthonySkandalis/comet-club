@@ -17,8 +17,8 @@ import * as N from '../web/js/nine-engine.js';
 import { nineFor, pretend } from '../web/js/nine-make.js';
 import * as Save from '../web/js/horde/save.js';
 import { leaderOf } from '../web/js/horde/rules.js';
-import { LEADERS, BOSSES } from '../web/js/horde/data.js';
-import { bossOf, clubHealth, clubTins } from '../web/js/horde/week.js';
+import { LEADERS, BOSSES, RULES, mid } from '../web/js/horde/data.js';
+import { bossOf, clubHealth, clubTins, ruleOf } from '../web/js/horde/week.js';
 import { bank, ace, flop, rng } from './helpers.mjs';
 
 const rooms = JSON.parse(readFileSync(new URL('../web/rooms.json', import.meta.url)));
@@ -922,6 +922,43 @@ test('As Advertised: a road with a name has a leaderboard of its own, open to ev
   assert.deepEqual((await call('GET', `table?today=${DAY}`, null, a.token)).players.map((p) => p.points), [0, 0], 'codes are not part of the week');
 });
 
+test('As Advertised: on the road of the week your best go counts, and nothing about it is a secret', opts, async () => {
+  clock = new Date('2027-01-13T12:00:00Z'); // a Wednesday
+  const a = await join('Ann'); const b = await join('Bo', a.me.club.code); const z = await join('Zed');
+  const pa = await phone(), at = 'horde/w2027-01-11', go = async (who, o, where = at) => { const { status, error, ...r } = await call('POST', where, trip(o), who.token); return r; };
+  await call('POST', 'push', { subscription: pa.subscription }, a.token);
+  assert.deepEqual(await call('GET', at, null, b.token), { status: 200, open: true, runs: [], last: null });
+  assert.deepEqual(await go(a, { way: '001021-11' }), { saved: true, score: 21000, place: 1, of: 1, ahead: null });
+  assert.deepEqual(await go(a, { score: 9000, stops: 3, way: '0000' }), { saved: false, score: 21000, place: 1, of: 1, ahead: null }, 'one that went wrong does no harm');
+  assert.deepEqual((await call('GET', at, null, b.token)).runs.map((r) => [r.name, r.score]), [['Ann', 21000]], 'and everybody can see what there is to beat');
+  sent = [];
+  assert.deepEqual(await go(b, { score: 20500 }), { saved: true, score: 20500, place: 2, of: 2, ahead: { name: 'Ann', score: 21000 } });
+  assert.equal((await pa.inbox()).length, 0);
+  assert.deepEqual(await go(b, { score: 23456, stops: 7, won: 1, leader: 'kiki' }), { saved: true, score: 23456, place: 1, of: 2, ahead: null });
+  assert.deepEqual((await pa.inbox()).map((m) => [m.title, m.body, m.url]), [['Bo got further than you', 'As Advertised this week: 23,456 points to your 21,000.', 'https://game.test/#horde/w2027-01-11']]);
+  await go(b, { score: 30000, stops: 8 });
+  assert.equal((await pa.inbox()).length, 1, 'nobody needs to hear that twice');
+  await go(z, { score: 50000 });
+  const d = await call('GET', at, null, a.token);
+  assert.deepEqual(d.runs.map((r) => [r.name, r.score, r.stops, r.won, r.leader, r.way, r.place]), [['Bo', 30000, 8, false, 'nana', null, 1], ['Ann', 21000, 6, false, 'nana', '001021-11', 2]]);
+  assert.equal((await call('GET', at + '?scope=all', null, a.token)).runs[0].name, 'Zed');
+  // Both of somebody's phones at the same time
+  await Promise.all([31000, 33000, 32000].map((score) => go(a, { score })));
+  assert.deepEqual((await call('GET', at, null, a.token)).runs.map((r) => [r.name, r.score]), [['Ann', 33000], ['Bo', 30000]]);
+  assert.deepEqual((await call('GET', 'table?today=2027-01-13', null, a.token)).players.map((p) => p.points), [0, 0], 'it is no part of the club\u2019s own week');
+
+  // Who was last week's, and for how long a road stays open
+  assert.equal((await go(b, {}, 'horde/w2027-01-04')).saved, true, 'somebody who was still busy with it');
+  assert.deepEqual((await call('GET', at, null, a.token)).last, { id: b.me.id, name: 'Bo', score: 21000 });
+  for (const [day, open] of [['2027-01-09', false], ['2027-01-10', true], ['2027-01-20', true], ['2027-01-21', false]]) {
+    clock = new Date(day + 'T12:00:00Z');
+    assert.equal((await call('POST', at, trip(), b.token)).status, open ? 200 : 400, day);
+  }
+  assert.equal((await call('GET', at, null, z.token)).status, 200, 'but you can always look at it');
+  for (const bad of ['w2027-01-12', 'w2026-12-28', 'w2027-02-30', 'w', 'W2027-01-11']) for (const how of ['GET', 'POST']) assert.equal((await call(how, `horde/${bad}`, how === 'POST' ? trip() : null, a.token)).status, 404, `${how} ${bad}`);
+  clock = new Date('2026-12-23T12:00:00Z');
+});
+
 test('As Advertised: a hideout survives two phones, in any order', opts, async () => {
   const a = await join('Ann'); const b = await join('Bo', a.me.club.code);
   const one = Save.fresh('phoneone'), two = Save.fresh('phonetwo');
@@ -1001,11 +1038,20 @@ test('As Advertised: a club wears down its boss together, and everybody gets tin
   clock = new Date('2026-12-23T12:00:00Z');
 });
 
-test('As Advertised: the morning message says who leads', opts, async () => {
+test('As Advertised: the morning message says who leads, what is odd about the week, and who leaves tonight', opts, async () => {
   const a = await join('Ann'); const pa = await phone();
   await call('POST', 'push', { subscription: pa.subscription }, a.token);
-  sent = []; clock = new Date('2027-03-10T09:30:00Z');
-  for (let n = 0; n < 9 && !(await pa.inbox()).length; n++) await app.cron(); // twelve people at a time, and there are more phones in here
-  assert.match((await pa.inbox())[0].body, new RegExp(`As Advertised: ${LEADERS[leaderOf('2027-03-10')].name} leads\\.$`));
+  const morning = async (day) => {
+    sent = []; clock = new Date(day + 'T09:30:00Z');
+    for (let n = 0; n < 9 && !(await pa.inbox()).length; n++) await app.cron(); // twelve people at a time, and there are more phones in here
+    return (await pa.inbox())[0].body;
+  };
+  const monday = '2027-03-08', boss = mid(BOSSES[bossOf(monday)].name);
+  assert.match(await morning(monday), new RegExp(`As Advertised this week: ${RULES[ruleOf(monday)].name.toLowerCase()}, and your club is up against ${boss}\\.`));
+  const { left } = await call('POST', `boss/${monday}`, swipe({ dmg: 1234 }), a.token);
+  assert.match(await morning('2027-03-10'), new RegExp(`^Star Words.*As Advertised: ${LEADERS[leaderOf('2027-03-10')].name} leads\\.$`));
+  assert.match(await morning('2027-03-14'), new RegExp(`^Your club's last chance at ${boss}: ${left.toLocaleString('en-GB')} to go\\.`));
+  await call('POST', 'boss/2027-03-14', swipe({ dmg: 9000 }), a.token);
+  assert.ok(!/last chance/.test(await morning('2027-03-21')), 'nobody has seen the next one yet');
   clock = new Date('2026-12-23T12:00:00Z');
 });

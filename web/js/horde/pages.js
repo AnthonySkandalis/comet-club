@@ -2,7 +2,7 @@
 import { h, toast } from '../ui.js';
 import { api, signedIn, flushOutbox } from '../store.js';
 import { addDays } from '../engine.js';
-import { icon, num, count, option, pips, bar, face, beast, bossPic, pic, note, toRank, steady, land } from './base.js';
+import { icon, num, count, low, stop, option, pips, bar, face, beast, bossPic, pic, note, facts, toRank, steady, land } from './base.js';
 import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, PARTS, ZOMBIES, TRAITS, BOSSES, WORLDS, ROWS, mid, both } from './data.js';
 import { DEEDS, keyTo } from './save.js';
 import { costOf, seedOf, HORDE_EPOCH } from './rules.js';
@@ -11,6 +11,7 @@ import { advert } from './play.js';
 import { goal, nearest } from './trip.js';
 import { flags } from './map.js';
 import { met, offer, clubNews } from './bouts.js';
+import { weekNews } from './odd.js';
 
 const sheetButton = (label, fn, cls = '.btn.line') => h(`button${cls}`, { type: 'button', onclick: fn }, label);
 const page = (app, name, title, text, to, ...nodes) => {
@@ -48,7 +49,7 @@ export function hub(app) {
       h('p', {}, r ? `${num(r.score)} points${r.elsewhere ? '' : `, ${count(r.stops, 'stop')}`}. ` : half ? `You\u2019re at stop ${Math.max(1, day.slot.st.been.length)}. It counts, however long it takes.` : `${D.name} leads. The same road and the same cards for everybody, and one go.`),
       h('button.btn.small.line', { type: 'button', onclick: () => { app.play('go'); kit.go(half || news ? `horde/${today}/play` : r || !T.n.runs ? `horde/${today}` : 'horde/today/play'); } }, news ? 'See how you did' : r ? 'Leaderboard' : half ? 'Carry on' : 'Take the road'),
       left && h('button.text', { type: 'button', onclick: () => { app.play('go'); kit.go(`horde/${left}/play`); } }, `${app.daily(left).slot.books ? 'See how you did on' : 'You\u2019re still on'} ${kit.nice(left, { weekday: 'long' })}\u2019s road`))),
-    foe,
+    weekNews(app), foe,
     h('div.nooks', {},
       nook('horde/home', pic([['y_fire', 0, 0], ['y_bunks', 0.2, 1.6, 0.1, 0.9]], { size: 74, tall: 1.9, yaw: 0.2 }), 'Hideout', `${num(app.tins)} tins`, app.cheap),
       nook('horde/crew', face('leader', app.lead || 'sarge', 74), 'Leaders', `${app.open.leaders.length} of ${Object.keys(LEADERS).length}`),
@@ -90,13 +91,6 @@ export function settings(app) {
 
 // ---- Setting out
 
-const lower = (s) => s[0].toLowerCase() + s.slice(1);
-/** What you get with a leader: what they are good at, their trick, and who comes along. */
-function facts(L, rank) {
-  const S = SPECIALISTS[L.start], plus = rank >= 5 ? L.plus : L;
-  return h('ul.facts', {}, h('li', {}, icon('star'), h('span', {}, plus.says)), h('li', {}, icon('ult'), h('span', {}, h('b', {}, `${L.ult.name}. `), L.ult.says, rank >= 7 && ` ${L.ult.more}`)),
-    h('li', {}, icon('people'), h('span', {}, S ? [h('b', {}, `Brings ${mid(S.name)}. `), S.says[0]] : L.start ? 'Brings somebody, but doesn\u2019t know who yet.' : 'Brings whoever you like.')));
-}
 export function setOut(app) {
   const { kit } = app, { leaders } = app.open, all = Object.keys(LEADERS);
   let who = leaders.includes(app.lead) ? app.lead : leaders[0], threat = Math.min(app.lastThreat, app.threats);
@@ -107,7 +101,7 @@ export function setOut(app) {
     big.replaceChildren(h('div.stand', {}, open ? pic([[who, S ? -0.35 : 0, 0, 0, 1.15, '', rank >= 10 ? 1 : 0], S && [L.start, 0.75, 0.45, -0.1, 0.9]].filter(Boolean), { size, wide: 1.8, tall: who === 'lolly' ? 1.95 : 1.42, yaw: 0.25 }, true) : pic(who, { size, wide: 1.8, tall: who === 'lolly' ? 1.95 : 1.6, yaw: 0.25, dark: '#1A0F30' }, true)),
       h('h2', {}, open ? L.name : 'Somebody new'),
       ...(open ? [h('p', {}, L.line), facts(L, rank),
-        h('div.rank', {}, h('b', {}, `Rank ${rank}`), bar(toRank(app.points(who), rank)), rank < RANKS.length && h('small', {}, `Next: ${lower(RANK_SAYS[rank + 1])}`))]
+        h('div.rank', {}, h('b', {}, `Rank ${rank}`), bar(toRank(app.points(who), rank)), rank < RANKS.length && h('small', {}, `Next: ${low(RANK_SAYS[rank + 1])}`))]
         : [h('p', {}, `${d.says} Then they\u2019ll turn up.`), progress(app, keyTo('leader', who))]));
     [...row.children].forEach((b, i) => { b.setAttribute('aria-checked', String(all[i] === who)); b.tabIndex = all[i] === who ? 0 : -1; });
     start.disabled = !open;
@@ -206,7 +200,7 @@ export function leaders(app) {
     const L = LEADERS[l], rank = app.rank(l), points = app.points(l);
     note(L.name, h('div.stand', {}, pic(l, { size: 170, wide: 1.8, tall: 1.6, yaw: 0.3, gold: rank >= 10 ? 1 : 0 }, true)), h('p', {}, L.line),
       h('div.rank', {}, h('b', {}, `Rank ${rank}`), bar(toRank(points, rank)), h('small', {}, rank < RANKS.length ? `${num(points)} of ${num(RANKS[rank])} points` : `${num(points)} points`)),
-      h('ul.facts', {}, h('li', {}, icon('star'), h('span', {}, L.says)), h('li', {}, icon('ult'), h('span', {}, h('b', {}, `${L.ult.name}. `), L.ult.says))),
+      h('ul.facts', {}, h('li', {}, icon('star'), h('span', {}, L.says)), h('li', {}, icon('ult'), h('span', {}, h('b', {}, `${stop(L.ult.name)} `), L.ult.says))),
       h('section', {}, h('h3', {}, 'Ranks'), h('ol.ladder', {}, RANK_SAYS.slice(2).map((t, i) => h(i + 2 <= rank ? 'li.on' : 'li', { value: i + 2 }, icon(i + 2 <= rank ? 'tick' : 'lock'), h('b', {}, String(i + 2)), h('span', {}, i + 2 === 5 ? L.plus.says : i + 2 === 7 ? `${L.ult.name}: ${lower(L.ult.more)}` : t))))));
   };
   page(app, 'crew2', 'Leaders', 'Whoever leads learns something, however it ends.', 'horde', h('div.offers', {}, Object.keys(LEADERS).map((l) => {
@@ -258,7 +252,7 @@ export function book(app, which = 'people') {
     },
     numbers: () => {
       const { n, best } = T, time = (s) => (s < 3600 ? `${Math.round(s / 60)} minutes` : `${(s / 3600).toFixed(1)} hours`);
-      const rows = [['Runs', n.runs], ['Wins', n.wins], ['Highest threat won', best.threat ? best.threat - 1 : 'None yet'], ['Best score', best.score], ['Best daily score', best.daily], ['Furthest stop', best.stops], ['Most people at once', best.most], ['Highest level', best.level], ['Most cash at once', `$${num(best.held)}`],
+      const rows = [['Runs', n.runs], ['Wins', n.wins], ['Highest threat won', best.threat ? best.threat - 1 : 'None yet'], ['Best score', best.score], ['Best daily score', best.daily], ['Best score on a road of the week', best.week], ['Furthest stop', best.stops], ['Most people at once', best.most], ['Highest level', best.level], ['Most cash at once', `$${num(best.held)}`],
         ['Zombies', n.kills], ['Roads', n.roads], ['Roads without losing anybody', n.perfect], ['Elites', n.elites], ['Bosses', n.bosses], ['People who joined', n.joined], ['People lost', n.lost], ['Last steps', n.evo], ['Duos', n.duo], ['Cards swapped', n.rolls], ['Cash spent', `$${num(n.spent)}`], ['Tins', n.tins], ['Time on the road', time(n.secs)]];
       return [h('table.sums', {}, h('tbody', {}, rows.map(([k, v]) => h('tr', {}, h('th', { scope: 'row' }, k), h('td', {}, typeof v === 'number' ? num(v) : v)))))];
     },

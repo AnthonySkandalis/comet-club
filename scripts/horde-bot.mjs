@@ -90,21 +90,28 @@ export function pickCard(run, d, sense = 0.7) {
   if (most < 3.4 && (run.b.rerolls > 0 || run.b.cash > run.fee + 90) && sense > 0.6 && run.reroll()) return;
   run.take(best);
 }
-/** Plays a run to the end. `sense` is how well it chooses, `skill` how well it steers. */
-export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, roads = 1e9, log, only } = {}) {
+/** For whoever only wants to know about the rest of it: every road is won at once, and teaches you something twice. */
+export const walkover = (spec, b, { cards }) => {
+  const f = { over: 'won', t: 3600, ups: 2, count: { kills: 60, worth: 70, cash: 40, lost: 3, joined: 1, most: b.crew }, tally: { crowd: 90 }, met: {}, refresh() {}, tune() {} };
+  cards(f);
+  return f;
+};
+/** Plays a run to the end. `sense` is how well it chooses, `skill` how well it steers, and `each` gets to see the run before every step. */
+export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, roads = 1e9, log, only, fight = playRoad, each } = {}) {
   const run = new Run(begin(opts));
   const d = new Dice(opts.seed + 5);
   if (only) { run.st.open.sp = [...only]; run.b.sp = [{ id: only[0], lv: 1, evo: 0 }]; }
   const trail = [];
   for (let i = 0; i < 4000 && run.now.k !== 'end'; i++) {
     const { st, b } = run, { now } = st;
+    each?.(run);
     if (st.cards) { pickCard(run, d, sense); continue; }
     if (now.k === 'map') {
       const fit = { fight: 2, elite: b.crew > 25 ? 2.6 : 0.8, shop: b.cash > 90 ? 3 : 1, event: 2.2, supply: 3, camp: 2, boss: 1 };
       const w = run.ways;
       run.go(w.sort((p, q) => fit[st.map[st.row + 1][q].k] - fit[st.map[st.row + 1][p].k] + (d.next() - 0.5))[0]);
     } else if (now.k === 'road') {
-      const f = playRoad(st.road, b, { skill, seed: opts.seed * 31 + run.depth, cards: (f) => { run.level(f.ups); f.ups = 0; while (st.cards) pickCard(run, d, sense); f.refresh(); f.tune(); } });
+      const f = fight(st.road, b, { skill, seed: opts.seed * 31 + run.depth, cards: (f) => { run.level(f.ups); f.ups = 0; while (st.cards) pickCard(run, d, sense); f.refresh(); f.tune(); } });
       trail.push({ depth: run.depth, kind: st.road.kind, boss: st.road.boss, secs: Math.round(f.t / 60), crew: b.crew, lost: f.count.lost, joined: f.count.joined, level: b.level, cash: b.cash, over: f.over || 'time', kills: f.count.kills, scene: st.road.scene, tally: f.tally, peak: f.count.most });
       if (log) console.log(String(run.depth).padStart(2), st.road.kind.padEnd(6), (st.road.boss || st.road.scene).padEnd(9), f.over.padEnd(4), (f.t / 60).toFixed(0).padStart(3) + 's', 'crew', String(b.crew).padStart(3), 'lost', String(f.count.lost).padStart(3), 'joined', String(f.count.joined).padStart(3), 'lvl', String(b.level).padStart(2), '$' + String(Math.round(b.cash)).padEnd(4), b.sp.map((m) => m.id.slice(0, 6) + (m.evo ? '*' : m.lv)).join(' '), '|', Object.entries(b.perks).map(([k, v]) => k + v).join(' '));
       if (!f.over) { run.giveUp(); break; }

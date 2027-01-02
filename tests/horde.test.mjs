@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
 import { Dice, statsOf, kitOf, gunOf, fitting, costOf, leaderOf, canEvolve, seedOf, asOf, placeOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
-import { chart, begin, spar, swing, SWING, everything, wayOf, legsOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
+import { chart, begin, spar, swing, SWING, everything, wayOf, legsOf, shapeOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
 import { POWERS, plan } from '../web/js/horde/road.js';
@@ -11,12 +11,12 @@ import { has } from '../web/js/horde/icons.js';
 import { model, MODELS } from '../web/js/horde/models.js';
 import { boardAt } from '../web/js/horde/scene.js';
 import { STANDS, YARD } from '../web/js/horde/trinkets.js';
-import { playRoad, playRun, pickCard } from '../scripts/horde-bot.mjs';
-import { bossOf, clubHealth, clubTins, clubKey, WEEKS } from '../web/js/horde/week.js';
+import { playRoad, playRun, pickCard, walkover } from '../scripts/horde-bot.mjs';
+import { bossOf, clubHealth, clubTins, clubKey, ruleOf, leadsIn, weekId, weekIn, WEEKS } from '../web/js/horde/week.js';
 import { addDays } from '../web/js/engine.js';
 import { believable, possible } from '../worker/src/horde.js';
 
-const { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, WORLDS, SCENES, HIDEOUT, THREATS, EVENTS, GUNS, PARTS, FAUNA, ROWS, TOP } = D;
+const { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, WORLDS, SCENES, HIDEOUT, THREATS, EVENTS, GUNS, PARTS, RULES, FAUNA, ROWS, TOP } = D;
 const ids = Object.keys;
 const FULL = Object.fromEntries(ids(HIDEOUT).map((h) => [h, HIDEOUT[h].top]));
 /** A crew in the middle of a run. */
@@ -171,8 +171,8 @@ test('cards are always something you can use', () => {
 
 /** A road that is the same for everybody, in short: who leads, the first cards, the maps, and who you meet where. */
 const fixed = (id) => {
-  const day = /^\d/.test(id) ? id : '', st = begin({ seed: seedOf('horde', id), mode: day ? 'daily' : 'code', day, code: day ? '' : id, leader: leaderOf(id), rank: FAIR.rank, up: FAIR.up }), run = new Run(st);
-  const maps = [0, 1, 2, 3].map((w) => chart(st.seed, w, run.rows, 0, id).map((row) => row.map((n) => (n ? `${n.k}${n.scene || n.boss || ''}${n.gift || ''}${n.to}` : '-')).join()).join());
+  const day = /^\d/.test(id) ? id : '', week = weekIn(id), rule = week && ruleOf(week), st = begin({ seed: seedOf('horde', id), mode: day ? 'daily' : week ? 'week' : 'code', day, week, rule, code: day || week ? '' : id, leader: week ? leadsIn(week) : leaderOf(id), rank: FAIR.rank, up: FAIR.up }), run = new Run(st);
+  const maps = [0, 1, 2, 3].map((w) => chart(st.seed, w, run.rows, 0, id, w % 3, rule).map((row) => row.map((n) => (n ? `${n.k}${n.scene || n.boss || ''}${n.gift || ''}${n.to}` : '-')).join()).join());
   const roads = [0, 1, 2, 3].map((world) => plan({ seed: st.seed, id, depth: world * 6, world, kind: 'elite', scene: 'plain' }).items.map((i) => (i.who || i.traits || [i.k]).map((x) => (Array.isArray(x) ? x[0] : x)).join()).join());
   st.b.sp = ids(SPECIALISTS).slice(0, 4).map((s) => ({ id: s, lv: 3, evo: 0 }));
   const told = Array.from({ length: 12 }, (_, i) => run.eventFor({ event: i / 12 })), deck = run.deck().map(([, o]) => o.id);
@@ -181,7 +181,7 @@ const fixed = (id) => {
 };
 
 test('what is new doesn\u2019t change a road that somebody has already taken', () => {
-  const some = ['2027-01-03', '2027-02-14', '2027-05-31', 'HARD-KEITH', 'EASY-NANA'], was = some.map(fixed), later = fixed('2027-06-02');
+  const some = ['2027-01-03', '2027-02-14', '2027-05-31', 'HARD-KEITH', 'EASY-NANA', 'w2027-01-04', 'w2027-04-05'], was = some.map(fixed), later = fixed('2027-06-02');
   const tables = { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, SCENES, EVENTS, GUNS, PARTS, TRAITS: D.TRAITS };
   assert.ok(ids(tables).every((t) => asOf(tables[t], 'HARD-KEITH').length === ids(tables[t]).length), 'a road with a name has all there was on ' + EDITION);
   for (const t in tables) { const old = ids(tables[t]).at(-1); tables[t].zz = { ...tables[t][old], odds: 50, since: '2027-06-01' }; }
@@ -484,6 +484,79 @@ test('a club gets another boss every week, and a bigger one when it beat the las
   assert.ok(clubTins(1, 0) > 0 && clubTins(1, 3) > clubTins(1, 2) && clubTins(99, 7) < 5000);
 });
 
+/** A go at the road of a week, or of this rule in that week. */
+const weekly = (week, rule = ruleOf(week)) => ({ ...FAIR, seed: seedOf('horde', weekId(week)), mode: 'week', week, rule, leader: leadsIn(week) });
+const monday = (n) => addDays(WEEKS, 7 * n);
+
+test('every week has a road with other odd rules, and somebody else in front', () => {
+  const weeks = Array.from({ length: 60 }, (_, i) => monday(i)), rules = ids(RULES);
+  weeks.forEach((w, i) => {
+    assert.equal(ruleOf(w), rules[i % rules.length]);
+    assert.ok(LEADERS[leadsIn(w)] && !RULES[ruleOf(w)].not?.includes(leadsIn(w)), w);
+    assert.equal(weekIn(weekId(w)), w);
+  });
+  assert.equal(new Set(weeks.map(leadsIn)).size, ids(LEADERS).length, 'everybody gets a turn');
+  assert.ok(weeks.filter((w, i) => i && leadsIn(w) === leadsIn(weeks[i - 1])).length === 0);
+  for (const bad of ['', 'w', 'w2027-01-05', 'w2026-12-28', 'w2027-02-31', '2027-01-04', 'W2027-01-04', 'w2027-01-04x', 'week']) assert.equal(weekIn(bad), '', bad);
+  const used = { s: statsOf(crew()), no: { ...PERKS, ...RELICS, ...PARTS }, not: LEADERS, gifts: REWARDS, shape: MODES.week, road: { only: 1, rest: 1, foes: 1, gates: 1 } };
+  for (const r in RULES) {
+    const R = RULES[r];
+    for (const k of [...ids(R.s || {}), ...ids(R.most || {})]) assert.ok(k in used.s, `${r}: ${k}`);
+    for (const k of ['no', 'not']) for (const id of R[k] || []) assert.ok(used[k][id], `${r}: ${id}`);
+    for (const k of ['gifts', 'shape', 'road']) for (const id in R[k]) assert.ok(id in used[k], `${r}: ${id}`);
+    assert.ok(R.since && R.name && R.says && (!R.gun || GUNS[R.gun]) && Number.isFinite(statsOf(crew({ rule: r })).dmg), r);
+  }
+});
+
+test('the odd rules of a week hold from the first stop to the last', () => {
+  for (const r in RULES) for (const n of [0, 5]) {
+    const R = RULES[r], has = { gun: 0, sp: 0, perks: 0, crew: 0, shops: 0, maps: 0, parts: 0 }, seen = new Set();
+    const { run, trail } = playRun(weekly(monday(n), r), { sense: 0.8, roads: 40, fight: walkover, each: ({ st, b, rows, s }) => {
+      seen.add(st.now.k);
+      has.sp = Math.max(has.sp, b.sp.length); has.perks = Math.max(has.perks, ids(b.perks).length); has.crew = Math.max(has.crew, b.crew); has.parts = (b.parts || []).length;
+      assert.equal(st.map.length, rows);
+      if (R.gun) assert.equal(b.gun, R.gun); else has.gun ||= b.gun !== 'pistol';
+      for (const id of R.no || []) assert.ok(!b.perks[id] && !b.relics.includes(id) && !b.parts?.includes(id), `${r}: nobody has any use for ${id}`);
+      for (const k in R.most) assert.ok(s[k] <= R.most[k]);
+      const nodes = st.map.flat().filter(Boolean);
+      if (R.all) assert.ok(!nodes.some((x) => x.k === 'fight') && st.now.id !== 'skip');
+      if (st.now.k === 'map' && st.row < 0 && !st.cards) { has.maps++; has.shops += nodes.filter((x) => x.k === 'shop').length; }
+    } });
+    assert.ok(trail.length === 40 && run.st.stats.bosses > 5 && !run.st.stats.wins && !seen.has('won'), `${r} goes on for as long as you do`);
+    assert.ok(R.gun ? !seen.has('gun') && has.parts >= 5 : has.gun, r);
+    assert.ok(r === 'nobody' ? has.sp === 0 && has.perks === 10 && !seen.has('teach') : has.sp >= 4 && has.perks <= PERK_SLOTS, r);
+    assert.ok(r === 'few' ? has.crew === 20 : has.crew > 30, r);
+    if (r === 'sale') assert.ok(has.shops / has.maps > 1.4, 'a shop round nearly every corner');
+    if (r === 'bosses') assert.deepEqual(run.st.map.map((row) => [...new Set(row.filter(Boolean).map((x) => x.k))].join()), ['fight', 'camp', 'boss']);
+    assert.equal(run.id, weekId(monday(n)));
+    assert.deepEqual(legsOf(wayOf(run.st)).flatMap((l, w) => l.lanes.map((lane, row) => [w, row, lane])), run.st.been, 'and there is a flag for it');
+  }
+  // What the sign says about the zombies and the gates is what there is.
+  const lot = (spec) => { const n = { z: 0, gates: 0, who: new Set() }; for (let seed = 1; seed <= 20; seed++) for (const depth of [1.5, 6, 13]) for (const i of plan({ seed, id: weekId(WEEKS), depth, world: Math.floor(depth / 7), kind: 'fight', scene: 'plain', ...spec }).items) { if (i.k === 'gate') n.gates++; for (const [z] of i.who || []) { n.z++; n.who.add(z); } } return n; };
+  const usual = lot(), two = lot(RULES.double.road), ad = lot(RULES.gates.road);
+  assert.deepEqual([...lot(RULES.buckets.road).who], ['bucket']);
+  assert.ok(Math.abs(two.z / usual.z - 2) < 0.15 && two.gates === usual.gates);
+  assert.ok(Math.abs(ad.gates / usual.gates - 3) < 0.2 && ad.z === usual.z);
+});
+
+test('a go at the road of the week: really played, paid for, and no record of it', () => {
+  const m = S.fresh('a');
+  ids(RULES).forEach((rule, i) => {
+    const { run } = playRun(weekly(monday(i), rule), { skill: 0.9, sense: 0.9, roads: 2 }), { st } = run;
+    if (!st.over) run.giveUp();
+    assert.ok(st.score > 0 && believable(resultOf(run)), rule);
+    assert.ok(JSON.stringify(st).length < 40000);
+    assert.ok(S.settle(m, st).pay.n > 0, 'the tins count');
+    assert.equal(m.by.a.n.week, i + 1);
+  });
+  assert.ok(m.best.week > 0 && m.deeds.week1);
+  assert.deepEqual([m.best.score, m.best.daily, m.best.stops, m.by.a.n.daily || 0], [undefined, undefined, undefined, 0]);
+  assert.deepEqual(S.tidy(JSON.parse(JSON.stringify(m))), m);
+  // The same go, twice
+  assert.deepEqual(begin(weekly(WEEKS)), begin(weekly(WEEKS)));
+  assert.equal(shapeOf({ mode: 'week', b: { rule: 'bosses' } }).rows, 3);
+});
+
 test('today\u2019s road is the same for everybody, whatever they have at home', () => {
   const day = '2027-02-03', a = begin(opts('daily', 5, { day, leader: leaderOf(day) })), b = begin(opts('daily', 5, { day, leader: leaderOf(day) }));
   assert.deepEqual(a, b);
@@ -518,7 +591,7 @@ test('deeds: nothing is locked for good, and nothing is given away twice', () =>
   assert.deepEqual([all.leaders, all.sp, all.relics], [ids(LEADERS), ids(SPECIALISTS), ids(RELICS)]);
   // Somebody who has done everything there is has every deed.
   const m = S.fresh('a'), n = m.by.a.n;
-  for (const k of ['runs', 'wins', 'kills', 'roads', 'elites', 'bosses', 'lost', 'spent', 'perfect', 'evo', 'duo', 'rolls', 'daily']) n[k] = 1e6;
+  for (const k of ['runs', 'wins', 'kills', 'roads', 'elites', 'bosses', 'lost', 'spent', 'perfect', 'evo', 'duo', 'rolls', 'daily', 'week']) n[k] = 1e6;
   n.runs = 2e6;
   for (const l in LEADERS) { m.by.a.lead[l] = 1e6; m.seen['w.' + l] = 1; }
   for (const [c, o] of [['z', ZOMBIES], ['r', RELICS], ['p', PARTS], ['l', SPECIALISTS], ['d', DUOS], ['b', BOSSES], ['e', EVENTS]]) for (const id in o) m.seen[`${c}.${id}`] = 1;

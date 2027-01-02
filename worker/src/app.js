@@ -12,7 +12,8 @@ import { bumpRoutes, darksEach } from './bump.js';
 import { nineRoutes } from './nine.js';
 import { hordeRoutes } from './horde.js';
 import { leaderOf } from '../../web/js/horde/rules.js';
-import { LEADERS } from '../../web/js/horde/data.js';
+import { LEADERS, BOSSES, RULES, mid } from '../../web/js/horde/data.js';
+import { ruleOf, bossOf, WEEKS } from '../../web/js/horde/week.js';
 import { b64u, newVapidKeys, makeSender } from './push.js';
 
 const CLUB_MAX = 60;
@@ -635,7 +636,9 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
             select q.name, nine_score(l) as home, rank() over (order by nine_rank(l) desc) as place from litters l join players q on q.id = l.player_id
             where q.club_id = c.club_id and l.week = c.day::date - 7) w where w.place = 1) as won,
           (select count(*)::int from litters l, jsonb_array_elements(l.run -> 'lost') with ordinality x(v, i)
-            where l.player_id = c.id and l.week = c.day::date - 6 and x.v = 'null'::jsonb and x.i > l.first) as missing
+            where l.player_id = c.id and l.week = c.day::date - 6 and x.v = 'null'::jsonb and x.i > l.first) as missing,
+          (select jsonb_build_object('boss', b.boss, 'left', b.hp - (select coalesce(sum(s.dmg), 0) from swings s where s.club_id = b.club_id and s.week = b.week)) from club_bosses b
+            where b.club_id = c.club_id and b.week = c.day::date - 6 and b.fell_at is null) as boss
         from claimed c join push_subs s on s.player_id = c.id`;
     const evening = await sql`
       with due as (
@@ -657,8 +660,11 @@ export function createApp({ sql, bank, rooms, words, nines, siteUrl, fetcher, no
         const names = courseFor(bank, m.day).map((l) => l.name);
         const darks = Math.min(m.hung, darksEach(m.hung + m.drew));
         // There is only a week that ended yesterday on Mondays, and only one that ends tonight on Sundays.
+        const fresh = mondayOf(m.day) === m.day && m.day >= WEEKS;
         const body = [m.won.home > 0 && `${m.won.names.length > 3 ? `${m.won.names.length} of you` : list(m.won.names)} won Nine Lives with ${m.won.home} ${m.won.home === 1 ? 'cat' : 'cats'}. Today everybody has nine again.`,
           m.missing > 0 && `Nine Lives: ${m.missing} ${m.missing === 1 ? 'grid' : 'grids'} left until midnight.`,
+          m.boss?.left > 0 && `Your club's last chance at ${mid(BOSSES[m.boss.boss].name)}: ${m.boss.left.toLocaleString('en-GB')} to go.`,
+          fresh && `As Advertised this week: ${RULES[ruleOf(m.day)].name.toLowerCase()}, and your club is up against ${mid(BOSSES[bossOf(m.day)].name)}.`,
           m.slid && "Last night's slide is ready to watch.", isSunday(m.day) && bumpNumber(m.day) > 1 && 'The Sunday Machine is open.',
           `Star Words: “${wordsOfDay(words, m.day).clue}”.`, `Golf: ${names[0]}, ${names[1]} and ${names[2]}.`, `As Advertised: ${LEADERS[leaderOf(m.day)].name} leads.`];
         return { ...m, message: { title: darks ? `${darks === 1 ? 'A drawing is' : `${darks} drawings are`} waiting in the dark` : "Today's games are open", body: body.filter(Boolean).slice(0, 4).join(' '), tag: `day-${m.day}`, url: link() } };

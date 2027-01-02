@@ -422,6 +422,27 @@ export const THREATS = [
   { says: 'The last boss doesn\u2019t come alone.', s: { duel: 1 } },
 ];
 
+// ---- The road of the week: from Monday to Sunday the same one for everybody, with something about it that isn't right.
+// ---- `s` is like a souvenir's, `most` is the most there can be of something, and `gun` the only one there is. `shape` is for
+// ---- MODES in run.js, `odds` and `gifts` say what the map has more or less of, `all` is what every ordinary stop turns into,
+// ---- `road` goes along to every fight, `no` is what nobody would get anything out of, and `not` who doesn't lead there.
+// ---- Which one it is: see week.js.
+
+export const RULES = {
+  sawnoffs: { since: SECOND, name: 'Sawn-offs only', says: 'Everybody has a sawn-off, and nobody gets anything else. Instead of new guns, there are more parts for this one.', gun: 'sawnoff' },
+  nobody: { since: SECOND, name: 'Nobody special', says: 'No specialists this week. Just a lot of ordinary people, who hit twice as hard for once, and room for ten perks.', s: { crowdX: 1 }, most: { slots: 0 }, perks: 4, gifts: { training: 0 }, no: ['skill', 'trophy', 'crown', 'kennel'], not: ['crook', 'oops'] },
+  bosses: { since: SECOND, name: 'Boss after boss', says: 'One road, one camp, one boss. And then again.', shape: { rows: 3, step: 1.6, picks: 14 } },
+  buckets: { since: SECOND, name: 'Buckets for everybody', says: 'Somebody has been handing them out. Small shots hardly hurt, so hit hard.', road: { only: { bucket: 1 }, rest: { bucket: 1 } } },
+  tricks: { since: SECOND, name: 'Showing off', says: 'Your leader\u2019s trick charges four times as fast. Everybody else does a third less.', s: { ult: 3, crowdX: -0.34, skillX: -0.34 } },
+  few: { since: SECOND, name: 'Travelling light', says: 'Room for twenty people, and that\u2019s it. They hit three times as hard, and one bite in three doesn\u2019t get through.', s: { crowdX: 2, armour: 0.34 }, most: { cap: 20 }, no: ['sandwich', 'vip', 'thermos', 'photo'], not: ['kiki'] },
+  potatoes: { since: SECOND, name: 'Potatoes only', says: 'Potato cannons for everybody, from the first road on. They all explode, and nobody knows why.', gun: 'potato' },
+  sale: { since: SECOND, name: 'Everything must go', says: 'Three times the cash, and a shop round nearly every corner. But people learn only half as fast.', s: { cash: 2, xp: -0.5 }, shape: { cash: 120 }, odds: { shop: 14 } },
+  late: { since: SECOND, name: 'Late for work', says: 'They\u2019re a third faster than usual. Luckily, so are you.', s: { slow: -0.33, rateX: 0.33, speed: 0.33 } },
+  elites: { since: SECOND, name: 'Difficult people', says: 'There\u2019s one on every single road. They do leave something behind every time.', all: 'elite' },
+  double: { since: SECOND, name: 'Two for one', says: 'Twice as many zombies, and half as tough.', s: { foe: -0.5, xp: -0.4 }, road: { foes: 2 } },
+  gates: { since: SECOND, name: 'Just like the ad', says: 'Three times as many gates, and more zombies to go with them.', s: { more: 0.35 }, road: { gates: 3.4 } },
+};
+
 // ---- Events. What the choices do is in run.js, by the same names. folk: somebody might want to come along.
 
 export const EVENTS = {

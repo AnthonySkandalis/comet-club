@@ -62,6 +62,8 @@ export const DEEDS = {
   relics2: deed('Hoarder', 'Pick up every souvenir.', Object.keys(RELICS).length, (T) => T.seen('r'), { tins: 1000 }),
   daily1: deed('Morning Person', 'Play the daily road five times.', 5, (T) => T.n.daily, { tins: 100 }),
   daily2: deed('Creature of Habit', 'Play the daily road 40 times.', 40, (T) => T.n.daily, { tins: 700 }),
+  week1: deed('House Rules', 'Take the road of the week five times.', 5, (T) => T.n.week, { tins: 100 }),
+  week2: deed('Nothing Surprises You', 'Take the road of the week 40 times.', 40, (T) => T.n.week, { tins: 600 }),
   rank1: deed('Promotion', 'Get a leader to rank five.', 5, (T) => T.rank, { tins: 200 }),
   rank2: deed('Golden Handshake', 'Get a leader to rank ten.', 10, (T) => T.rank, { tins: 800 }),
   home: deed('Home Improvement', 'Finish something in the hideout.', 1, (T) => T.done, { tins: 150 }),
@@ -177,12 +179,13 @@ export function settle(m, st) {
   if (turned(st)) return { pay, points, before, after: before, deeds: [] };
   mine.tins += pay.n;
   mine.lead[b.leader] = (mine.lead[b.leader] || 0) + points;
-  const add = { runs: 1, wins: s.wins, kills: s.kills, roads: s.roads, elites: s.elites, bosses: s.bosses, lost: s.lost, joined: s.joined, cash: s.cash, spent: s.spent, perfect: s.perfect, evo: s.evo, duo: s.duo, rolls: s.swaps, secs: Math.round(s.ticks / 60), tins: pay.n, daily: st.mode === 'daily' ? 1 : 0, codes: st.mode === 'code' ? 1 : 0 };
+  const add = { runs: 1, wins: s.wins, kills: s.kills, roads: s.roads, elites: s.elites, bosses: s.bosses, lost: s.lost, joined: s.joined, cash: s.cash, spent: s.spent, perfect: s.perfect, evo: s.evo, duo: s.duo, rolls: s.swaps, secs: Math.round(s.ticks / 60), tins: pay.n, daily: st.mode === 'daily' ? 1 : 0, codes: st.mode === 'code' ? 1 : 0, week: st.week ? 1 : 0 };
   for (const k in add) if (add[k]) mine.n[k] = (mine.n[k] || 0) + Math.round(add[k]);
   const stops = st.been.length;
   const pets = ['gamer', 'dogwalker', 'beekeeper'].every((id) => b.sp.some((x) => x.id === id));
-  // The road of the day has shorter worlds and gets steep sooner, so how far you got there doesn't count for this.
-  m.best = most(m.best, {
+  // The road of the day has shorter worlds and gets steep sooner, so how far you got there doesn't count for this. And with
+  // the odd rules of the road of the week, nothing does.
+  m.best = most(m.best, st.week ? { week: st.score } : {
     most: s.most, level: s.level, held: s.held || 0, elites: s.elites, evo: s.evo, duo: s.duo, alone: s.alone || 0, pets: pets ? 1 : 0, roads: s.roads, parts: b.parts?.length || 0,
     ...(st.mode === 'daily' ? { daily: st.score } : { stops, score: st.score }), ...(s.wins && !fair ? { threat: st.threat + 1 } : {}), ...(s.wins && b.gun === 'pistol' ? { pistols: 1 } : {}),
   });
