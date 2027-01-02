@@ -161,6 +161,7 @@ function touch(f, q) {
     if ((q.chew = (q.chew ?? 0.12) - DT) <= 0) { q.chew = 0.62; f.lose(q.b, q.x, q.y - q.r, q.k); f.say('chew', { x: q.x, y: q.y }); }
     return;
   }
+  if (q.ice > 0) { f.hurt(q, 1e9, q.iced || 'crowd', 1); return; } // frozen solid: they break when somebody walks into them
   f.lose(q.b, q.x, q.y, q.k);
   gone(f, q);
 }

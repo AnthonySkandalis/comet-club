@@ -73,11 +73,11 @@ const WORK = {
     }
   },
   icecream(f, k, w, x, y) {
-    spray(f, k, w, x, y, (q, m) => { f.hurt(q, k.dmg * f.skillD * m, 'icecream', 1); f.chill(q, k.chill * (1 + f.s.coldX) * m); });
+    spray(f, k, w, x, y, (q, m) => { f.hurt(q, k.dmg * f.skillD * m, 'icecream', 1); f.chill(q, k.chill * (1 + f.s.coldX) * m, 'icecream'); });
     if (k.wave && (w.wave = (w.wave ?? k.wave) - DT * f.rate) <= 0 && f.close < 40) {
       w.wave = k.wave;
       f.say('frost', {});
-      for (const q of f.z) if (!q.dead && q.y > 0 && q.y < 46) { f.hurt(q, k.dmg * 5 * f.skillD, 'icecream', 1); if (!q.dead) f.freezeOne(q, 1.5 * (1 + f.s.coldX)); }
+      for (const q of f.z) if (!q.dead && q.y > 0 && q.y < 46) { f.hurt(q, k.dmg * 5 * f.skillD, 'icecream', 1); if (!q.dead) f.freezeOne(q, 1.5 * (1 + f.s.coldX), 'icecream'); }
     }
   },
   nurse(f, k, w, x, y) {

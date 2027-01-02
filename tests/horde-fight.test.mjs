@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SPECIALISTS, DUOS, LEADERS, BOSSES, SCENES, HIDEOUT, TOP } from '../web/js/horde/data.js';
+import { GUNS, SPECIALISTS, DUOS, LEADERS, BOSSES, SCENES, HIDEOUT, TOP } from '../web/js/horde/data.js';
 import { Dice } from '../web/js/horde/rules.js';
 import { begin } from '../web/js/horde/run.js';
 import { Fight, POWER } from '../web/js/horde/fight.js';
@@ -112,6 +112,64 @@ test('nobody is safe behind a gate', () => {
   const without = shot(false), behind = shot(true);
   assert.ok(without.hurt > 0 && behind.hurt >= without.hurt * 0.95, `${without.hurt} damage without a gate, ${behind.hurt} behind one`);
   assert.ok(behind.hits > 0 && behind.hits <= behind.fired, 'and the gate counts every shot once');
+});
+
+test('a shot meets everybody once, however close together they stand', () => {
+  const f = new Fight(spec(), crew({ gun: 'crossbow', crew: 1, sp: [] })), met = new Map(), { strike } = f;
+  f.road.items = [];
+  f.lose = () => {};
+  f.strike = function (q, s) { met.set(s, [...(met.get(s) || []), q.i]); return strike.call(this, q, s); };
+  for (let i = 0; i < 12; i++) spawn(f, 'shambler', (i % 2) * 0.5 - 0.25, 9 + i * 0.35, { hp: 1e9 });
+  tick(f, 4);
+  const bolts = [...met.values()];
+  assert.ok(bolts.every((l) => new Set(l).size === l.length), 'somebody was hit twice by the same bolt');
+  assert.equal(Math.max(...bolts.map((l) => l.length)), GUNS.crossbow.pierce + 1, 'one bolt, up to five zombies');
+});
+
+test('a shield stops everything but a potato', () => {
+  for (const [gun, hurts] of [['assault', false], ['potato', true]]) {
+    const f = lab({ gun, sp: [] }), q = spawn(f, 'riot', 0, 12, { hp: 1e6 });
+    tick(f, 0.1);
+    const full = q.hp;
+    f.strike(q, f.bullet('crowd', q.x, q.y - 1, 0, 50));
+    assert.equal(q.hp < full, hurts, gun);
+  }
+});
+
+test('nobody gets bitten by somebody who is frozen solid', () => {
+  const lost = (ice) => {
+    const f = lab({ sp: [], crew: 20 }), q = spawn(f, 'shambler', 0, 9);
+    let n = 0;
+    f.lose = (k) => { n += k; };
+    tick(f, 3, () => { if (ice && !q.dead) q.ice = 1; });
+    assert.ok(q.dead);
+    return [n, f.count.kills];
+  };
+  assert.deepEqual([lost(false), lost(true)], [[1, 0], [0, 1]]);
+  const f = lab({ gun: 'nailgun', sp: [] }), q = spawn(f, 'shambler', 0, 30, { hp: 1e6 });
+  let nails = 0;
+  while (!(q.ice > 0)) { f.strike(q, f.bullet('crowd', q.x, q.y - 1, 0, 1)); nails++; }
+  assert.equal(nails, 10, 'as many as it says on the card');
+});
+
+test('what the card says about a gun is what it does, and a later one is never a step back', () => {
+  const me = (gun) => crew({ gun, crew: 50, sp: [] }), all = ids(GUNS);
+  // How many get through on two roads, a tough one and a tougher one.
+  const through = (gun) => [[12, 21], [45, 22]].reduce((n, [tough, seed]) => {
+    let came = 0;
+    const f = playRoad(spec({ seed, depth: 9, world: 1 }), me(gun), { skill: 0.9, seed, most: 60 * 26, setup(f) { f.tough = tough; f.road.items = f.road.items.filter((i) => i.k === 'wave'); f.lose = () => { came++; }; f.trick = () => false; } });
+    return n + came / (came + f.count.kills);
+  }, 0);
+  const felt = (gun) => ['harbour', 'commuter'].reduce((n, boss) => {
+    let hurt = 0;
+    playRoad(spec({ seed: 5, depth: 13, world: 1, kind: 'boss', boss }), me(gun), { skill: 0.9, seed: 5, most: 60 * 32, setup(f) { f.lose = () => {}; const was = f.hurt.bind(f); f.hurt = (q, d, ...o) => { if (q.boss) { hurt += d; q.hp = q.max; } return was(q, d, ...o); }; } });
+    return n * hurt;
+  }, 1);
+  for (const [what, get] of [['hordes', (g) => -through(g)], ['bosses', felt]]) {
+    const did = Object.fromEntries(all.map((g) => [g, get(g)]));
+    for (const a of all) for (const b of all) if (GUNS[a][what] >= GUNS[b][what] + 3) assert.ok(did[a] > did[b], `${what}: ${a} says ${GUNS[a][what]} and ${b} ${GUNS[b][what]}, but in a fight it is ${did[a].toFixed(2)} against ${did[b].toFixed(2)}`);
+    for (const a of all) for (const b of all) if (GUNS[a].tier > GUNS[b].tier) assert.ok(GUNS[a][what] >= GUNS[b][what], `${a} after ${b} is a step back for ${what}`);
+  }
 });
 
 test('a potato that goes through somebody explodes for each of them', () => {

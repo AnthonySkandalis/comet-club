@@ -1,18 +1,19 @@
 // As Advertised: everything there is to find in it. Only words and numbers here; fight.js and run.js make them do
 // something. In a `kit`, plain numbers are where somebody starts. In `up`, '*1.4' multiplies and '+2' adds.
 
-// ---- The crowd's guns: the same one for everybody. A new one after every boss.
+// ---- The crowd's guns: the same one for everybody. A new one after every boss. `bosses` and `hordes` are for the card, out
+// ---- of ten: how much of it a boss feels, and how well it keeps the others away. A test fires them all to see if that's true.
 
 export const GUNS = {
-  pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing.', dmg: 10, rate: 2.2, range: 23 },
-  smg: { name: 'Submachine guns', tier: 1, says: 'Fast and not very careful.', dmg: 8.5, rate: 5, range: 20, wild: 0.075 },
-  rifle: { name: 'Hunting rifles', tier: 1, says: 'Slow and far. Goes through one zombie and into the next.', dmg: 28, rate: 1.55, range: 32, pierce: 1 },
-  sawnoff: { name: 'Sawn-offs', tier: 1, says: 'Three pellets, up close, with a push.', dmg: 13, rate: 1.5, range: 14, n: 3, wild: 0.16, push: 0.5 },
-  nailgun: { name: 'Nail guns', tier: 1, says: 'Every nail slows them down a little.', dmg: 9, rate: 4, range: 19, wild: 0.03, chill: 0.04 },
-  assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight.', dmg: 21, rate: 4.4, range: 26, wild: 0.03 },
-  crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies.', dmg: 78, rate: 1.1, range: 33, pierce: 4 },
-  flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whatever it hits.', dmg: 42, rate: 1.5, range: 24, burn: 26 },
-  potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why.', dmg: 40, rate: 1.05, range: 23, blast: 1.1 },
+  pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing. One bullet, one zombie.', bosses: 1, hordes: 1, dmg: 10, rate: 2.2, range: 23 },
+  smg: { name: 'Submachine guns', tier: 1, says: 'More than twice as many bullets. Not all of them are careful.', bosses: 4, hordes: 4, dmg: 12.5, rate: 5, range: 20, wild: 0.06 },
+  rifle: { name: 'Hunting rifles', tier: 1, says: 'Slow and far. Every bullet goes through one zombie and into the next.', bosses: 4, hordes: 6, dmg: 28, rate: 1.55, range: 32, pierce: 1 },
+  sawnoff: { name: 'Sawn-offs', tier: 1, says: 'Three pellets a shot, and each of them pushes somebody back. Up close only.', bosses: 5, hordes: 5, dmg: 19, rate: 1.5, range: 17, n: 3, wild: 0.13, push: 0.6 },
+  nailgun: { name: 'Nail guns', tier: 1, says: 'Every nail slows them down. Ten, and they freeze. The frozen ones break when you walk into them.', bosses: 3, hordes: 4, dmg: 12, rate: 4, range: 19, wild: 0.03, chill: 0.1 },
+  assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight. Every bullet goes through one zombie and into the next.', bosses: 10, hordes: 8, dmg: 24, rate: 4.4, range: 26, wild: 0.03, pierce: 1 },
+  crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies. The last one is hit as hard as the first.', bosses: 9, hordes: 10, dmg: 66, rate: 1.1, range: 33, pierce: 4 },
+  flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whoever it hits, and whoever is standing next to them. The bigger your crowd, the hotter.', with: 'fire', bosses: 8, hordes: 8, dmg: 46, rate: 1.5, range: 24, burn: 0.3, lick: 1.3 },
+  potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why. Helmets, buckets and shields don\u2019t help.', with: 'blast', bosses: 5, hordes: 10, dmg: 40, rate: 1.05, range: 23, blast: 1.1 },
 };
 
 // ---- Specialists: ordinary people who are very good at one thing. Five levels, and one last step (evo) for whoever

@@ -40,6 +40,7 @@ test('everything in it points at something that exists', () => {
   for (const s in SCENES) for (const z in SCENES[s].only || {}) assert.ok(ZOMBIES[z], z);
   WORLDS.forEach((w, i) => w.bosses.forEach((b) => assert.equal(BOSSES[b].world, i)));
   for (const p of POWERS) assert.ok(POWER[p], p);
+  for (const g in GUNS) { const { with: perk, bosses, hordes, says } = GUNS[g]; assert.ok(!perk || PERKS[perk], g); for (const n of [bosses, hordes]) assert.ok(Number.isInteger(n) && n > 0 && n <= 10, g); assert.ok(says.length > 30 && says.length < 110, `${g} says too little or too much`); }
   // Every number anywhere adds up with the others.
   const finite = (b, what) => { for (const [k, v] of Object.entries(statsOf(b))) assert.ok(Number.isFinite(v), `${what} breaks ${k}`); };
   for (const p in PERKS) finite(crew({ perks: { [p]: TOP } }), p);

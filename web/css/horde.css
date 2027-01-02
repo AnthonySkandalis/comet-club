@@ -56,8 +56,15 @@
 .horde .price .ic { width: 18px; height: 18px; }
 .horde .round { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; background: var(--ink); color: var(--bg); }
 .horde .round .ic { width: 30px; height: 30px; }
-.horde .gauge2 { display: grid !important; grid-template-columns: auto 1fr; gap: 4px 8px !important; }
-.horde .gauge2 .bar { min-width: 0 !important; }
+.horde .offer.arms { padding-block: 10px; }
+.horde .offer.arms .art { align-self: start; background: rgb(247 242 223 / .17); }
+.horde .offer .aim { display: grid; grid-template-columns: auto 1fr auto; gap: 3px 9px; margin-top: 6px; }
+.horde .aim .bar { position: relative; overflow: visible; }
+.horde .aim .bar::after { content: ''; position: absolute; inset-block: -3px; left: clamp(0%, calc(var(--at) * 100% - 1.5px), calc(100% - 3px)); width: 3px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--c); }
+.horde .offer .what > .aim > b { font: 700 14px/1.25 Familjen, sans-serif; text-align: right; font-variant-numeric: tabular-nums; }
+.horde .aim > .more { color: var(--hot); }
+.horde .aim > .less { color: #FF93B1; }
+.horde .offer .aim > .with { grid-column: 1 / -1; margin-top: 2px; }
 
 /* Cards on the table */
 .horde .deal { display: grid; gap: 14px; }

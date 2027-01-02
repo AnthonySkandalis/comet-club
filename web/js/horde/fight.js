@@ -320,17 +320,19 @@ export class Fight {
     q.shoved = (q.shoved || 0) + far;
     q.py = Math.min(15, Math.sqrt((q.py || 0) ** 2 + 52 * far));
   }
-  chill(q, much) {
+  chill(q, much, who = 'crowd') {
     if (q.ice > 0) return;
     q.chill = Math.min(1, (q.chill || 0) + much * (q.h ? 0.35 : 1));
-    if (q.chill < 1 || q.boss) return;
-    this.freezeOne(q, 1.7 * (1 + this.s.coldX));
+    if (q.chill < 0.999 || q.boss) return;
+    this.freezeOne(q, 1.7 * (1 + this.s.coldX), who);
   }
-  freezeOne(q, secs) {
+  /** Frozen solid. Whoever did it gets the credit when the crew walks into them and they break. */
+  freezeOne(q, secs, who) {
     if (q.boss) { q.chill = 1; return; }
     if (!(q.ice > 0)) this.say('ice', { x: q.x, y: q.y, r: q.r });
     q.ice = Math.max(q.ice || 0, (q.h ? secs * 0.5 : secs) * this.grip);
     q.chill = 0.35;
+    q.iced = who;
   }
   /** Sets fire to somebody: d damage a second for a few seconds. The hottest fire wins. */
   burn(q, d, who, secs = 3) {
@@ -470,12 +472,12 @@ export class Fight {
     const shot = { x, y, vx: Math.sin(a) * v, vy: Math.cos(a) * v, d, w: o.w || 1, p: o.pierce || 0, b: 0, t: Math.ceil(((o.range || 26) / v) * 60), s: who, l: 0 };
     if (o.push) shot.push = o.push;
     if (who === 'crowd') {
-      const { s, gun: g } = this, { p } = o;
+      const { s, gun: g, b } = this, { p } = o;
       shot.p = (g.pierce || 0) + (p?.pierce || 0) + Math.floor(s.pierce) + (this.dice.chance(s.pierce % 1) ? 1 : 0);
       shot.b = Math.floor(s.bounce) + (this.dice.chance(s.bounce % 1) ? 1 : 0);
       shot.push = (g.push || 0) + s.push;
-      if (g.burn || p?.burn || this.dice.chance(s.fire)) shot.burn = (g.burn ? g.burn * this.dmg * (1 + s.crowd) * (1 + s.crowdX) : d * 0.7) * (p?.burn || 1);
-      if (this.dice.chance(s.cold)) shot.cold = 0.34;
+      if (g.burn || p?.burn || this.dice.chance(s.fire)) shot.burn = (g.burn ? g.burn * this.crowdD * shooters(b.crew + 1) : d * 0.7) * (p?.burn || 1);
+      if (this.dice.chance(s.cold)) shot.cold = 0.34 * Math.min(1, 2.2 / (g.rate * (g.n || 1) * (1 + (g.pierce || 0) * 0.5))); // many small bullets are no colder than a few big ones
       if (g.chill || p?.chill) shot.cold = (shot.cold || 0) + (g.chill || 0) + (p?.chill || 0);
       if (this.dice.chance(s.shock)) shot.shock = 1;
       if (g.blast || p?.blast) shot.blast = Math.max(g.blast || 0, p?.blast || 0);
@@ -496,7 +498,7 @@ export class Fight {
       if (this.wall(s, y0)) continue;
       let on = s.t > 0 && Math.abs(s.x) < R + 1.5;
       for (let k = 0; k < 4; k++) {
-        const q = this.touch(x0, y0, s.x, s.y, s.big ? 0.4 : 0.1, s.l);
+        const q = this.touch(x0, y0, s.x, s.y, s.big ? 0.4 : 0.1, s);
         if (!q) break;
         if (!this.strike(q, s)) { on = false; break; }
       }
@@ -504,13 +506,13 @@ export class Fight {
     }
     shots.length = keep;
   }
-  /** The first one on the way from here to there. */
-  touch(x0, y0, x1, y1, fat, not) {
+  /** The first one on the way from here to there that this shot hasn't been through yet. */
+  touch(x0, y0, x1, y1, fat, s) {
     const { head, link, z } = this;
     const dx = x1 - x0, dy = y1 - y0, len = dx * dx + dy * dy || 1;
     let best = null, first = 2;
     const test = (q) => {
-      if (q.dead || q.ghost || q.i === not) return;
+      if (q.dead || q.ghost || q.i === s.l || s.been?.includes(q.i)) return;
       const t = clamp(((q.x - x0) * dx + (q.y - y0) * dy) / len, 0, 1);
       if (t >= first) return;
       const ex = q.x - x0 - dx * t, ey = q.y - y0 - dy * t, rr = q.r + fat;
@@ -564,7 +566,7 @@ export class Fight {
   strike(q, s) {
     s.l = q.i;
     const crowd = s.s === 'crowd';
-    if (q.sh > 0 && !q.elite && s.vy > 0) { // behind a shield
+    if (q.sh > 0 && !q.elite && s.vy > 0 && !s.blast) { // behind a shield, which is no help against explosions
       const all = s.d * s.w;
       q.hit = 3;
       if (q.sh > all) { q.sh -= all; return false; }
@@ -577,7 +579,7 @@ export class Fight {
     if (s.push) this.push(q, s.push * (crowd ? 0.5 : 1));
     if (hot && this.duo.has('silver')) this.push(q, 1.2);
     if (s.cold) this.chill(q, s.cold * Math.min(3, s.w) * (1 + this.s.coldX));
-    if (s.burn) this.burn(q, s.burn, s.s);
+    if (s.burn) { this.burn(q, s.burn, s.s); if (crowd && this.gun.lick) this.around(q.x, q.y, this.gun.lick, (o) => { if (o !== q) this.burn(o, s.burn, s.s); }); }
     if (s.shock) { s.shock = 0; this.spark(q, s.d * 1.3 * s.w, 2, 'crowd'); }
     let w = s.w;
     if (s.blast) this.boom(q.x, q.y, s.blast, s.d * w * x, s.s, crowd && this.dice.chance(0.6) ? 2 : 0, 0.3);
@@ -588,11 +590,11 @@ export class Fight {
       if (w > 1 && !q.h) { const need = Math.ceil(q.hp / Math.max(0.01, q.a ? Math.max(each - q.a, each * 0.22) : each)); if (need < w) w = need; }
       if (q.a && w > 1) for (let k = w; k > 0; k--) this.hurt(q, each, s.s); else this.hurt(q, each * w, s.s);
     }
-    if (s.p > 0) { s.p--; return true; }
+    if (s.p > 0) { s.p--; (s.been ||= []).push(q.i); return true; }
     s.w -= w;
     if (s.w > 0) return true;
     if (s.b > 0) {
-      const next = this.nearest(q.x, q.y, 6, (o) => o === q);
+      const next = this.nearest(q.x, q.y, 6, (o) => o === q || s.been?.includes(o.i));
       if (!next) return false;
       const a = Math.atan2(next.x - q.x, next.y - q.y);
       Object.assign(s, { x: q.x, y: q.y, vx: Math.sin(a) * 40, vy: Math.cos(a) * 40, t: 12, b: s.b - 1, w, d: s.d * 0.9 });

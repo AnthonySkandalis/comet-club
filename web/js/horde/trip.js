@@ -1,7 +1,7 @@
 // A run, page by page: the map, whatever you meet on it, and what it was all worth. The rules are in run.js. This only
 // shows what `now` says, and passes on what you tap.
 import { h } from '../ui.js';
-import { THEMES, icon, num, count, option, coin, pips, bar, face, bossPic, pic, reading, table, purse, tally, crewSheet, toRank, steady, land, headsOf } from './base.js';
+import { THEMES, icon, num, count, option, aim, coin, pips, bar, face, bossPic, pic, reading, table, purse, tally, crewSheet, toRank, steady, land, headsOf } from './base.js';
 import { SPECIALISTS, PERKS, RELICS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, TOP } from './data.js';
 import { Run } from './run.js';
 import { DEEDS } from './save.js';
@@ -125,10 +125,9 @@ export function trip(app, slot) {
         h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1), 'cash') }, 'Sell it for $20'));
     },
     gun() {
-      const full = (g) => { const d = GUNS[g]; return d.dmg * d.rate * (d.n || 1) * (1 + 0.45 * (d.pierce || 0)) * (d.blast ? 2.1 : 1) + (d.burn ? d.burn * 1.6 : 0); }, best = Math.max(...st.now.offers.map(full), full(b.gun)), far = 34;
-      const what = (g) => h('span.under.gauge2', {}, h('small', {}, 'Punch'), bar(full(g) / best), h('small', {}, 'Reach'), bar(GUNS[g].range / far));
-      page(head('New guns', 'One kind, for everybody. That was the deal.'), h('div.offers', {}, st.now.offers.map((g, i) => option({ art: face('gun', g, 76), name: GUNS[g].name, text: GUNS[g].says, foot: what(g), onclick: then(() => run.pick(i), 'gold') }))),
-        h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1)) }, `Keep the ${GUNS[b.gun].name.toLowerCase()}`));
+      const { offers } = st.now, mine = GUNS[b.gun], name = mine.name.toLowerCase();
+      page(head('New guns', `One kind, for everybody. The mark on each bar is your ${name}.`), h('div.offers', {}, offers.map((g, i) => option({ cls: '.arms', art: face('gun', g, 76), name: GUNS[g].name, text: GUNS[g].says, foot: aim(b, g), onclick: then(() => run.pick(i), 'gold') }))),
+        h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1)) }, `Keep the ${name}`, h('small', {}, mine.says)));
     },
     teach() {
       const n = st.now, more = n.n > 1;
