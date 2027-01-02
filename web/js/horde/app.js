@@ -7,7 +7,7 @@ import { parseCode } from '../generate.js';
 import { isDateKey, addDays } from '../engine.js';
 import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, owedOf, tale, build, DEEDS } from './save.js';
-import { begin, chart, wayOf, FAIR, MODES, VERSION, Run } from './run.js';
+import { begin, spar, chart, wayOf, FAIR, MODES, VERSION, Run } from './run.js';
 import { LEADERS, HIDEOUT, ROWS } from './data.js';
 import { HORDE_EPOCH, leaderOf, seedOf, statsOf, costOf, headsOf, placeOf } from './rules.js';
 import { closeStudio } from './scene.js';
@@ -15,6 +15,7 @@ import { THEMES, icon, num } from './base.js';
 import { trip } from './trip.js';
 import { place } from './map.js';
 import { hub, setOut, hideout, leaders, book, road } from './pages.js';
+import { practice } from './bouts.js';
 
 const REACH = [0.95, 1.3, 1.8];
 
@@ -137,6 +138,13 @@ export function createApp(kit) {
       store.set('horde.leader', leader);
       store.set('horde.threat', threat);
     },
+    /** Practice: who leads, and how hard it is. The same as the last time you set out. */
+    get sparrer() { return { lead: openTo(meta).leaders.includes(app.lead) ? app.lead : 'sarge', threat: Math.min(app.lastThreat, threatOpen(meta)) }; },
+    get sparring() { const s = slotAt('horde.practice'); return half(s) ? s : null; },
+    spar(boss, seed = crypto.getRandomValues(new Uint32Array(1))[0]) {
+      const { sp, relics } = openTo(meta), { lead, threat } = app.sparrer;
+      keep({ key: 'horde.practice', st: spar({ boss, seed, threat, leader: lead, rank: rankFor(meta, lead), up: meta.up, open: { sp, relics } }) });
+    },
     /** The road of the day: the same for everybody. */
     daily: (day) => ({ day, key: dayKeyOf(day), leader: leaderOf(day), slot: slotAt(dayKeyOf(day)) }),
     /** A road with a name: easy, medium and hard are threat levels zero, four and eight. */
@@ -174,6 +182,7 @@ export function createApp(kit) {
       if (kept?.books && kept.st?.seed === s.st.seed) Object.assign(s, kept);
       if (s.books) return;
       const { st } = s, { stats } = st;
+      if (st.mode === 'practice') { s.books = { none: 1 }; keep(s); return; }
       load();
       s.best = st.mode !== 'code' && st.score > (meta.best[st.mode === 'daily' ? 'daily' : 'score'] || 0);
       s.books = settle(meta, st);
@@ -246,6 +255,8 @@ export function createApp(kit) {
     }
   }
 
+  app.take = play;
+
   /** Asks the clubhouse, but not for long. */
   async function taken(what) {
     if (!signedIn()) return false;
@@ -263,6 +274,7 @@ export function createApp(kit) {
       if (id === 'run') { const s = slotAt('horde.run'); return s?.st ? play(s) : kit.go('horde'); }
       if (id === 'new') return setOut(app);
       if (id === 'home') return hideout(app);
+      if (id === 'practice') { const s = what === 'play' && slotAt('horde.practice'); return s?.st ? play(s) : practice(app); }
       if (id === 'crew') return leaders(app);
       if (id === 'book') return book(app, what);
       const today = kit.today();

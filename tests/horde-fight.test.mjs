@@ -70,6 +70,22 @@ test('the two at the end of the last world leave you a moment in which every sho
   }
 });
 
+test('a boss who is only there for a minute leaves on time, and what you did to it adds up', () => {
+  for (const boss of ids(BOSSES)) {
+    const at = { boss, kind: 'boss', depth: 8, world: BOSSES[boss].world, secs: 25, left: 30 }, sp = ids(SPECIALISTS).slice(0, 5).map((id) => ({ id, lv: 4, evo: 0 }));
+    const f = playRoad(spec(at), crew({ crew: 78, sp, lives: 3, up: FULL }), { skill: 1, watch: sound });
+    assert.equal(f.over, 'won');
+    assert.ok(f.tail >= 25 * 60 && f.tail < 25 * 60 + 140, `${boss} stayed for ${f.tail / 60} seconds`);
+    assert.ok(!f.z.some((q) => q.boss && q.y < 40), `${boss} is still there`);
+    const q = f.z.find((o) => o.boss && !o.of), done = f.count.dealt / q.one;
+    assert.ok(done > 0.05 && done < 15, `${boss}: ${done}`);
+    assert.ok(Math.abs(f.left - (1 - done / 30)) < 0.002, `${boss}: ${f.left} and ${1 - done / 30}`);
+    // And if there is next to nothing left of it, it can still go down on your watch.
+    const g = playRoad(spec({ ...at, left: 0.1 }), crew({ crew: 78, sp, lives: 3, up: FULL }), { skill: 1 });
+    assert.ok(g.over === 'won' && !g.left && !g.z.some((o) => o.boss), `${boss} got away`);
+    assert.ok(g.tail < 25 * 60 + 140);
+  }
+});
 test('a fight from before a release finds its place again, also if the road was laid differently since', () => {
   const o = spec({ kind: 'boss', boss: 'tank', depth: 6 }), f = playRoad(o, crew(), { most: 60 * 12 }), kept = JSON.parse(f.freeze());
   assert.ok(kept.next > 0 && kept.next < f.road.items.length);

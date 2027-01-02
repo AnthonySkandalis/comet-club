@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
 import { Dice, statsOf, kitOf, gunOf, fitting, costOf, leaderOf, canEvolve, seedOf, asOf, placeOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
-import { chart, begin, everything, wayOf, legsOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
+import { chart, begin, spar, everything, wayOf, legsOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
 import { POWERS, plan } from '../web/js/horde/road.js';
@@ -426,6 +426,25 @@ test('a run can be put away between any two taps', () => {
   assert.equal(play(true), play(false));
 });
 
+test('practice: any boss, with the kind of crew you would have by then, and that\u2019s all there is to it', () => {
+  for (const boss in BOSSES) {
+    for (let seed = 0; seed < 12; seed++) {
+      const who = { boss, seed, leader: ids(LEADERS)[seed % 10], rank: 1 + (seed % 10), up: seed % 2 ? FULL : {}, threat: seed, open: everything() }, st = spar(who), run = new Run(st), { b } = st;
+      assert.equal(st.now.k, 'road');
+      assert.deepEqual([st.road.kind, st.road.boss, st.road.place, run.place], ['boss', boss, BOSSES[boss].world, BOSSES[boss].world]);
+      assert.ok(!st.cards && !st.picks && !st.queue.length);
+      assert.ok(b.sp.length >= 4 && b.sp.length <= run.slots, `${b.sp.length} specialists`);
+      assert.ok(b.crew > 30 && b.crew <= run.s.cap, `${b.crew} of ${run.s.cap}`);
+      assert.equal(GUNS[b.gun].tier, st.world);
+      assert.deepEqual(spar(who), st, 'the same seed is the same crew');
+      assert.deepEqual(JSON.parse(JSON.stringify(st)), st);
+    }
+  }
+  const st = spar({ boss: 'bus', seed: 3, leader: 'sarge', rank: 1, up: FULL, threat: 0, open: everything() }), run = new Run(st);
+  run.after(playRoad(st.road, st.b, { skill: 1 }));
+  assert.deepEqual([st.over, st.now.k, st.stats.left, st.score, st.stats.bosses], ['won', 'end', 0, 0, 0]);
+  assert.ok(st.stats.ticks > 600);
+});
 test('today\u2019s road is the same for everybody, whatever they have at home', () => {
   const day = '2027-02-03', a = begin(opts('daily', 5, { day, leader: leaderOf(day) })), b = begin(opts('daily', 5, { day, leader: leaderOf(day) }));
   assert.deepEqual(a, b);

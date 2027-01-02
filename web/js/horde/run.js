@@ -5,7 +5,7 @@ import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, PARTS, SCENES, WORLDS,
 import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, placeOf, PERK_SLOTS, TUNE } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
-export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
+export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 }, practice: {} };
 /** What everybody gets when it has to be fair. */
 /** The shape of a run. Raise it and every run that somebody is in the middle of is gone, tins and all: a new field with a default is nearly always better. */
 export const VERSION = 1;
@@ -116,6 +116,39 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   if (st.picks) run.deal();
   return st;
 }
+// ---- One fight and nothing else
+
+/** What a crew has by the time it gets to the boss of each world, more or less. */
+const USUAL = [
+  { cards: 18, relics: [1, 0, 0], parts: 0, gun: 0, cash: 90 },
+  { cards: 34, relics: [2, 1, 1], parts: 2, gun: 1, cash: 450 },
+  { cards: 48, relics: [3, 2, 3], parts: 4, gun: 2, cash: 1200 },
+];
+/** The card somebody sensible would take, most of the time. */
+function sensible({ st: { cards }, b, slots }, d) {
+  const worth = (o) => ({ evo: 12, duo: 8, sp: 3.2, perk: 2.6, people: 1.5, cash: 0.8 }[o.k]) + (o.rare || 0) + d.range(0, 1.6)
+    + (o.k === 'sp' ? (o.lv ? 1.2 : b.sp.length < slots ? 2 : -9) : 0) + (o.k === 'perk' && !o.lv && b.sp.some((m) => !m.evo && SPECIALISTS[m.id].with === o.id) ? 2 : 0);
+  const all = cards.map(worth);
+  return all.indexOf(Math.max(...all));
+}
+/** Straight to a boss, to practise, with a crew like the one you would have by then. What there is of it is up to the dice. */
+export function spar({ boss, ...who }) {
+  const st = begin({ ...who, mode: 'practice' }), run = new Run(st), { b } = st, d = dice(st.seed, 'spar');
+  const { world: there } = BOSSES[boss], world = Math.min(there, there % 3 || 1), { cards, relics, parts, gun, cash } = USUAL[world];
+  Object.assign(st, { world, row: ROWS - 1, map: null, parts: world, bout: boss, ...(there !== world && { via: { [world]: there } }) });
+  b.gun = d.pick(Object.keys(GUNS).filter((g) => GUNS[g].tier === gun));
+  if (parts) b.parts = d.some(Object.keys(PARTS).filter((p) => !PARTS[p].no?.includes(b.gun)), parts);
+  relics.forEach((n, tier) => { for (const r of d.some(st.open.relics.filter((x) => RELICS[x].tier === tier), n)) run.keep(r); });
+  Object.assign(b, { level: cards + 1, grown: world * 2, cash: Math.max(b.cash, cash) });
+  st.picks += cards;
+  if (!st.cards) run.deal();
+  while (st.cards) run.take(sensible(run, d));
+  b.crew = Math.round(run.s.cap * 0.85);
+  st.stats.most = headsOf(b);
+  run.meet({ k: 'boss', boss });
+  return st;
+}
+
 /** How many levels a leader of this rank has already taught the first one. */
 const headStart = (rank) => (rank >= 9 ? 2 : rank >= 3 ? 1 : 0);
 /** Which way a run went, in as few letters as possible: for every world the place, and then the lanes. And back again. */
@@ -225,6 +258,7 @@ export class Run {
     for (const z in f.met) stats.seen[z] = 1;
     st.saved = null;
     this.hold();
+    if (st.bout) { st.over = f.over; st.now = { k: 'end' }; stats.left = f.left; return; } // that was all there was to it
     st.score += Math.round(c.worth * 10);
     if (f.over === 'lost') { st.over = 'lost'; st.now = { k: 'end' }; return; }
     const n = this.node, s = this.s, { kind } = st.road;

@@ -8,6 +8,7 @@ import { DEEDS } from './save.js';
 import { dice } from './rules.js';
 import { mine, place, about, KIND } from './map.js';
 import { road } from './play.js';
+import { sparred, offer } from './bouts.js';
 import { applyTheme } from '../art.js';
 
 const GIFT = { people: (n) => `${n} people`, cash: (n) => `$${n}`, card: () => 'A card', training: () => 'A lesson' };
@@ -36,10 +37,10 @@ const scenery = (id, color) => { const [cast, o] = (STAND[id] || STAND.busstop)(
 
 /** slot is { key, st }: where it's kept, and all there is to know about it. */
 export function trip(app, slot) {
-  const run = new Run(slot.st), { st, b } = run, { kit } = app;
+  const run = new Run(slot.st), { st, b } = run, { kit } = app, home = st.bout ? 'horde/practice' : 'horde';
   const page = (...nodes) => {
     applyTheme(THEMES[run.place]);
-    const el = steady(h(`div.page.horde.trip.w${run.place}`, {}, purse(app, run, kit.back('horde')), ...nodes));
+    const el = steady(h(`div.page.horde.trip.w${run.place}`, {}, purse(app, run, kit.back(home)), ...nodes));
     kit.show(el);
     land(el.querySelector('h1'));
   };
@@ -156,13 +157,13 @@ export function trip(app, slot) {
         h('p.small', {}, 'The road goes on for as long as you do. The win is yours either way, and every stop after this one still counts.'));
     },
     deal() { run.next(); draw(); },
-    end() { ending(app, slot, run); },
+    end() { (st.bout ? sparred : ending)(app, slot, run); },
   };
 
   function fight() {
     let r;
     try {
-      r = road(app, run, { over: draw, leave: () => kit.go('horde'), save });
+      r = road(app, run, { over: draw, leave: () => kit.go(home), save });
       kit.show(r.el);
       kit.own(r);
       r.start();
@@ -238,7 +239,8 @@ function ending(app, slot, run) {
     harder > 0 && h('section.harder', {}, h('div.head', {}, h('h2', {}, `Threat level ${harder} is open`), h('span', {}, `+${harder * 10}% tins`)), h('p', {}, `${THREATS[harder - 1].says} ${harder > 1 ? 'And everything from the levels before it.' : 'There are fifteen levels, and every one adds something.'}`), h('button.btn.line', { type: 'button', onclick: () => { app.lastThreat = harder; kit.go('horde/new'); } }, `Play at threat level ${harder}`)),
     books.deeds.length > 0 && h('section', {}, h('h2', {}, 'New'), h('ul.news', {}, books.deeds.map((id) => { const [art, text] = prize(id); return h('li', {}, art, h('span', {}, h('b', {}, text), h('small', {}, `${DEEDS[id].name}: ${DEEDS[id].says}`))); }))),
     h('div.stack', {}, fair ? h('button.btn.hot', { type: 'button', onclick: () => kit.go(app.pageOf(slot)) }, 'Leaderboard') : spend ? home('.hot', 'Spend your tins') : again('.hot'),
-      h('div.pair', {}, spend ? again('.line') : home('.line', 'Hideout'), h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'))),
+      h('div.pair', {}, spend ? again('.line') : home('.line', 'Hideout'), h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share')),
+      st.over === 'lost' && !st.quit && st.road?.kind === 'boss' && offer(app, st.road.boss)),
     near.length > 0 && h('section', {}, h('h2', {}, 'Nearly there'), h('ul.deeds', {}, near.map((id) => goal(app, id)))),
     Object.keys(stats.tally).length > 0 && h('section', {}, h('h2', {}, 'Who did the work'), tally(stats.tally, 8)),
     h('button.text', { type: 'button', onclick: () => crewSheet(run) }, 'Look at the crew once more')));

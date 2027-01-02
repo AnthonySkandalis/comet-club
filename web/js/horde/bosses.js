@@ -25,10 +25,10 @@ const HABITS = {
 };
 
 export function arrive(f, id, share = 1) {
-  const def = BOSSES[id];
-  const hp = Math.round(f.might * TUNE.boss * def.hp * share * (1 + f.s.bossX) * f.foe);
+  const { left } = f.spec, one = f.might * TUNE.boss * BOSSES[id].hp * (1 + f.s.bossX) * f.foe; // the health of an ordinary one
+  const hp = Math.round(one * (left || share));
   const body = (o) => {
-    const q = { i: ++f.id, k: 'boss', boss: id, x: 0, y: FAR + 1, h: 1, b: 0, v: 0, c: 0, ph: 0, t: 0, ...BODY[id], act: '', a: 0, wait: 150, turn: 0, stage: 0, dx: 0, dy: 0, ...o };
+    const q = { i: ++f.id, k: 'boss', boss: id, x: 0, y: FAR + 1, h: 1, b: 0, v: 0, c: 0, ph: 0, t: 0, ...BODY[id], act: '', a: 0, wait: 150, turn: 0, stage: 0, dx: 0, dy: 0, ...(left && { one }), ...o };
     q.max = q.hp;
     f.z.push(q);
     f.ids.set(q.i, q);
@@ -226,7 +226,7 @@ const ACTS = {
       return false;
     }
     const open = f.things.some((o) => o.k === 'cross');
-    if (open && a < 420) { q.hp = Math.min(q.max, q.hp + q.max * 0.012 * DT); return false; }
+    if (open && a < 420) { if (!q.one) q.hp = Math.min(q.max, q.hp + q.max * 0.012 * DT); return false; } // what a whole club has done stays done
     for (const o of f.things) if (o.k === 'ad' || o.k === 'cross') o.gone = 1;
     f.say('ad over', { skipped: !open });
     return true;
@@ -236,6 +236,7 @@ const ACTS = {
 /** One tick of a boss, or of one of its carriages. */
 export function boss(f, q) {
   if (q.chill > 0) q.chill = Math.max(0, q.chill - DT * 0.2);
+  if (q.away) { q.up = q.guard = q.dx = 0; q.dy = 0.7; q.y += q.dy; return; }
   if (q.of) {
     const e = f.ids.get(q.of);
     if (!e) return;
@@ -244,7 +245,8 @@ export function boss(f, q) {
     q.dx = q.x - x; q.dy = q.y - y;
     return;
   }
-  const left = healthOf(f, q);
+  // One that stays for a minute gets ruder by the clock.
+  const left = q.one ? Math.min(healthOf(f, q) * f.spec.left, 1 - f.tail / 60 / f.spec.secs) : healthOf(f, q);
   const habits = HABITS[q.boss];
   const stage = habits.length === 3 ? (left > 0.66 ? 0 : left > 0.33 ? 1 : 2) : left > 0.5 ? 0 : 1;
   if (stage > q.stage) { q.stage = stage; q.turn = 0; f.say('angry', { id: q.boss, stage }); if (stage === habits.length - 1 && f.s.duel && f.world > 1 && !f.fury && q.boss !== 'bus') { f.fury = 1; arrive(f, 'bus', 0.45); } }

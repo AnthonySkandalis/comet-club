@@ -11,7 +11,7 @@ import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, sta
 import { plan, DT, R, PACE, FAR } from './road.js';
 import { skills, travel, trick } from './skills.js';
 import { spawn, walk, fell } from './foes.js';
-import { arrive } from './bosses.js';
+import { arrive, healthOf } from './bosses.js';
 
 const COLS = 12, LANES = 74; // squares of one by one, to find neighbours without asking everybody
 const GOLD = Math.PI * (3 - Math.sqrt(5));
@@ -37,7 +37,10 @@ const KEEP = ['t', 'id', 'x', 'tx', 'far', 'next', 'pace', 'bitten', 'free', 'ch
   'until', 'power', 'up', 'tally', 'count', 'graves', 'ups', 'over', 'end', 'met', 'fury', 'tail'];
 
 export class Fight {
-  /** spec: { seed, depth, world, kind: fight | elite | boss, scene, boss, first }. b is the crew, and it changes on the way. */
+  /**
+   * spec: { seed, depth, world, kind: fight | elite | boss, scene, boss, first }. b is the crew, and it changes on the way.
+   * A boss can also be there for no more than `secs` seconds, and have `left` times the health of an ordinary one.
+   */
   constructor(spec, b, saved) {
     this.spec = spec;
     this.b = b;
@@ -301,7 +304,7 @@ export class Fight {
   }
   /** d damage to q, by who. `raw` damage goes past armour. Says whether that was the end of it. */
   hurt(q, d, who, raw) {
-    if (q.dead || q.ghost || q.y > FAR + 2) return false;
+    if (q.dead || q.ghost || q.away || q.y > FAR + 2) return false;
     const { s } = this;
     if (q.a && !raw) d = Math.max(d - q.a, d * 0.22);
     if (q.y < 9) { if (this.duo.has('control')) d *= 1.25; d *= 1 + s.near; }
@@ -314,9 +317,10 @@ export class Fight {
     d *= this.tired;
     if (q.sh > 0 && q.elite) { q.sh -= d; q.calm = 0; if (q.sh <= 0) this.say('shield', { x: q.x, y: q.y }); return false; }
     this.tally[who] = (this.tally[who] || 0) + Math.min(d, q.hp);
+    if (q.boss && !this.end) this.count.dealt = (this.count.dealt || 0) + Math.min(d, q.hp);
     q.hp -= d;
     q.calm = 0;
-    if (d > q.max * 0.02 || !q.h) q.hit = 5;
+    if (d > (q.one || q.max) * 0.02 || !q.h) q.hit = 5;
     if (q.hp > 0) return false;
     this.kill(q, who);
     return true;
@@ -802,12 +806,15 @@ export class Fight {
   finish() {
     if (this.over) return;
     if (this.end) { if (this.t >= this.end) { this.over = 'won'; this.wrap(); this.say('won', {}); } return; }
-    if (this.spec.kind === 'boss' ? !this.count.boss || this.z.some((q) => q.boss) : this.next < this.road.items.length || this.z.length) return;
-    this.end = this.t + (this.spec.kind === 'boss' ? 130 : 70);
+    const boss = this.spec.kind === 'boss', there = boss && this.z.some((q) => q.boss), late = there && this.tail >= this.spec.secs * 60;
+    if (!late && (boss ? !this.count.boss || there : this.next < this.road.items.length || this.z.length)) return;
+    this.end = this.t + (boss ? 130 : 70);
     this.zones = [];
-    for (const q of this.z) { q.dead = 1; this.say('dead', { i: q.i, x: q.x, y: q.y, z: q.k, r: q.r, h: q.h, who: 'other' }); }
-    this.say('clear', {});
+    for (const q of this.z) { if (q.boss) { q.away = 1; continue; } q.dead = 1; this.say('dead', { i: q.i, x: q.x, y: q.y, z: q.k, r: q.r, h: q.h, who: 'other' }); }
+    this.say(late ? 'time' : 'clear', {});
   }
+  /** How much of the boss is still there, from 1 down to 0. */
+  get left() { const q = this.z.find((o) => o.boss && !o.of); return q ? Math.max(0, healthOf(this, q)) : this.count.boss ? 0 : 1; }
   /** Everybody who was knocked over gets up again, and whoever there is no room for goes home. */
   wrap() {
     this.alone = this.heads() === 1;

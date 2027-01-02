@@ -10,6 +10,7 @@ import { FAIR, MODES } from './run.js';
 import { advert } from './play.js';
 import { goal, nearest } from './trip.js';
 import { flags } from './map.js';
+import { met, offer } from './bouts.js';
 
 const sheetButton = (label, fn, cls = '.btn.line') => h(`button${cls}`, { type: 'button', onclick: fn }, label);
 const page = (app, name, title, text, to, ...nodes) => {
@@ -181,7 +182,8 @@ export function hideout(app) {
   };
   paint();
   fill();
-  page(app, 'home2', 'Hideout', 'What you build here stays. So does everybody in it.', 'horde', view, h('div.head.tins', {}, h('h2', {}, 'Tins'), h('span.coin', {}, icon('tins'), purse)),
+  page(app, 'home2', 'Hideout', 'What you build here stays. So does everybody in it.', 'horde', view, met(app).length > 0 && option({ art: bossPic(met(app).at(-1), 76), name: 'Practice', text: 'Any boss you\u2019ve met, as often as you like.', onclick: () => { app.play('tick'); kit.go('horde/practice'); } }),
+    h('div.head.tins', {}, h('h2', {}, 'Tins'), h('span.coin', {}, icon('tins'), purse)),
     owed > 0 && h('p', {}, `You\u2019ve spent ${num(owed)} tins that weren\u2019t there. Everything stays up, but the next ones go to that.`), list,
     h('button.btn.hot', { type: 'button', onclick: () => { app.play('go'); kit.go(app.going ? 'horde/run' : 'horde/new'); } }, app.going ? 'Back to your run' : 'New run'));
   app.audio.mood('map', 0);
@@ -238,7 +240,7 @@ export function book(app, which = 'people') {
     zombies: () => [h('div.album', {}, Object.keys(ZOMBIES).map((id) => (saw('z.' + id) ? stamp(beast(id, 72), ZOMBIES[id].name, () => note(ZOMBIES[id].name, h('div.stand', {}, beast(id, 150, { fit: 'low' })), h('p', {}, ZOMBIES[id].says))) : stamp(beast(id, 72, SHADE), '?', () => note('Not seen yet', h('p', {}, 'You\u2019ll know when you do.')), '.dim')))),
       h('section', {}, h('h2', {}, 'Bosses'), h('div.album.wide2', {}, Object.keys(BOSSES).map((id) => {
         const d = BOSSES[id], beaten = saw('b.' + id), met = beaten || app.knows('b.' + id);
-        return met ? stamp(bossPic(id, 100), d.name, () => note(d.name, h('div.stand', {}, bossPic(id, 170, { wide: 1.8, fit: 'low' })), h('p', {}, h('b', {}, d.line)), h('p', {}, d.says), h('p.small', {}, beaten ? 'Beaten.' : 'Not beaten yet.'))) : stamp(bossPic(id, 100, SHADE), '?', () => note('Not seen yet', h('p', {}, id === 'hand' ? 'From threat level five on, something else is waiting.' : `Lives in ${mid(WORLDS[d.world]?.name || 'one of the worlds')}.`)), '.dim');
+        return met ? stamp(bossPic(id, 100), d.name, () => note(d.name, h('div.stand', {}, bossPic(id, 170, { wide: 1.8, fit: 'low' })), h('p', {}, h('b', {}, d.line)), h('p', {}, d.says), h('p.small', {}, beaten ? 'Beaten.' : 'Not beaten yet.'), offer(app, id))) : stamp(bossPic(id, 100, SHADE), '?', () => note('Not seen yet', h('p', {}, id === 'hand' ? 'From threat level five on, something else is waiting.' : `Lives in ${mid(WORLDS[d.world]?.name || 'one of the worlds')}.`)), '.dim');
       }))),
       h('section', {}, h('h2', {}, 'Traits'), h('p', {}, 'What an elite can have. Usually one, sometimes two.'), h('dl.traits', {}, Object.values(TRAITS).map((t) => [h('dt', {}, t.name), h('dd', {}, t.says)])))],
     deeds: () => {
