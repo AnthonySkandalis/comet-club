@@ -113,7 +113,7 @@ export function playRun(opts, { skill = 0.6, sense = 0.7, worlds = 3, roads = 1e
     } else if (now.k === 'camp') run.camp(b.crew < run.s.cap * 0.6 || !run.teachable ? 'rest' : 'train');
     else if (now.k === 'teach') run.teach([...b.sp].filter((m) => m.lv < 5).sort((p, q) => q.lv - p.lv)[0].id);
     else if (now.k === 'drill') run.drill(Object.keys(b.perks).find((p) => b.perks[p] < 5));
-    else if (now.k === 'relic' || now.k === 'gun') run.pick(d.int(0, now.offers.length - 1));
+    else if (now.k === 'relic' || now.k === 'gun' || now.k === 'part') run.pick(d.int(0, now.offers.length - 1));
     else if (now.k === 'shop') {
       let more = true;
       while (more && run.now.k === 'shop') { more = false; for (let n = 0; n < run.now.items.length; n++) { const it = run.now.items[n]; if (it.k === 'people' && b.crew > run.s.cap * 0.8) continue; if (it.k === 'reroll') continue; if (run.buy(n)) { more = true; break; } } if (run.now.k === 'teach') { run.teach([...b.sp].filter((m) => m.lv < 5).sort((p, q) => q.lv - p.lv)[0].id); } }

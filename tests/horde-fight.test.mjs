@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GUNS, SPECIALISTS, DUOS, LEADERS, BOSSES, SCENES, ZOMBIES, HIDEOUT, TOP } from '../web/js/horde/data.js';
+import { GUNS, PARTS, SPECIALISTS, DUOS, LEADERS, BOSSES, SCENES, ZOMBIES, HIDEOUT, TOP } from '../web/js/horde/data.js';
 import { Dice } from '../web/js/horde/rules.js';
 import { begin } from '../web/js/horde/run.js';
 import { Fight, POWER } from '../web/js/horde/fight.js';
@@ -266,6 +266,41 @@ test('no card for the crowd is a dud, and neither is what\u2019s in a crate', ()
     for (const k of ['rate', 'dmg', 'crit', 'pierce', 'bounce', 'fire', 'cold', 'shock', 'push', 'range']) if (!GUNS[gun].no?.includes(k)) assert.ok(through(gun, tough, { [k]: 4 }) < none * 0.93, `four times ${k} does nothing for a ${gun}`);
     for (const k of ids(POWER)) assert.ok(through(gun, tough, {}, k) < none * 0.5, `${k} is hardly better than a ${gun}`);
   }
+});
+
+test('no part is a dud, and none of them is the only one worth having', () => {
+  const through = (gun, tough, o) => [21, 22, 23].reduce((n, seed) => {
+    let came = 0;
+    const f = playRoad(spec({ seed, depth: 9, world: 1 }), crew({ gun, crew: 50, sp: [], ...o }), { skill: 0.9, seed, most: 60 * 26, setup(f) { f.tough = tough; f.road.items = f.road.items.filter((i) => i.k === 'wave'); f.lose = () => { came++; }; f.trick = () => false; } });
+    return n + came / (came + f.count.kills);
+  }, 0);
+  const guns = [['pistol', 9], ['smg', 20], ['nailgun', 20], ['assault', 60]], none = guns.map(([g, t]) => through(g, t, {}));
+  for (const p of ids(PARTS)) {
+    const left = guns.reduce((n, [g, t], i) => n + through(g, t, { parts: [p] }) / none[i], 0) / guns.length;
+    if (p !== 'bell') assert.ok(left < 0.93 && left > 0.4, `with ${p}, ${Math.round(100 * left)}% of them still get through`);
+  }
+  // That one talks to gates.
+  const up = (parts) => { const f = lab({ gun: 'smg', sp: [], parts }), g = { g: 'people', v: 1, u: 1 }; f.raise({}, g, 3000); return g.v; };
+  assert.ok(up(['bell']) > up([]));
+});
+
+test('a bullet with a satnav gets there, and a grated one goes on in pieces', () => {
+  const f = lab({ gun: 'smg', sp: [], parts: ['satnav'] }), q = spawn(f, 'shambler', 2.5, 14, { hp: 1e6 });
+  f.shoot = () => {};
+  tick(f, 1);
+  q.v = 0;
+  f.bullet('crowd', 0, 2, 0, 10, { range: 30 });
+  let hit = 0;
+  const was = f.strike.bind(f);
+  f.strike = (z, s) => { hit++; return was(z, s); };
+  tick(f, 40);
+  assert.equal(hit, 1, 'two and a half metres to the side, and still');
+  const g = lab({ gun: 'smg', sp: [], parts: ['grater'] }), z = spawn(g, 'shambler', 0, 10, { hp: 0.001 });
+  g.strike(z, g.bullet('crowd', 0, 9, 0, 10));
+  const bits = g.shots.filter((s) => s.bit && s.l === z.i && s.g);
+  assert.equal(bits.length, 4);
+  g.strike(spawn(g, 'shambler', 0, 12, { hp: 0.001 }), bits[0]);
+  assert.equal(g.shots.filter((s) => s.bit && s.g).length, 4, 'and the pieces don\u2019t break up any further');
 });
 
 test('a potato that goes through somebody explodes for each of them', () => {

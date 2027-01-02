@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
-import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, seedOf, asOf, placeOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
+import { Dice, statsOf, kitOf, gunOf, fitting, costOf, leaderOf, canEvolve, seedOf, asOf, placeOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
 import { chart, begin, everything, wayOf, legsOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
@@ -14,7 +14,7 @@ import { STANDS, YARD } from '../web/js/horde/trinkets.js';
 import { playRoad, playRun, pickCard } from '../scripts/horde-bot.mjs';
 import { believable } from '../worker/src/horde.js';
 
-const { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, WORLDS, SCENES, HIDEOUT, THREATS, EVENTS, GUNS, FAUNA, ROWS, TOP } = D;
+const { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, WORLDS, SCENES, HIDEOUT, THREATS, EVENTS, GUNS, PARTS, FAUNA, ROWS, TOP } = D;
 const ids = Object.keys;
 const FULL = Object.fromEntries(ids(HIDEOUT).map((h) => [h, HIDEOUT[h].top]));
 /** A crew in the middle of a run. */
@@ -45,13 +45,14 @@ test('everything in it points at something that exists', () => {
   const finite = (b, what) => { for (const [k, v] of Object.entries(statsOf(b))) assert.ok(Number.isFinite(v), `${what} breaks ${k}`); };
   for (const p in PERKS) finite(crew({ perks: { [p]: TOP } }), p);
   for (const r in RELICS) finite(crew({ relics: [r] }), r);
+  for (const p in PARTS) for (const gun in GUNS) { finite(crew({ gun, parts: [p] }), p); for (const [k, v] of Object.entries(gunOf({ gun, parts: [p] }))) assert.ok(typeof v !== 'number' || Number.isFinite(v), `${p} breaks ${k} of a ${gun}`); assert.ok((PARTS[p].no || []).every((g) => GUNS[g]), p); }
   for (const u in HIDEOUT) finite(crew({ up: { [u]: HIDEOUT[u].top } }), u);
   for (const leader in LEADERS) for (const rank of [1, 5, 10]) finite(crew({ leader, rank }), leader);
   finite(crew({ threat: THREATS.length }), 'the highest threat');
 });
 
 test('everything has a picture', () => {
-  const names = ['shambler0', ...ids(ZOMBIES).filter((z) => z !== 'shambler'), ...ids(SPECIALISTS), ...ids(LEADERS), ...ids(GUNS).map((g) => 'gun_' + g), ...ids(RELICS).map((r) => 'r_' + r),
+  const names = ['shambler0', ...ids(ZOMBIES).filter((z) => z !== 'shambler'), ...ids(SPECIALISTS), ...ids(LEADERS), ...ids(GUNS).map((g) => 'gun_' + g), ...ids(RELICS).map((r) => 'r_' + r), ...ids(PARTS).map((p) => 'p_' + p),
     ...ids(HIDEOUT).map((u) => 'y_' + u), ...ids(STANDS).map((e) => 'e_' + e), ...ids(BOSSES).map((b) => (b === 'commuter' ? 'b_engine' : 'b_' + b)), 'clone', 'crown', 'shield', 'b_car', 'y_fire'];
   for (const n of names) assert.ok(MODELS.includes(n), `no model called ${n}`);
   for (const u in HIDEOUT) assert.ok(YARD[u] && has(u), u);
@@ -179,7 +180,7 @@ const fixed = (id) => {
 
 test('what is new doesn\u2019t change a road that somebody has already taken', () => {
   const some = ['2027-01-03', '2027-02-14', '2027-05-31', 'HARD-KEITH', 'EASY-NANA'], was = some.map(fixed), later = fixed('2027-06-02');
-  const tables = { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, SCENES, EVENTS, GUNS, TRAITS: D.TRAITS };
+  const tables = { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, SCENES, EVENTS, GUNS, PARTS, TRAITS: D.TRAITS };
   assert.ok(ids(tables).every((t) => asOf(tables[t], 'HARD-KEITH').length === ids(tables[t]).length), 'a road with a name has all there was on ' + EDITION);
   for (const t in tables) { const old = ids(tables[t]).at(-1); tables[t].zz = { ...tables[t][old], odds: 50, since: '2027-06-01' }; }
   for (const f of FAUNA) f.zz = 20;
@@ -194,6 +195,46 @@ test('what is new doesn\u2019t change a road that somebody has already taken', (
     for (const f of FAUNA) delete f.zz;
     for (const w of WORLDS) w.bosses.pop();
   }
+});
+
+test('elites and bosses leave parts for the gun, and they stay on the next one', () => {
+  const day = '2027-02-14', run = new Run(begin(opts('daily', 7, { day }))), { st, b } = run;
+  const ask = () => { st.queue.push({ k: 'part' }); run.next(); return st.now.k === 'part' ? [...st.now.offers] : null; };
+  st.now = { k: 'map' };
+  const three = ask();
+  assert.equal(three.length, 3);
+  run.pick(0);
+  assert.deepEqual([b.parts, st.now.k], [[three[0]], 'map']);
+  const before = b.cash, two = ask();
+  assert.ok(!two.includes(three[0]), 'nobody needs two of them');
+  run.pick(-1);
+  assert.ok(b.cash > before && b.parts.length === 1, 'or cash instead');
+  for (let n = 0; n < 40; n++) { const o = ask(); if (!o) break; assert.ok(o.every((p) => !PARTS[p].no?.includes(b.gun) && !b.parts.includes(p))); run.pick(0); }
+  assert.deepEqual([...b.parts].sort(), ids(PARTS).filter((p) => !PARTS[p].no?.includes(b.gun)).sort(), 'until there is nothing left to put on it');
+  assert.equal(st.now.k, 'map', 'and then nobody asks any more');
+  // Another gun gets everything that does something for it.
+  b.gun = 'crossbow';
+  assert.ok(!fitting(b).includes('needles') && fitting(b).includes('belt'));
+  assert.ok(Math.abs(gunOf(b).rate / (GUNS.crossbow.rate * 1.15 * 0.87) - 1) < 1e-9);
+  assert.equal(statsOf(b).pierce, statsOf({ ...b, parts: [] }).pierce, 'a bolt goes through everybody as it is');
+  assert.deepEqual(gunOf({ gun: 'smg' }), { n: 1, ...GUNS.smg }, 'and without any it is the gun on the card');
+  // Two barrels together do a little more than one did, whatever there was before.
+  for (const gun of ['pistol', 'sawnoff']) { const g = gunOf({ gun, parts: ['second'] }), o = GUNS[gun]; assert.ok(Math.abs((g.dmg * g.n) / (o.dmg * (o.n || 1)) - PARTS.second.total) < 1e-9); }
+  // Before they came along, there were none, and nobody was any tougher for it.
+  const old = new Run(begin(opts('daily', 7, { day: '2027-01-03' })));
+  old.st.now = { k: 'map' };
+  old.st.queue.push({ k: 'part' });
+  old.next();
+  old.loot();
+  old.meet({ k: 'fight' });
+  assert.deepEqual([old.st.road.hard, old.b.parts], [undefined, undefined]);
+  run.loot();
+  run.meet({ k: 'fight' });
+  assert.ok(st.road.hard > 1);
+  const save = S.fresh('a');
+  st.stats.roads = 3;
+  assert.ok(S.settle(save, st).deeds.includes('parts'));
+  assert.equal(S.tale(save).seen('p'), b.parts.length);
 });
 
 test('every rank of a perk changes the number on its card', () => {
@@ -422,8 +463,8 @@ test('deeds: nothing is locked for good, and nothing is given away twice', () =>
   for (const k of ['runs', 'wins', 'kills', 'roads', 'elites', 'bosses', 'lost', 'spent', 'perfect', 'evo', 'duo', 'rolls', 'daily']) n[k] = 1e6;
   n.runs = 2e6;
   for (const l in LEADERS) { m.by.a.lead[l] = 1e6; m.seen['w.' + l] = 1; }
-  for (const [c, o] of [['z', ZOMBIES], ['r', RELICS], ['l', SPECIALISTS], ['d', DUOS], ['b', BOSSES], ['e', EVENTS]]) for (const id in o) m.seen[`${c}.${id}`] = 1;
-  for (const k of ['most', 'level', 'held', 'elites', 'evo', 'duo', 'alone', 'pets', 'roads', 'stops', 'threat', 'pistols']) m.best[k] = 1e6;
+  for (const [c, o] of [['z', ZOMBIES], ['r', RELICS], ['p', PARTS], ['l', SPECIALISTS], ['d', DUOS], ['b', BOSSES], ['e', EVENTS]]) for (const id in o) m.seen[`${c}.${id}`] = 1;
+  for (const k of ['most', 'level', 'held', 'elites', 'evo', 'duo', 'alone', 'pets', 'roads', 'stops', 'threat', 'pistols', 'parts']) m.best[k] = 1e6;
   m.up = { ...FULL };
   S.reward(m);
   assert.deepEqual(ids(S.DEEDS).filter((d) => !m.deeds[d]), []);

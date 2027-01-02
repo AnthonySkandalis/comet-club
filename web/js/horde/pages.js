@@ -3,7 +3,7 @@ import { h, toast } from '../ui.js';
 import { api, signedIn, flushOutbox } from '../store.js';
 import { addDays } from '../engine.js';
 import { icon, num, count, option, pips, bar, face, beast, bossPic, pic, note, toRank, steady, land } from './base.js';
-import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, ZOMBIES, TRAITS, BOSSES, WORLDS, ROWS, mid, both } from './data.js';
+import { LEADERS, HIDEOUT, THREATS, RANKS, RANK_SAYS, SPECIALISTS, DUOS, PERKS, RELICS, PARTS, ZOMBIES, TRAITS, BOSSES, WORLDS, ROWS, mid, both } from './data.js';
 import { DEEDS, keyTo } from './save.js';
 import { costOf, seedOf, HORDE_EPOCH } from './rules.js';
 import { FAIR, MODES } from './run.js';
@@ -231,7 +231,10 @@ export function book(app, which = 'people') {
       const d = RELICS[id];
       if (!saw('r.' + id)) return stamp(face('relic', id, 72, SHADE), open.relics.includes(id) ? '?' : 'Not here yet', shut('relic', id, face('relic', id, 130, SHADE)), '.dim');
       return stamp(face('relic', id, 72), d.name, () => note(d.name, h('div.stand', {}, face('relic', id, 150)), h('p', {}, d.says)));
-    }))))],
+    })))), h('section', {}, h('h2', {}, 'For your gun'), h('p', {}, `${T.seen('p')} of ${Object.keys(PARTS).length} put to use. Elites and bosses leave them lying around.`), h('div.album', {}, Object.keys(PARTS).map((id) => {
+      const d = PARTS[id], known = saw('p.' + id);
+      return stamp(face('part', id, 72, known ? {} : SHADE), known ? d.name : '?', () => note(known ? d.name : 'Not seen yet', h('div.stand', {}, face('part', id, 150, known ? {} : SHADE)), h('p', {}, known ? d.says : 'Beat an elite or a boss, and it might be lying there.')), known ? '' : '.dim');
+    })))],
     zombies: () => [h('div.album', {}, Object.keys(ZOMBIES).map((id) => (saw('z.' + id) ? stamp(beast(id, 72), ZOMBIES[id].name, () => note(ZOMBIES[id].name, h('div.stand', {}, beast(id, 150, { fit: 'low' })), h('p', {}, ZOMBIES[id].says))) : stamp(beast(id, 72, SHADE), '?', () => note('Not seen yet', h('p', {}, 'You\u2019ll know when you do.')), '.dim')))),
       h('section', {}, h('h2', {}, 'Bosses'), h('div.album.wide2', {}, Object.keys(BOSSES).map((id) => {
         const d = BOSSES[id], beaten = saw('b.' + id), met = beaten || app.knows('b.' + id);

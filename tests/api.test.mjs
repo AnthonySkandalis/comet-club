@@ -956,7 +956,7 @@ test('As Advertised: the morning message says who leads', opts, async () => {
   const a = await join('Ann'); const pa = await phone();
   await call('POST', 'push', { subscription: pa.subscription }, a.token);
   sent = []; clock = new Date('2027-03-10T09:30:00Z');
-  await app.cron();
+  for (let n = 0; n < 9 && !(await pa.inbox()).length; n++) await app.cron(); // twelve people at a time, and there are more phones in here
   assert.match((await pa.inbox())[0].body, new RegExp(`As Advertised: ${LEADERS[leaderOf('2027-03-10')].name} leads\\.$`));
   clock = new Date('2026-12-23T12:00:00Z');
 });

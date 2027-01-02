@@ -47,6 +47,9 @@ const DUST = 760;
 const phone = { level: 0, first: 0, sure: false };
 const SHARP = [1, 0.82, 0.67, 0.55, 0.55];
 
+/** The crowd's gun with all its parts on it, as the name of a model. */
+export const gunName = (b, gun = b.gun) => ['gun_' + gun, ...(b.parts || [])].join('+');
+
 export class View {
   /** o: { color, calm: less moving about, gold, close: for a picture that isn't as tall as a phone } */
   constructor(canvas, o = {}) {
@@ -420,7 +423,7 @@ export class View {
     this.step = (this.step || 0) + (walking ? dt * (6 + this.go * 1.35) : 0);
     const { step } = this, win = this.won > 0, swing = walking && !win ? 0.62 : 0.1;
     const hop = (ph) => (win ? Math.max(0, Math.sin(t * 9 + ph)) * 0.45 : 0);
-    const gun = 'gun_' + f.b.gun, tea = f.on('tea') ? 0.12 : 0;
+    const gun = gunName(f.b), tea = f.on('tea') ? 0.12 : 0;
     const edge = R - 0.25;
     for (const o of this.folk) {
       const x = clamp(this.x + o.x, -edge, edge), h = hop(o.ph);
@@ -479,7 +482,7 @@ export class View {
       if (y > FAR) continue;
       if (crowd && (p === 'rocket' || (gun === 'potato' && !p))) { if (p) this.put('a_rocket', x, y, 0.8, -Math.atan2(s.vx, s.vy), 1.2); else stage.dots.add(x, 0.8, -y, 0, 0.17, 0.15, 0, 0, 0.82, 0.6, 0.32, 1, 0, 0, 0, 0); continue; }
       if (crowd && (p === 'snow' || p === 'giant')) { const r = p === 'giant' ? 0.32 : 0.17; stage.dots.add(x, 0.8, -y, 0, r, r, 0, 0, ...(p === 'giant' ? GOLD : WHITE), 1, 0, 0, 0, 0); continue; }
-      const c = s.burn ? ORANGE : s.cold ? ICE : TRACER[s.s] || YELLOW, long = crowd && gun === 'crossbow' ? 0.028 : 0.018, w = (crowd ? 0.05 : 0.06) * (1 + 0.16 * Math.min(6, s.w - 1));
+      const c = s.pop ? PINK : s.burn ? ORANGE : s.cold ? ICE : TRACER[s.s] || YELLOW, long = crowd && gun === 'crossbow' ? 0.028 : 0.018, w = (crowd ? 0.05 : 0.06) * (1 + 0.16 * Math.min(6, s.w - 1));
       l.add(x - s.vx * long, 0.8, -(y - s.vy * long), w, x, 0.8, -y, 0, c[0], c[1], c[2], 1);
     }
     for (const o of f.air) {

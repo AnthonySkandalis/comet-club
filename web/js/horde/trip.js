@@ -2,7 +2,7 @@
 // shows what `now` says, and passes on what you tap.
 import { h } from '../ui.js';
 import { THEMES, icon, num, count, option, aim, coin, pips, bar, face, bossPic, pic, reading, under, gain, table, purse, tally, crewSheet, toRank, steady, land, headsOf } from './base.js';
-import { SPECIALISTS, PERKS, RELICS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, THREATS, TOP } from './data.js';
+import { SPECIALISTS, PERKS, RELICS, GUNS, PARTS, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, THREATS, TOP } from './data.js';
 import { Run } from './run.js';
 import { DEEDS } from './save.js';
 import { dice } from './rules.js';
@@ -106,8 +106,16 @@ export function trip(app, slot) {
     },
     gun() {
       const { offers } = st.now, mine = GUNS[b.gun], name = mine.name.toLowerCase();
-      page(head('New guns', `One kind, for everybody. The mark on each bar is your ${name}.`), h('div.offers', {}, offers.map((g, i) => option({ cls: '.arms', art: face('gun', g, 76), name: GUNS[g].name, text: GUNS[g].says, foot: aim(b, g), onclick: then(() => run.pick(i), 'gold') }))),
+      page(head('New guns', `One kind, for everybody. The mark on each bar is your ${name}.`), h('div.offers', {}, offers.map((g, i) => option({ cls: '.arms', art: face('gun', g, 76, { parts: b.parts }), name: GUNS[g].name, text: GUNS[g].says, foot: aim(b, g), onclick: then(() => run.pick(i), 'gold') }))),
         h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1)) }, `Keep the ${name}`, h('small', {}, mine.says)));
+    },
+    part() {
+      const { offers } = st.now, { name } = GUNS[b.gun], first = !app.knows('part');
+      page(head('Spare parts', `${offers.length > 1 ? 'One of these goes' : 'This goes'} on your ${name.toLowerCase()}.${first ? ' It comes along to every gun after that.' : ''}`),
+        h('div.stand', {}, face('gun', b.gun, 150, { parts: b.parts, wide: 2.1, yaw: 1.25 })),
+        h('div.offers', {}, offers.map((id, i) => option({ art: face('part', id, 76), name: PARTS[id].name, text: PARTS[id].says, onclick: then(() => run.pick(i), 'gold') }))),
+        h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1), 'cash') }, `${offers.length > 1 ? 'None of them' : 'No'}, $${run.dear(20)} instead`));
+      app.know('part');
     },
     teach() {
       const n = st.now, more = n.n > 1;

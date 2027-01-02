@@ -6,8 +6,8 @@
 // the road, so everything comes closer by itself. Short names, because there are hundreds of each:
 //   zombie  { i: id, k: kind, x, y, r: radius, hp, max, v: speed, c: what it is worth, h: 1 if it is a big one, ... }
 //   shot    { x, y, vx, vy, d: damage, w: how many bullets it stands for, p: how many it goes through, t: ticks left, s: whose }
-import { GUNS, SPECIALISTS, TOP } from './data.js';
-import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, headsOf, RECRUIT, NO_ROOM } from './rules.js';
+import { SPECIALISTS, TOP } from './data.js';
+import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, gunOf, headsOf, RECRUIT, NO_ROOM } from './rules.js';
 import { plan, DT, R, PACE, FAR } from './road.js';
 import { skills, travel, trick } from './skills.js';
 import { spawn, walk, fell } from './foes.js';
@@ -98,13 +98,13 @@ export class Fight {
   refresh() {
     const { b } = this;
     this.s = statsOf(b);
-    this.gun = GUNS[b.gun];
+    this.gun = gunOf(b);
     this.kits = {};
     for (const m of b.sp) { this.kits[m.id] = kitOf(m); this.w[m.id] ||= { cd: 0.3 + 0.2 * b.sp.indexOf(m), down: 0 }; }
     for (const id in this.w) if (!this.kits[id]) delete this.w[id];
     this.duo = new Set(b.duos);
     this.reach = 1 + this.s.range;
-    this.foe = 1 + this.s.foe * Math.min(1, 0.6 + this.spec.depth * 0.06);
+    this.foe = (1 + this.s.foe * Math.min(1, 0.6 + this.spec.depth * 0.06)) * (this.spec.hard || 1);
   }
   /** What depends on the moment. */
   tune() {
@@ -493,6 +493,8 @@ export class Fight {
       if (this.dice.chance(s.shock)) shot.shock = 1;
       if (g.blast || p?.blast) shot.blast = Math.max(g.blast || 0, p?.blast || 0);
       if (p?.big) shot.big = 1;
+      if (g.home) shot.home = g.home;
+      if (g.pop && this.dice.chance(g.pop)) { shot.blast = Math.max(shot.blast || 0, 0.9); shot.pop = 1; }
     }
     this.shots.push(shot);
     return shot;
@@ -503,6 +505,7 @@ export class Fight {
     for (let i = 0; i < shots.length; i++) {
       const s = shots[i];
       const x0 = s.x, y0 = s.y;
+      if (s.home) this.veer(s);
       s.x += s.vx * DT;
       s.y += s.vy * DT;
       s.t--;
@@ -516,6 +519,15 @@ export class Fight {
       if (on) shots[keep++] = s;
     }
     shots.length = keep;
+  }
+  /** A bullet that knows the way turns off towards whoever is nearest, a little at a time. */
+  veer(s) {
+    let best = -1, near = 15;
+    for (let c = Math.max(0, Math.floor(s.x + 3)); c <= Math.min(COLS - 1, Math.floor(s.x + 9)); c++) {
+      const far = this.aimY[c] - s.y, d = far + 3 * Math.abs(this.aimX[c] - s.x);
+      if (far > 0.5 && d < near) { near = d; best = c; }
+    }
+    if (best >= 0) s.vx += clamp(((this.aimX[best] - s.x) / (this.aimY[best] - s.y)) * s.vy - s.vx, -s.home, s.home);
   }
   /** The first one on the way from here to there that this shot hasn't been through yet. */
   touch(x0, y0, x1, y1, fat, s) {
@@ -557,7 +569,7 @@ export class Fight {
     g.acc = (g.acc || 0) + d;
     // Every step up costs a little more than the one before.
     for (;;) {
-      const unit = TUNE.gate * g.u * this.might * (g.v < 0 ? 1 + this.s.red : 1) * (1 + 0.2 * (g.n || 0));
+      const unit = (TUNE.gate * g.u * this.might * (g.v < 0 ? 1 + this.s.red : 1) * (1 + 0.2 * (g.n || 0))) / (1 + this.s.talk);
       if (g.acc < unit) break;
       g.acc -= unit;
       g.n = (g.n || 0) + 1;
@@ -601,6 +613,7 @@ export class Fight {
       if (w > 1 && !q.h) { const need = Math.ceil(q.hp / Math.max(0.01, q.a ? Math.max(each - q.a, each * 0.22) : each)); if (need < w) w = need; }
       if (q.a && w > 1) for (let k = w; k > 0; k--) this.hurt(q, each, s.s); else this.hurt(q, each * w, s.s);
     }
+    if (crowd && this.gun.bits && q.dead && !s.bit) this.shatter(s, q);
     if (s.p > 0) { s.p--; (s.been ||= []).push(q.i); return true; }
     s.w -= w;
     if (s.w > 0) return true;
@@ -612,6 +625,15 @@ export class Fight {
       return true;
     }
     return false;
+  }
+
+  /** A bullet breaks up on whoever it finished off. Once is enough for anybody. */
+  shatter(s, q) {
+    s.bit = 1;
+    for (let i = 0; i < this.gun.bits; i++) {
+      const a = Math.atan2(s.vx, s.vy) + (i - (this.gun.bits - 1) / 2) * 0.34 * this.dice.range(0.7, 1.3);
+      this.shots.push({ x: q.x, y: q.y, vx: Math.sin(a) * 40, vy: Math.cos(a) * 40, d: s.d * 2, w: 1, p: 0, b: 0, t: 14, s: 'crowd', l: q.i, bit: 1, g: 1 });
+    }
   }
 
   // ---- The road

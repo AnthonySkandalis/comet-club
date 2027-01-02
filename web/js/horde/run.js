@@ -1,7 +1,7 @@
 // A run: the map, the cards, the camps and shops, the strange people by the side of the road, and what you walk away
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
-import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
+import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, PARTS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
 import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, placeOf, PERK_SLOTS, TUNE } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
@@ -174,7 +174,7 @@ export class Run {
   }
   meet(n) {
     const { st } = this;
-    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, place: this.place, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1 };
+    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, place: this.place, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1, ...(st.parts && { hard: 1 + TUNE.parts * st.parts }) };
     st.mods.foes = 0;
     st.now = { k: 'road' };
     st.saved = null;
@@ -201,7 +201,8 @@ export class Run {
     if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand, this.id, this.place); st.now = { k: 'map' }; }
     if (i.k === 'kiosk') this.shop(1);
     if (i.k === 'ambush') this.meet({ k: 'elite', scene: 'plain' });
-    if (i.k === 'relic' && !i.offers.length) this.next();
+    if (i.k === 'part') i.offers = this.spares();
+    if ((i.k === 'relic' || i.k === 'part') && !i.offers.length) this.next();
     if (i.k === 'deal') { st.picks += i.n; this.deal(i.rare); if (!st.cards) this.next(); }
   }
 
@@ -242,7 +243,7 @@ export class Run {
     if (kind !== 'fight') { b.grown++; if (kind === 'elite') stats.elites++; else { stats.bosses++; stats.slain.push(...slain); } }
     st.queue.push({ k: 'spoils', lines, kills: c.kills, lost: c.lost, joined: c.joined, tally: { ...f.tally }, secs: Math.round(f.t / 60), kind, gift: kind === 'fight' ? n.gift : '' });
     if (kind === 'fight') this.gift(n.gift);
-    if (kind === 'elite') { st.queue.push(this.souvenirs(3, 'elite')); st.queue.push({ k: 'deal', n: 1, rare: 1 }); }
+    if (kind === 'elite') { st.queue.push(this.souvenirs(3, 'elite')); st.queue.push({ k: 'deal', n: 1, rare: 1 }, { k: 'part' }); }
     if (kind === 'boss') this.loot();
     this.next();
   }
@@ -252,7 +253,8 @@ export class Run {
     const tier = Math.min(2, st.world + 1);
     const guns = asOf(GUNS, this.id).filter((g) => GUNS[g].tier === tier && g !== b.gun);
     if (st.world < 2 || (st.mode === 'daily' && GUNS[b.gun].tier < 2)) st.queue.push({ k: 'gun', offers: d.some(guns, 3) });
-    st.queue.push(this.souvenirs(3, 'boss'));
+    if (asOf(PARTS, this.id).length) st.parts = (st.parts || 0) + 1;
+    st.queue.push({ k: 'part' }, this.souvenirs(3, 'boss'));
     if (st.world === 2 && st.mode !== 'daily') { st.stats.wins = 1; st.score += 10000; st.queue.push({ k: 'won' }); } else st.queue.push(this.ahead);
   }
   /** Where the road goes from here. After the first world, and every third one after that, it forks. */
@@ -420,6 +422,8 @@ export class Run {
     }
     return { k: 'relic', offers, from };
   }
+  /** Three parts for the gun you have by now, out of the ones you don't have yet. */
+  spares() { const { b } = this, have = b.parts || []; return this.d('part').some(asOf(PARTS, this.id)).filter((p) => !have.includes(p) && !PARTS[p].no?.includes(b.gun)).slice(0, 3); }
   keep(id) {
     const { b } = this;
     b.relics.push(id);
@@ -427,13 +431,15 @@ export class Run {
     if (now?.crew) this.join(now.crew);
     if (now?.lives) b.lives += now.lives;
   }
-  /** Picks a souvenir, or a gun, or -1 for neither. */
+  /** Picks a souvenir, a part or a gun, or -1 for none of them. */
   pick(i) {
     const { st, b } = this;
     const { k, offers } = st.now;
-    if (k !== 'relic' && k !== 'gun') return;
+    if (k !== 'relic' && k !== 'gun' && k !== 'part') return;
     if (i >= 0 && !offers[i]) return;
-    if (k === 'relic') { if (i >= 0) this.keep(offers[i]); else b.cash += this.dear(20); }
+    if (i < 0 && k !== 'gun') b.cash += this.dear(20);
+    if (k === 'relic' && i >= 0) this.keep(offers[i]);
+    if (k === 'part' && i >= 0) b.parts = [...(b.parts || []), offers[i]];
     if (k === 'gun' && i >= 0) b.gun = offers[i];
     this.next();
   }

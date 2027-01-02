@@ -1,9 +1,9 @@
 // What every page of the game is made of: pictures of people, cards to pick from, and little numbers with an icon.
 import { h, sheet } from '../ui.js';
 import { icon, has } from './icons.js';
-import { portrait } from './scene.js';
-import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, TOP, RANKS, mid, both } from './data.js';
-import { statsOf, kitOf, needOf, headsOf, more, part, GAINS, gainOf, PERK_SLOTS } from './rules.js';
+import { portrait, gunName } from './scene.js';
+import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, PARTS, TOP, RANKS, mid, both } from './data.js';
+import { statsOf, kitOf, gunOf, needOf, headsOf, more, part, GAINS, gainOf, PERK_SLOTS } from './rules.js';
 
 /** A sheet that knows which game it belongs to. */
 export const note = (title, ...kids) => { const d = sheet(title, ...kids); d.classList.add('horde'); return d; };
@@ -41,7 +41,8 @@ export function pic(name, o = {}, now = false) {
 const TURN = { nana: -0.62, kiki: -0.6, lolly: -0.66, bouncer: 0.6, butcher: 0.3 };
 const POSE = {
   sp: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], leader: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], relic: (id, size, o) => ['r_' + id, { size, tall: 1.2, yaw: 0.1, scale: 1.02, ...o }],
-  gun: (id, size, o) => ['gun_' + id, { size, tall: 2.1, yaw: 1.05, fit: 1, ...(id === 'crossbow' && { above: 0.78, yaw: 0.8 }), ...o }], // from the side a crossbow is a rifle
+  part: (id, size, o) => ['p_' + id, { size, tall: 2.6, yaw: id === 'satnav' ? 3.6 : 0.9, fit: 1, ...o }], // that one looks at whoever holds the gun
+  gun: (id, size, { parts, ...o } = {}) => [gunName({ parts }, id), { size, tall: 2.1, yaw: 1.05, fit: 1, ...(id === 'crossbow' && { above: 0.78, yaw: 0.8 }), ...o }], // from the side a crossbow is a rifle
 };
 const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, doll: 1.4 };
 export const face = (kind, id, size, o = {}) => pic(...POSE[kind](id, size, o));
@@ -65,9 +66,9 @@ export const pips = (lv, to = lv, top = TOP) => h('span.pips', { role: 'img', 'a
 export const bar = (k, cls = '') => h(`span.bar${cls}`, {}, h('i', { style: { '--k': String(Math.max(0, Math.min(1, k))) } }));
 /** What a gun is good for, out of ten. The mark on each bar is the one they have now. */
 export function aim(b, g) {
-  const d = GUNS[g], now = GUNS[b.gun], perk = d.with, lost = (d.no || []).filter((p) => b.perks[p]).map((p) => PERKS[p].name);
+  const d = gunOf(b, g), now = gunOf(b), perk = d.with, lost = [...(d.no || []).filter((p) => b.perks[p]).map((p) => PERKS[p].name), ...(b.parts || []).filter((p) => PARTS[p]?.no?.includes(g)).map((p) => PARTS[p].name)];
   const row = (name, get) => { const n = get(d), was = get(now); return [h('small', {}, name), h('span.bar.to', { style: { '--at': String(was / 10) } }, h('i', { style: { '--k': String(n / 10) } })), h(`b${n > was ? '.more' : n < was ? '.less' : ''}`, {}, String(n))]; };
-  return h('span.under.aim', {}, row('Bosses', (x) => x.bosses), row('Hordes', (x) => x.hordes), row('Reach', (x) => Math.round(x.range / 3.3)), perk && h('small.with', {}, icon(b.perks[perk] ? 'tick' : 'star'), `Goes well with ${PERKS[perk].name}`), lost.length > 0 && h('small.with', {}, icon('cross'), `Gets nothing out of your ${both(lost)}`));
+  return h('span.under.aim', {}, row('Bosses', (x) => x.bosses), row('Hordes', (x) => x.hordes), row('Reach', (x) => Math.min(10, Math.round(x.range / 3.3))), perk && h('small.with', {}, icon(b.perks[perk] ? 'tick' : 'star'), `Goes well with ${PERKS[perk].name}`), lost.length > 0 && h('small.with', {}, icon('cross'), `Gets nothing out of your ${both(lost)}`));
 }
 /** Something to choose: a picture, a name, what it does, and something on the right. */
 export const option = ({ art, name, text, tag, foot, side, cls = '', ...props }) => h(`button.offer${cls}`, { type: 'button', ...props },
@@ -178,6 +179,7 @@ export function crewSheet(run) {
   note('Your crew',
     h('div.member.boss', {}, h('div.top3', {}, face('leader', b.leader, 60, b.rank >= 10 ? { gold: 1 } : {}), h('span', {}, h('b', {}, L.name), h('small', {}, `Rank ${b.rank}. ${plus.says}`), h('small', {}, h('b', {}, `${L.ult.name}: `), b.rank >= 7 ? `${L.ult.says} ${L.ult.more}` : L.ult.says)))),
     h('p', {}, `${count(b.crew, 'person', 'people')} with ${GUNS[b.gun].name.toLowerCase()}. ${GUNS[b.gun].says}`),
+    b.parts?.length > 0 && h('section', {}, h('h3', {}, 'On every gun'), h('ul.perks', {}, b.parts.filter((p) => PARTS[p]).map((p) => h('li', {}, face('part', p, 40), h('span', {}, h('b', {}, PARTS[p].name), PARTS[p].no?.includes(b.gun) ? 'Does nothing for the gun you have now.' : PARTS[p].says))))),
     b.sp.length > 0 && h('section', {}, h('h3', {}, `Specialists, ${b.sp.length} of ${statsOf(b).slots}`), b.sp.map(learn)),
     b.duos.length > 0 && h('section', {}, h('h3', {}, 'Duos'), h('ul.perks', {}, b.duos.map((d) => h('li', {}, icon('people'), h('span', {}, h('b', {}, DUOS[d].name), DUOS[d].says))))),
     Object.keys(b.perks).length > 0 && h('section', {}, h('h3', {}, `Perks, ${Object.keys(b.perks).length} of ${PERK_SLOTS}`), h('ul.perks', {}, Object.entries(b.perks).map(([p, n]) => h('li', {}, icon(p), h('span', {}, h('b', {}, PERKS[p].name), PERKS[p].says, h('small', {}, `${GAINS[p][0]}: ${gainOf(b, p)}`)), pips(n))))),

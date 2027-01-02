@@ -65,6 +65,7 @@ export const DEEDS = {
   rank1: deed('Promotion', 'Get a leader to rank five.', 5, (T) => T.rank, { tins: 200 }),
   rank2: deed('Golden Handshake', 'Get a leader to rank ten.', 10, (T) => T.rank, { tins: 800 }),
   home: deed('Home Improvement', 'Finish something in the hideout.', 1, (T) => T.done, { tins: 150 }),
+  parts: deed('Some Assembly Required', 'Have six parts on your gun at once.', 6, (T) => T.best.parts, { tins: 150 }),
 };
 const locked = { sp: new Set(), leader: new Set(), relic: new Set() };
 for (const d of Object.values(DEEDS)) for (const k in locked) if (d.gives[k]) locked[k].add(d.gives[k]);
@@ -179,12 +180,13 @@ export function settle(m, st) {
   const pets = ['gamer', 'dogwalker', 'beekeeper'].every((id) => b.sp.some((x) => x.id === id));
   // The road of the day has shorter worlds and gets steep sooner, so how far you got there doesn't count for this.
   m.best = most(m.best, {
-    most: s.most, level: s.level, held: s.held || 0, elites: s.elites, evo: s.evo, duo: s.duo, alone: s.alone || 0, pets: pets ? 1 : 0, roads: s.roads,
+    most: s.most, level: s.level, held: s.held || 0, elites: s.elites, evo: s.evo, duo: s.duo, alone: s.alone || 0, pets: pets ? 1 : 0, roads: s.roads, parts: b.parts?.length || 0,
     ...(st.mode === 'daily' ? { daily: st.score } : { stops, score: st.score }), ...(s.wins && !fair ? { threat: st.threat + 1 } : {}), ...(s.wins && b.gun === 'pistol' ? { pistols: 1 } : {}),
   });
   const see = (k) => { m.seen[k] = 1; };
   for (const z in s.seen) see('z.' + z);
   for (const r of b.relics) see('r.' + r);
+  for (const p of b.parts || []) see('p.' + p);
   for (const x of b.sp) { see('s.' + x.id); if (x.evo) see('l.' + x.id); }
   for (const d of b.duos) see('d.' + d);
   for (const k of s.gone || []) see(k); // whoever went into the machine

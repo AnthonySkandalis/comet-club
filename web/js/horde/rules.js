@@ -1,5 +1,5 @@
 // What the fight, the run and the pages all need to know: dice that can be saved, and what a crew adds up to.
-import { SPECIALISTS, PERKS, RELICS, LEADERS, HIDEOUT, THREATS, RANKS, DUOS, ROWS, TOP } from './data.js';
+import { SPECIALISTS, PERKS, RELICS, LEADERS, HIDEOUT, THREATS, RANKS, DUOS, GUNS, PARTS, ROWS, TOP } from './data.js';
 
 /** Random numbers with a memory of one whole number, so they can be put away in the middle of a road. */
 export class Dice {
@@ -47,7 +47,7 @@ export const HORDE_EPOCH = '2026-12-30';
  * road that somebody has already taken never changes, and a friend who comes later gets the same one. A road with a name
  * keeps what there was on EDITION. On your own there is everything at once.
  */
-export const EDITION = '2027-01-02';
+export const EDITION = '2027-01-04';
 /** What there is of a table for the road `id`, its date or its code. `ids` is for when only some of it counts. */
 export const asOf = (table, id, ids = Object.keys(table)) => { const day = !id ? '9' : /^\d{4}-/.test(id) ? id : EDITION; return ids.filter((k) => !(table[k].since > day)); };
 /** Which of the WORLDS that is, this far up the road. After the first one you choose, and after the third it all starts again. */
@@ -68,6 +68,7 @@ export const TUNE = {
   boss: 68, // seconds of might
   late: 1.2, // and past the third world
   harder: 0.22, // more health for every threat level
+  parts: 0.12, // and for every boss that left you something for your gun
   dear: 0.08, // what everything costs and pays more with every stop
 };
 const LATE = ROWS * 3;
@@ -102,8 +103,20 @@ const BASE = {
   hazard: 0, warn: 0, speed: 0, luck: 0, gate: 0, door: 0, crate: 0, giant: 0, slow: 0, cap: 80, slots: 5, cards: 0, camp: 0, campX: 0,
   start: 0, after: 0, rent: 0, shop: 0, tins: 0, foe: 0, more: 0, bite: 0, red: 0, bossX: 0, traits: 0, hand: 0, duel: 0, free: 0,
   swear: 0, slip: 0, photo: 0, lonely: 0, twice: 0, gnome: 0, pets: 0, sick: 0, keep: 0, watch: 0, turn: 0, ready: 0, grow: 0, copy: 0,
-  nocamp: 0, money: 0, rerolls: 0, bans: 0, lives: 0,
+  nocamp: 0, money: 0, rerolls: 0, bans: 0, lives: 0, talk: 0,
 };
+/** The parts that do something for a gun. */
+export const fitting = (b, gun = b.gun) => (b.parts || []).filter((p) => PARTS[p] && !PARTS[p].no?.includes(gun));
+/** The crowd's gun, with everything that has been screwed onto it. */
+export function gunOf(b, id = b.gun) {
+  const g = { n: 1, ...GUNS[id] };
+  for (const p of fitting(b, id)) {
+    const { gun, total } = PARTS[p], { n } = g;
+    for (const k in gun) g[k] = op(g[k] ?? 0, gun[k]);
+    if (total) g.dmg *= (total * n) / g.n;
+  }
+  return g;
+}
 /** Everything a crew has, added up. Percentages stay what they are: 0.15 is 15% more. */
 export function statsOf(b) {
   const s = { ...BASE };
@@ -111,6 +124,7 @@ export function statsOf(b) {
   // What a run from another version has and this one doesn't know is worth nothing, but it's no reason to fall over.
   for (const p in b.perks) add(PERKS[p]?.per, b.perks[p]);
   for (const r of b.relics) add(RELICS[r]?.s);
+  for (const p of fitting(b)) add(PARTS[p].s);
   for (const u in b.up) if (b.up[u]) add(HIDEOUT[u]?.s, b.up[u]);
   for (let i = 0; i < Math.min(b.threat, THREATS.length); i++) add(THREATS[i].s);
   s.foe += TUNE.harder * b.threat;

@@ -5,6 +5,9 @@
 // ---- of ten: how much of it a boss feels, and how well it keeps the others away. A test fires them all to see if that's true.
 // ---- `with` is the perk that suits it best, `no` are the ones it gets nothing out of.
 
+/** From when on the second edition counts, on the roads that everybody gets: see asOf in rules.js. A Monday, like every week. */
+const SECOND = '2027-01-04';
+
 export const GUNS = {
   pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing. One bullet, one zombie.', bosses: 1, hordes: 1, dmg: 10, rate: 2.2, range: 23 },
   smg: { name: 'Submachine guns', tier: 1, says: 'More than twice as many bullets. Not all of them are careful.', bosses: 4, hordes: 4, dmg: 15, rate: 5, range: 20, wild: 0.06 },
@@ -15,6 +18,27 @@ export const GUNS = {
   crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies. The last one is hit as hard as the first.', no: ['pierce', 'bounce'], bosses: 9, hordes: 10, dmg: 66, rate: 1.1, range: 33, pierce: 4 },
   flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whoever it hits, and whoever is standing next to them. The bigger your crowd, the hotter.', with: 'fire', bosses: 8, hordes: 8, dmg: 52, rate: 1.5, range: 24, burn: 0.32, lick: 1.3 },
   potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why. Helmets, buckets and shields don\u2019t help.', with: 'blast', bosses: 5, hordes: 10, dmg: 31.5, rate: 1.05, range: 23, blast: 1.05 },
+};
+
+// ---- Parts: what elites and bosses leave lying around, for the crowd's guns. They go along to every gun after this one.
+// ---- `gun` changes its numbers, `s` is like a souvenir's, and `no` are the guns that get nothing out of it. Whatever adds a
+// ---- bullet says in `total` what all of them together are worth, next to what it was.
+
+export const PARTS = {
+  drainpipe: { since: SECOND, name: 'Drainpipe', says: 'Shoots 20% further, and hits 8% harder.', gun: { range: '*1.2', dmg: '*1.08' } },
+  belt: { since: SECOND, name: 'Conveyor Belt', says: 'Shoots 15% faster. It\u2019s from the third checkout on the left.', gun: { rate: '*1.15' } },
+  weights: { since: SECOND, name: 'Fishing Weights', says: 'Hits a third harder, but shoots 13% slower.', gun: { dmg: '*1.33', rate: '*.87' } },
+  second: { since: SECOND, name: 'Second Barrel', says: 'One more bullet with every shot. They\u2019re all a little lighter.', gun: { n: '+1' }, total: 1.14, no: ['flare'] },
+  needles: { since: SECOND, name: 'Knitting Needles', says: 'One bullet in four goes through one more zombie.', s: { pierce: 0.25 }, no: ['crossbow'] },
+  rubber: { since: SECOND, name: 'Rubber Bands', says: 'One bullet in four bounces on to somebody else.', s: { bounce: 0.25 }, no: ['crossbow'] },
+  icepack: { since: SECOND, name: 'Ice Pack', says: 'One bullet in three is ice cold. That makes them slow, and in the end it freezes them.', s: { cold: 0.33, coldX: 0.1 } },
+  matches: { since: SECOND, name: 'Box of Matches', says: 'Now and then a bullet starts a fire. The bigger your crowd, the hotter.', s: { fire: 0.07, fireX: 0.1 }, no: ['flare'] },
+  glove: { since: SECOND, name: 'Boxing Glove', says: 'Hits 6% harder, and whoever gets hit takes a step back.', gun: { push: '+.35', dmg: '*1.06' } },
+  poppers: { since: SECOND, name: 'Party Poppers', says: 'One bullet in ten explodes.', gun: { pop: 0.1 }, no: ['potato'] },
+  grater: { since: SECOND, name: 'Cheese Grater', says: 'A bullet that finishes somebody off flies on in four pieces, each twice as sharp.', gun: { bits: 4 } },
+  satnav: { since: SECOND, name: 'Satnav', says: 'Bullets turn off towards whoever is nearest, and hit 6% harder. You still have to drive.', gun: { home: 3, dmg: '*1.06' } },
+  opera: { since: SECOND, name: 'Opera Glasses', says: '7% more critical hits, and the big ones take 10% more damage.', s: { crit: 0.07, giant: 0.1 } },
+  bell: { since: SECOND, name: 'Bicycle Bell', says: 'Gates go up 35% faster when you shoot at them.', s: { talk: 0.35 } },
 };
 
 // ---- Specialists: ordinary people who are very good at one thing. Five levels, and one last step (evo) for whoever

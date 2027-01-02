@@ -1,6 +1,6 @@
 // Everybody and everything on the road, made of clay. A model is only made when somebody asks for it.
 import { Clay, GLOW } from './clay.js';
-import { TRINKETS, STANDS, YARD } from './trinkets.js';
+import { TRINKETS, STANDS, YARD, PIECES } from './trinkets.js';
 
 const INK = '#1D1430';
 const SKIN = ['#F6C49A', '#C98A5B', '#8A5636', '#FFD9BC', '#E3A272', '#5F3A26'];
@@ -94,6 +94,8 @@ FOLK.forEach((o, i) => { M['folk' + i] = () => { const k = person(o); if (i === 
 /** What the crowd holds: the same place for everybody. */
 const held = (fn) => () => { const k = new Clay(); k.on('body').at(0, 0.645, -0.36); fn(k); k.home(); return k; };
 const G1 = '#3B3550', G2 = '#8C86A6', WOOD = '#A8623A';
+/** Where every barrel ends, and how high it is: that's where the parts go. */
+const END = { pistol: [-0.22, 0.05], smg: [-0.4, 0.03], rifle: [-0.68, 0.04], sawnoff: [-0.38, 0.03], nailgun: [-0.36, 0.04], assault: [-0.6, 0.03], crossbow: [-0.44, 0.05], flare: [-0.36, 0.04], potato: [-0.58, 0.05] };
 Object.assign(M, {
   gun_pistol: held((k) => k.paint(G1).box(0, -0.02, -0.08, 0.07, 0.085, 0.27).paint(G2).box(0, 0.045, -0.09, 0.06, 0.04, 0.25)),
   gun_smg: held((k) => k.paint(G1).box(0, -0.03, -0.1, 0.085, 0.11, 0.38).box(0, -0.18, -0.12, 0.06, 0.17, 0.08).paint(G2).tube(0, 0.03, -0.28, 0, 0.03, -0.4, 0.03)),
@@ -491,14 +493,18 @@ function house(c, d) {
 
 for (const id in TRINKETS) M['r_' + id] = () => { const k = new Clay(); TRINKETS[id](k); return k; };
 for (const id in STANDS) M['e_' + id] = () => { const k = new Clay(); STANDS[id](k); return k; };
+for (const id in PIECES) M['p_' + id] = () => { const k = new Clay(); k.at(0, 0.5, 0, 0, 0, 0, 3); PIECES[id](k, -0.2, 0); k.home(); return k; };
 for (const id in YARD) M['y_' + id] = () => { const k = new Clay(); YARD[id](k); return k; };
 
-/** Makes one. 'bar:5' is a bar of five wide. Throws when there is no such thing, because that is a typing mistake. */
+/** Makes one. 'bar:5' is a bar of five wide, and 'gun_smg+bell' has a bell on it. Throws when there is no such thing, because that is a typing mistake. */
 export function model(name, fine = 1) {
-  const [what, size] = name.split(':');
+  const [whole, size] = name.split(':'), [what, ...parts] = whole.split('+');
   if (!M[what]) throw new Error('no model called ' + name);
   Clay.fine = fine;
-  const m = M[what](Number(size) || 1).home().bake({ pane: { line: 0, shadow: 0 }, ad: { shadow: 0 }, shield: { shadow: 0 } }[what]);
+  const k = M[what](Number(size) || 1);
+  // A hundred people carry these, so from afar they are as simple as they can be.
+  if (parts.length) { if (fine < 1) k.q = 0.4; k.on('body').at(0, 0.645, -0.36); for (const p of parts) PIECES[p]?.(k.fine(false), ...END[what.slice(4)]); }
+  const m = k.home().bake({ pane: { line: 0, shadow: 0 }, ad: { shadow: 0 }, shield: { shadow: 0 } }[what]);
   Clay.fine = 1;
   return m;
 }
