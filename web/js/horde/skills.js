@@ -50,6 +50,7 @@ const WORK = {
         const c = f.crit(k.crit, k.critX), d = k.dmg * f.skillD * c * (o === q ? 1 : 0.3); // the others are only in the way
         if (f.struck) { if (o === q) f.say('crit', { x: o.x, y: o.y, d: Math.round(d), who: 'birdwatcher' }); if (f.duo.has('silver')) f.push(o, 1.5); }
         f.hurt(o, d, 'birdwatcher', 1);
+        if (f.duo.has('omen') && !o.dead && !(o.doom > f.t)) tell(f, o);
       }
       f.say('beam', { x, y, x2: x + dx * (len + 14), y2: y + dy * (len + 14), who: 'birdwatcher' });
     }
@@ -189,7 +190,72 @@ const WORK = {
     w.cd = k.cd;
     for (let i = 0, n = k.n * each(f); i < n; i++) lob(f, 'tar', 'roadworker', x, y, (i && f.busiest(k.r, 26, 4)) || q, 0.7 + i * 0.1, { r: k.r * (1 + f.s.area), d: k.dmg * f.skillD, slow: k.slow, life: k.life });
   },
+  cannonball(f, k, w, x, y) {
+    if (w.out) return; // he has to be back before he can go again
+    if ((w.cd -= DT * f.rate) > 0) return;
+    const q = f.busiest(k.r, 30 * f.reach, 4);
+    if (!q) return;
+    w.cd = k.cd;
+    w.out = 1;
+    launch(f, { k: 'man', who: 'cannonball', r: k.r, d: k.dmg * f.skillD * (1 + f.s.twice), low: k.low, hops: k.hops }, x, y, q, 0.72);
+    f.say('cannon', { x, y });
+  },
+  fortune(f, k, w, x, y) {
+    if ((w.cd -= DT * f.rate) > 0) return;
+    const been = [], far = 30 * f.reach, not = (o) => been.includes(o.i) || o.doom > f.t;
+    for (let i = 0, n = k.n * each(f); i < n; i++) {
+      // The toughest one first, and then whoever is closest. Whoever is big enough can have it more than once.
+      const q = (i ? f.nearest(x, y + 3, far, not) : f.toughest(far, not)) || f.toughest(far, (o) => !o.h);
+      if (!q) break;
+      been.push(q.i);
+      tell(f, q);
+    }
+    if (been.length) { w.cd = k.cd; f.say('cards', { x, y }); }
+  },
+  magician(f, k, w, x, y) {
+    if ((w.hat = (w.hat ?? 1) - DT) <= 0) {
+      const q = f.nearest(x, y, 26, (o) => o.h);
+      if (q) { w.hat = k.every; rabbit(f, q, k.more); }
+    }
+    if ((w.cd -= DT * f.rate) > 0) return;
+    const q = f.nearest(x, y, 24 * f.reach);
+    if (!q) return;
+    w.cd = k.cd;
+    const n = k.n * each(f), a = aim(f, q, x, y, 30);
+    for (let i = 0; i < n; i++) f.bullet('magician', x, y + 0.3, a + (i - (n - 1) / 2) * 0.13, k.dmg * f.skillD, { v: 30, range: 26 * f.reach, pierce: 2 });
+  },
 };
+
+/** Somebody is told how it ends. `left` is how often it can be passed on from there. */
+function tell(f, q, left) {
+  const k = f.kits.fortune;
+  if (!k) return;
+  q.doom = f.t + Math.round(k.wait * 60);
+  f.soon(k.wait, 'doom', q.i, left ?? k.pass);
+}
+/** And then it does. If they didn't live to see it, somebody else does. */
+export function doom(f, i, left) {
+  const k = f.kits.fortune, was = f.ids.get(i), q = was && !was.dead && !was.ghost ? was : f.nearest(f.x, 7, 30);
+  if (!k || !q) return;
+  const { x, y } = q, d = k.dmg * f.skillD * f.crit();
+  f.say('doom', { x, y, r: q.r });
+  const over = f.hurt(q, d, 'fortune', 1);
+  if (k.r) f.around(x, y, k.r * (1 + f.s.area), (o) => { if (o !== q) f.hurt(o, d * 0.45, 'fortune', 1); });
+  if (over && left > 0) for (let n = 0; n < 2; n++) { const o = f.nearest(x, y, 6, (o) => o.doom > f.t); if (o) tell(f, o, left - 1); }
+}
+/** It doesn't matter how tough they were. `more` of the others go along, each of them next to the one before. */
+function rabbit(f, q, more) {
+  const gone = (o) => { o.poof = 1; if (!f.hurt(o, (o.hp + 1) * 1e6, 'magician', 1)) { o.poof = 0; return; } f.air.push({ k: 'rabbit', x: o.x, y: o.y, to: o.x < 0 ? -1 : 1, t: 0 }); f.say('poof', { x: o.x, y: o.y }); };
+  const { x, y } = q;
+  gone(q);
+  if (f.duo.has('cat')) f.around(x, y, 1.5, (o) => { if (!(o.doom > f.t)) tell(f, o); });
+  if (f.duo.has('vanishing')) for (const o of f.z.filter((o) => o.ice > 0 && !o.h && !o.dead && o.y > 0 && o.y < 40).slice(0, 2)) gone(o);
+  for (let at = q; more > 0 && at; more--) { at = f.nearest(at.x, at.y, 2, (o) => o.h); if (at) gone(at); }
+}
+/** Off he goes. */
+function launch(f, a, x, y, to, secs) {
+  f.air.push({ ...a, i: ++f.id, x, y, x0: x, y0: y, x1: clamp(to.x, -4.6, 4.6), y1: Math.max(2, to.y - coming(f, to) * secs), t: 0, T: Math.round(secs * 60) });
+}
 
 /** A flamethrower and an ice cream machine are the same thing, really. */
 function spray(f, k, w, x, y, fn) {
@@ -356,7 +422,7 @@ const FLY = {
       if (q.sawn > f.t) return;
       q.sawn = f.t + 14;
       const cold = f.duo.has('cuts') && a.who === 'carpenter';
-      f.hurt(q, a.d * f.crit() * (cold && (q.chill > 0.05 || q.ice > 0) ? 2 : 1), a.who, 1);
+      f.hurt(q, a.d * f.crit() * (cold && (q.chill > 0.05 || q.ice > 0) ? 2 : 1) * (q.h && f.duo.has('half') ? 3 : 1), a.who, 1);
       if (cold && !q.dead) f.chill(q, 0.25 * (1 + f.s.coldX), 'icecream');
     });
     for (const o of f.things) if (o.hp > 0 && !((o.sawn || 0) > f.t) && Math.hypot(o.x - a.x, o.y - a.y) < a.r + o.w) { o.sawn = f.t + 14; f.dent(o, a.d); }
@@ -382,6 +448,30 @@ const FLY = {
     a.q = next.i;
     return true;
   },
+  man(f, a) {
+    const k = ++a.t / a.T;
+    a.x = a.x0 + (a.x1 - a.x0) * k;
+    a.y = a.y0 + (a.y1 - a.y0) * k;
+    if (a.low) f.around(a.x, a.y, 0.9, (q) => { if (q.flown !== a.i) { q.flown = a.i; f.hurt(q, a.d * 0.4, a.who, 1); } });
+    if (k < 1) return true;
+    f.boom(a.x, a.y, a.r, a.d * f.crit(), a.who);
+    if (f.duo.has('opening') && f.kits.fireworks) { const { r, dmg } = f.kits.fireworks; for (let i = 0; i < 3; i++) f.air.push({ k: 'rocket', who: 'fireworks', x: a.x, y: a.y, vx: (i - 1) * 9, vy: 9, q: 0, r, d: dmg * f.skillD, stars: 0, t: 0 }); }
+    if (f.duo.has('net') && f.bitten > 0) { const n = Math.min(2, f.bitten); f.bitten -= n; f.join(n); f.say('cured', { n }); }
+    const to = a.hops > 0 && f.busiest(a.r, 32, 4);
+    if (to) { const { k: _, x, y, ...rest } = a; launch(f, { ...rest, k: 'man', hops: a.hops - 1 }, x, y, to, 0.5); return false; }
+    Object.assign(a, { k: 'back', t: 0 });
+    return true;
+  },
+  /** And home on foot. */
+  back(f, a) {
+    const dx = f.x - a.x, dy = -a.y, far = Math.hypot(dx, dy) || 1, go = 15 * f.rate * DT;
+    a.x += (dx / far) * go;
+    a.y += (dy / far) * go;
+    if (++a.t < 240 && far > 1) return true;
+    if (f.w.cannonball) f.w.cannonball.out = 0;
+    return false;
+  },
+  rabbit(f, a) { a.t++; a.x += a.to * 5 * DT; a.y += (Math.sin(a.t * 0.2) - 2) * DT; return Math.abs(a.x) < 7 && a.t < 150; },
   roller(f, a) {
     a.y += 9 * DT;
     for (const q of f.z) if (!q.dead && q.rolled !== a.i && Math.abs(q.x - a.x) < 1.5 + q.r * 0.5 && Math.abs(q.y - a.y) < 1.1 + q.r) { q.rolled = a.i; f.hurt(q, a.d, a.who, 1); if (!q.dead) f.push(q, 3); }

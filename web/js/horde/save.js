@@ -2,7 +2,7 @@
 // People play on more than one device, so nothing in here is ever overwritten. Every device counts for itself, the
 // highest level of everything wins, and what is left in the tin is worked out from there. Merging twice does no harm.
 import { SPECIALISTS, RELICS, LEADERS, HIDEOUT, THREATS, ZOMBIES, EVENTS, DUOS } from './data.js';
-import { costOf, rankOf, statsOf } from './rules.js';
+import { costOf, rankOf, statsOf, placeOf } from './rules.js';
 
 export const FIRST = { leaders: ['sarge', 'nana', 'kiki'], sp: ['farmer', 'bouncer', 'birdwatcher', 'pitcher', 'chef', 'nurse', 'electrician', 'gamer', 'dogwalker'] };
 
@@ -19,6 +19,9 @@ export const DEEDS = {
   evo1: deed('The Last Step', 'Teach somebody their last step.', 1, (T) => T.n.evo, { sp: 'beekeeper' }),
   night: deed('Night Shift', 'Reach Mount Misery.', 15, (T) => T.best.stops, { sp: 'roadworker' }),
   level1: deed('Further Education', 'Reach level 40 in one run.', 40, (T) => T.best.level, { sp: 'lecturer' }),
+  fair: deed('All the Fun of It', 'Go to the Funfair.', 1, (T) => T.has('g.3'), { sp: 'cannonball' }),
+  show: deed('The Show Must Go On', 'Beat a boss of the Funfair.', 1, (T) => T.has('b.ringmaster') || T.has('b.bigwheel'), { sp: 'magician' }),
+  stranger: deed('A Tall Dark Stranger', 'See twelve different events.', 12, (T) => T.seen('e'), { sp: 'fortune' }),
   // Leaders
   runs: deed('Work Experience', 'Finish three runs, however they end.', 3, (T) => T.n.runs, { leader: 'tim' }),
   roads1: deed('Stop, Look, Listen', 'Get through twelve roads in one run.', 12, (T) => T.best.roads, { leader: 'lolly' }),
@@ -198,6 +201,7 @@ export function settle(m, st) {
   for (const k of s.gone || []) see(k); // whoever went into the machine
   for (const x of s.slain) see('b.' + x);
   for (const t of st.told || []) see('e.' + t);
+  for (const [world] of st.been) see('g.' + placeOf(st, world));
   if (s.wins) see('w.' + b.leader);
   if (s.wins && !fair) m.best['w.' + b.leader] = Math.max(m.best['w.' + b.leader] || 0, st.threat + 1);
   const deeds = reward(m);

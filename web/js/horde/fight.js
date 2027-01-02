@@ -9,7 +9,7 @@
 import { SPECIALISTS, TOP } from './data.js';
 import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, gunOf, headsOf, RECRUIT, NO_ROOM } from './rules.js';
 import { plan, DT, R, PACE, FAR } from './road.js';
-import { skills, travel, trick } from './skills.js';
+import { skills, travel, trick, doom } from './skills.js';
 import { spawn, walk, fell } from './foes.js';
 import { arrive, healthOf, healthy } from './bosses.js';
 
@@ -312,6 +312,7 @@ export class Fight {
     if (s.sick && (q.chill > 0.05 || q.fire > 0)) d *= 1 + s.sick;
     if (q.ice > 0 && this.kits.icecream?.brittle) d *= 1 + this.kits.icecream.brittle;
     if (q.marked >= this.t - 1) d *= 1.4;
+    if (q.safe >= this.t - 1) d *= 0.5;
     if (this.until.stunned > this.t) d *= 1.5;
     if (q.guard) d *= 1 - q.guard;
     d *= this.tired;
@@ -412,6 +413,7 @@ export class Fight {
     if (o.k === 'barrel') { this.boom(o.x, o.y, 2.7, 95 * this.tough + this.might * 0.12, 'other', 1); return; }
     if (o.k === 'wreck') { this.say('wrecked', { x: o.x, y: o.y, look: o.look }); this.boom(o.x, o.y, 3.4, 120 * this.tough + this.might * 0.15, 'other', 1); return; }
     if (o.k === 'cross') { this.say('open', { x: o.x, y: o.y, what: 'cross', n: 1 }); return; }
+    if (o.k === 'glass') { this.say('shatter', { x: o.x, y: o.y }); return; }
     this.say('open', { x: o.x, y: o.y, what: o.what, n: o.n });
     this.give(o.what, o.n, o.x, o.y);
   }
@@ -435,12 +437,12 @@ export class Fight {
     this.learn(q.c * 1.6);
     if (this.dice.chance(0.03)) this.earn(1 + this.spec.depth * 0.04, q.x, q.y);
     if (this.until.evict > this.t && count.rent < 30) { count.rent++; this.earn(1, q.x, q.y); }
-    if (q.c && !q.h) { this.graves.push([this.t, q.k, q.x, q.y + this.far]); if (this.graves.length > 30) this.graves.shift(); }
+    if (q.c && !q.h && !q.poof) { this.graves.push([this.t, q.k, q.x, q.y + this.far]); if (this.graves.length > 30) this.graves.shift(); }
     if (s.gnome && ++count.gnome >= s.gnome) { count.gnome = 0; this.soon(0.06, 'boom', q.x, q.y, 2, 32 * this.tough * this.worn + this.might * 0.12, 'gnome', 1); }
     if (s.recruit && (count.word += q.c * s.recruit) >= RECRUIT) { count.word -= RECRUIT; this.join(1, q.x, q.y); }
     if (this.kits.nurse?.cure && !q.h && ++count.cure >= this.kits.nurse.cure) { count.cure = 0; this.join(1, q.x, q.y); }
     if (s.turn && !q.h && this.dice.chance(s.turn)) this.turn(q.x, q.y, q.k);
-    this.say('dead', { i: q.i, x: q.x, y: q.y, z: q.k, r: q.r, h: q.h, who, ice: q.ice > 0, fire: q.fire > 0 });
+    this.say('dead', { i: q.i, x: q.x, y: q.y, z: q.k, r: q.r, h: q.h, who, ice: q.ice > 0, fire: q.fire > 0, poof: q.poof });
     fell(this, q, who);
   }
   /** What hits as hard as the zombies are tough wears off past the third world, or some crews would never get to the end. */
@@ -663,6 +665,7 @@ export class Fight {
       if (o.k === 'barrel') { o.gone = 1; this.say('boom', { x: o.x, y: o.y, r: 2.2, who: 'barrel' }); this.lose(this.harm(3), o.x, o.y, 'barrel'); }
       if (o.k === 'wreck' && this.t % 14 === 0 && !(o.took > 2) && this.caught({ shape: 'disc', x: o.x, y: o.y, r: o.w })) { o.took = (o.took || 0) + 1; this.lose(1, o.x, Math.max(0, o.y), 'wreck'); }
       if (o.k === 'crate' && o.y < near * 0.7) { o.gone = 1; this.say('smash', { x: o.x, y: o.y }); }
+      if (o.k === 'glass' && o.y < near * 0.7) { o.gone = 1; this.say('shatter', { x: o.x, y: o.y }); }
     }
     this.things = this.things.filter((o) => !o.gone && o.y > -9);
   }
@@ -752,6 +755,7 @@ export class Fight {
     for (const o of this.zones) {
       if (this.on('stop')) break;
       if (o.by && !this.ids.has(o.by)) { o.t = 0; o.off = 1; continue; } // whoever was about to do it no longer can
+      if (o.vx) o.x += o.vx;
       if (--o.t > 0) continue;
       this.say('land', { shape: o.shape, x: o.x, y: o.y, r: o.r, x2: o.x2, y2: o.y2, look: o.look });
       const n = this.toll(o);
@@ -775,6 +779,7 @@ export class Fight {
     }
   }
   call(k, x, y, o) { spawn(this, k, x, y, o); }
+  doom(...how) { doom(this, ...how); }
 
   // ---- One tick
 

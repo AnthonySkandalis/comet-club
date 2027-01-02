@@ -13,6 +13,8 @@ const FULL = Object.fromEntries(ids(HIDEOUT).map((h) => [h, HIDEOUT[h].top]));
 /** A crew in the middle of a run. */
 const crew = (o = {}) => ({ ...begin({ seed: 1, leader: 'sarge' }).b, crew: 40, sp: [{ id: 'bouncer', lv: 3, evo: 0 }], ...o });
 const spec = (o = {}) => ({ seed: 7, depth: 6, world: 0, kind: 'fight', scene: 'plain', boss: '', first: 0, ...o });
+/** The fair is where the Docks would have been. */
+const FAIR = { world: 1, place: 3 }, at = (place) => (place > 2 ? FAIR : { world: place });
 /** What has to be true at every moment of a fight. */
 function sound(f) {
   const { b } = f;
@@ -57,10 +59,10 @@ function lab(o = {}, s = {}) {
 const tick = (f, secs, fn) => { for (let t = 0; t < secs * 60; t++) { f.ups = 0; f.tail = 0; fn?.(t); f.step(); } };
 const HOW = { walking() {}, frozen(f, q) { q.ice = 1; }, stunned(f, q) { q.stun = 1; }, 'in front of a red light': (f) => f.last('stop', 1) };
 
-test('the two at the end of the last world leave you a moment in which every shot counts for more', () => {
-  for (const boss of ['tank', 'zero']) {
+test('the two at the end of the last world leave you a moment in which every shot counts for more, and so do those at the fair', () => {
+  for (const boss of ['tank', 'zero', 'ringmaster', 'bigwheel']) {
     let all = 0, open = 0, more = 0;
-    playRoad(spec({ kind: 'boss', boss, depth: 20, world: 2 }), crew({ crew: 90 }), { most: 60 * 50, setup(f) {
+    playRoad(spec({ kind: 'boss', boss, depth: 20, ...at(BOSSES[boss].world) }), crew({ crew: 90 }), { most: 60 * 50, setup(f) {
       const step = f.step.bind(f), shot = (q, guard) => { const { hp, guard: was } = q; q.guard = guard; f.hurt(q, 10); const d = hp - q.hp; Object.assign(q, { hp, guard: was }); return d; };
       f.lose = () => {};
       f.step = () => { step(); const q = f.z.find((z) => z.boss); if (!q || q.y > 25) return; all++; if (q.guard < 0) { open++; more = shot(q, q.guard) / shot(q, 0); } };
@@ -72,17 +74,17 @@ test('the two at the end of the last world leave you a moment in which every sho
 
 test('a boss who is only there for a minute leaves on time, and what you did to it adds up', () => {
   for (const boss of ids(BOSSES)) {
-    const at = { boss, kind: 'boss', depth: 8, world: BOSSES[boss].world, secs: 25, left: 30 }, sp = ids(SPECIALISTS).slice(0, 5).map((id) => ({ id, lv: 4, evo: 0 }));
-    const f = playRoad(spec(at), crew({ crew: 78, sp, lives: 3, up: FULL }), { skill: 1, watch: sound });
+    const o = { boss, kind: 'boss', depth: 8, ...at(BOSSES[boss].world), secs: 25, left: 30 }, sp = ids(SPECIALISTS).slice(0, 5).map((id) => ({ id, lv: 4, evo: 0 }));
+    const f = playRoad(spec(o), crew({ crew: 78, sp, lives: 3, up: FULL }), { skill: 1, watch: sound });
     assert.equal(f.over, 'won');
     assert.ok(f.tail >= 25 * 60 && f.tail < 25 * 60 + 140, `${boss} stayed for ${f.tail / 60} seconds`);
     assert.ok(!f.z.some((q) => q.boss && q.y < 40), `${boss} is still there`);
-    const q = f.z.find((o) => o.boss && !o.of), done = f.count.dealt / q.one;
+    const q = f.z.find((b) => b.boss && !b.of), done = f.count.dealt / q.one;
     assert.ok(done > 0.05 && done < 15, `${boss}: ${done}`);
     assert.ok(Math.abs(f.left - (1 - done / 30)) < 0.002, `${boss}: ${f.left} and ${1 - done / 30}`);
     // And if there is next to nothing left of it, it can still go down on your watch.
-    const g = playRoad(spec({ ...at, left: 0.1 }), crew({ crew: 78, sp, lives: 3, up: FULL }), { skill: 1 });
-    assert.ok(g.over === 'won' && !g.left && !g.z.some((o) => o.boss), `${boss} got away`);
+    const g = playRoad(spec({ ...o, left: 0.1 }), crew({ crew: 78, sp, lives: 3, up: FULL }), { skill: 1 });
+    assert.ok(g.over === 'won' && !g.left && !g.z.some((b) => b.boss), `${boss} got away`);
     assert.ok(g.tail < 25 * 60 + 140);
   }
 });
@@ -140,7 +142,7 @@ test('a trick knows who is still there, also right after a lot of them went', ()
 
 test('there is always somewhere to go, however many of you there are', () => {
   for (const boss of ids(BOSSES)) for (const people of [20, 45, 80, 150]) {
-    const f = lab({ crew: people, sp: [], up: { bunks: 9 } }, { kind: 'boss', boss, depth: BOSSES[boss].world * 7 + 6, world: BOSSES[boss].world });
+    const f = lab({ crew: people, sp: [], up: { bunks: 9 } }, { kind: 'boss', boss, depth: at(BOSSES[boss].world).world * 7 + 6, ...at(BOSSES[boss].world) });
     f.harm = (k) => k; // no dice, and without what a world adds
     const was = f.warn, came = [];
     f.warn = (o) => { const z = was.call(f, o); came.push([z, f.x, f.rad]); return z; };
@@ -151,7 +153,7 @@ test('there is always somewhere to go, however many of you there are', () => {
       f.x = x; f.tune();
       const here = f.toll(z);
       let best = 99;
-      for (let at = -f.room; at <= f.room; at += 0.1) { f.x = at; best = Math.min(best, f.toll(z)); }
+      for (let to = -f.room; to <= f.room; to += 0.1) { f.x = to; best = Math.min(best, f.toll(z)); }
       assert.ok(best <= Math.max(z.bite * 0.3, people * 0.015), `${boss} (${z.look}) takes ${best.toFixed(1)} of ${people} wherever they go, and ${here.toFixed(1)} if they stay`);
     }
   }
@@ -233,6 +235,86 @@ test('a shield stops everything but a potato', () => {
     f.strike(q, f.bullet('crowd', q.x, q.y - 1, 0, 50));
     assert.equal(q.hp < full, hurts, gun);
   }
+});
+
+test('at the fair, everybody does what it says', () => {
+  const on = (k, x, y, o = {}) => { const f = lab({ sp: [], crew: 30, ...o }, FAIR); return [f, spawn(f, k, x, y, { hp: 1e6 })]; };
+  // Hit him, and he's somewhere else.
+  const [a, clown] = on('clown', 0, 20);
+  tick(a, 0.5);
+  const was = clown.x;
+  tick(a, 0.5);
+  assert.ok(Math.abs(clown.x - was) < 0.5, 'a clown walks like anybody else');
+  a.hurt(clown, 1, 'crowd');
+  tick(a, 0.3);
+  assert.ok(Math.abs(clown.x - was) > 1.5, `a clown hops ${clown.x - was}`);
+  // There is a wall in front of him. Three of them, one after the other, and then he has to make do without.
+  const [b, mime] = on('mime', 0, 24), shoot = (d) => { b.bullet('crowd', mime.x, mime.y - 4, 0, d); tick(b, 0.15); };
+  let walls = 0;
+  for (let i = 0; i < 40 && walls < 3; i++) {
+    mime.y = 24; // the road doesn't wait for him
+    tick(b, 0.3);
+    const wall = b.things.find((o) => o.k === 'glass' && !o.gone), { hp } = mime, stood = mime.y + b.far;
+    if (!wall) continue;
+    shoot(1);
+    assert.ok(mime.hp === hp && wall.hp < wall.max && Math.abs(mime.y + b.far - stood) < 0.01, `behind his wall he stands still, and nothing gets to him: ${[mime.hp - hp, wall.hp - wall.max, mime.y + b.far - stood]}`);
+    shoot(1e9);
+    assert.ok(wall.gone && mime.hp === hp);
+    walls++;
+  }
+  tick(b, 4, () => { mime.y = 24; });
+  assert.ok(walls === 3 && !b.things.some((o) => o.k === 'glass' && !o.gone));
+  const { hp } = mime;
+  shoot(1);
+  assert.ok(mime.hp < hp, 'and then you can just shoot him');
+  // Bumps into you, backs off, and does it again.
+  const [c, dodgem] = on('dodgem', 2, 8, { crew: 90 }), bumps = [];
+  c.lose = () => bumps.push(c.t);
+  let back = 0, wide = 0;
+  tick(c, 25, () => { if (bumps.length === 1) back = Math.max(back, dodgem.y); wide = Math.max(wide, Math.abs(dodgem.x)); });
+  assert.ok(bumps.length === 3 && bumps[1] - bumps[0] > 60 && back > 3 && wide > 3.5 && dodgem.dead, JSON.stringify([bumps, back, wide]));
+  // Whoever is close to him only feels half of it, and he himself feels all of it.
+  const felt = (y, k = 'shambler') => { const [f, m] = on('mascot', 0, 20), q = k ? spawn(f, k, 1, y, { hp: 1e6 }) : m; tick(f, 0.1); const { hp: full } = q; f.hurt(q, 100, 'farmer'); return full - q.hp; };
+  assert.deepEqual([felt(20), felt(27), felt(0, '')].map(Math.round), [50, 100, 100]);
+  // Steps over fire and tar. If he falls close by, he falls on you.
+  const fall = (y) => { const [f, q] = on('stilts', 0, y); f.pools.push({ k: 'blaze', x: 0, y, r: 3, t: 9, d: 50, who: 'chef' }); tick(f, 0.2); const whole = q.hp === q.max; f.hurt(q, 1e15, 'crowd'); return [whole, f.zones.filter((z) => z.look === 'stilts').length]; };
+  assert.deepEqual([fall(8), fall(22)], [[true, 1], [true, 0]]);
+});
+
+test('a cannonball comes back, what the cards say comes true, and a rabbit doesn\u2019t bite', () => {
+  const on = (id, lv, evo, n, hp, more = {}) => { const f = lab({ crew: 20, sp: [{ id, lv, evo }, ...(more.sp || [])], duos: more.duos || [] }, { depth: 9, ...FAIR }); for (let i = 0; i < n; i++) spawn(f, 'shambler', (i % 3) * 0.7 - 0.7, 22 + Math.floor(i / 3) * 0.7, { hp }); return f; };
+  const a = on('cannonball', 1, 0, 9, 1e6), log = [], stay = (f) => { for (const q of f.z) if (q.y < 14) q.y += 8; };
+  tick(a, 5, () => { stay(a); const k = a.air.find((o) => o.k === 'man' || o.k === 'back')?.k || 'in'; if (log.at(-1) !== k) log.push(k); });
+  assert.deepEqual(log.slice(0, 5), ['in', 'man', 'back', 'in', 'man'], 'there is only one of him');
+  assert.ok(a.tally.cannonball > 0);
+  const hops = on('cannonball', 5, 1, 9, 1e6);
+  let booms = 0, back = 0;
+  const { boom } = hops;
+  hops.boom = function (...o) { if (!back) booms++; return boom.apply(this, o); };
+  tick(hops, 4, () => { stay(hops); back ||= hops.air.some((o) => o.k === 'back') ? 1 : 0; });
+  assert.equal(booms, 3, 'once, and then twice more');
+  // Two of them are told. Nothing happens, and then it does.
+  const b = on('fortune', 1, 0, 6, 0.01);
+  let told = 0, before = 0;
+  tick(b, 1.2, () => { told = Math.max(told, b.z.filter((q) => q.doom > b.t).length); before = b.count.kills; });
+  assert.deepEqual([told, before], [2, 0]);
+  tick(b, 1);
+  assert.equal(b.count.kills, 2);
+  // Whoever it is the end of passes it on.
+  const c = on('fortune', 5, 1, 30, 0.01);
+  c.kits.fortune.n = 1; c.kits.fortune.r = 0; c.kits.fortune.cd = 99;
+  tick(c, 9, () => stay(c));
+  assert.equal(c.count.kills, 1 + 2 + 4 + 8, 'three times over');
+  // It doesn't matter how tough they are, as long as they aren't huge.
+  const d = on('magician', 5, 1, 9, 1e9), big = spawn(d, 'big', 0, 12, { hp: 1e9 });
+  d.kits.magician.every = 99;
+  tick(d, 2);
+  assert.deepEqual([d.count.kills, d.air.filter((o) => o.k === 'rabbit').length, big.dead], [2, 2, undefined]);
+  assert.ok(Number.isFinite(d.tally.magician) && !d.graves.length, 'and nobody gets up again as a rabbit');
+  const e = on('magician', 1, 0, 9, 1e9, { sp: [{ id: 'fortune', lv: 1, evo: 0 }], duos: ['cat'] });
+  e.kits.fortune.cd = 99; e.w.fortune = { cd: 99 };
+  tick(e, 1.2);
+  assert.ok(e.z.some((q) => q.doom > e.t), 'a black cat crossed their path');
 });
 
 test('nobody gets bitten by somebody who is frozen solid', () => {
@@ -352,7 +434,7 @@ test('endless ends: the further, the worse, whoever you have with you', () => {
 });
 
 test('every road ends, and nobody gets lost on it', () => {
-  const roads = [...ids(SCENES).map((scene, i) => ({ scene, world: Math.max(SCENES[scene].from, i % 3) })), ...ids(BOSSES).map((boss) => ({ kind: 'boss', boss, world: BOSSES[boss].world })), { kind: 'elite', world: 0 }, { kind: 'elite', world: 2 }];
+  const roads = [...ids(SCENES).map((scene, i) => ({ scene, ...at(SCENES[scene].in ?? Math.max(SCENES[scene].from, i % 3)) })), ...ids(BOSSES).map((boss) => ({ kind: 'boss', boss, ...at(BOSSES[boss].world) })), { kind: 'elite', world: 0 }, { kind: 'elite', world: 2 }];
   for (const [i, o] of roads.entries()) {
     const depth = o.world * 7 + 4, five = new Dice(i + 1).some(ids(SPECIALISTS), 5);
     const f = playRoad(spec({ ...o, depth, seed: i }), crew({ crew: 80, gun: ['smg', 'assault', 'potato'][o.world], threat: i % 2 ? 15 : 0, up: FULL, sp: five.map((id) => ({ id, lv: 5, evo: 1 })), perks: { dmg: 5, rate: 5, armour: 3 } }), { seed: i, watch: (g) => g.t % 5 || sound(g) });

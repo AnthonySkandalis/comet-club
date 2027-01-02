@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
 import { Dice, statsOf, kitOf, gunOf, fitting, costOf, leaderOf, canEvolve, seedOf, asOf, placeOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
-import { chart, begin, spar, swing, SWING, everything, wayOf, legsOf, shapeOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
+import { chart, begin, spar, swing, SWING, everything, wayOf, legsOf, walked, shapeOf, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
 import { POWERS, plan } from '../web/js/horde/road.js';
@@ -25,7 +25,7 @@ const opts = (mode, seed, o = {}) => ({ seed, mode, leader: ids(LEADERS)[seed % 
 const resultOf = ({ st }) => ({ score: st.score, stops: st.been.length, kills: st.stats.kills, bosses: st.stats.bosses, most: st.stats.most, level: st.b.level, secs: Math.round(st.stats.ticks / 60), won: st.stats.wins ? 1 : 0, leader: st.b.leader, crew: st.b.sp.map((m) => m.id) });
 
 test('everything in it points at something that exists', () => {
-  assert.deepEqual(ids(SPECIALISTS).map((s) => SPECIALISTS[s].with).sort(), ids(PERKS).sort(), 'every perk is the last step for exactly one person');
+  assert.deepEqual([...new Set(ids(SPECIALISTS).map((s) => SPECIALISTS[s].with))].sort(), ids(PERKS).sort(), 'every perk is the last step for somebody');
   for (const s in SPECIALISTS) {
     const { kit, up, evo, says } = SPECIALISTS[s];
     assert.equal(up.length, TOP - 1);
@@ -90,6 +90,37 @@ test('every map can be walked from any start to the boss, with a camp on the way
     assert.ok(BOSSES[map[last][1].boss]);
     if (rows === ROWS) for (const k of ['shop', 'elite', 'event']) assert.ok(map.some((row) => row.some((n) => n?.k === k)), `no ${k} on ${seed}`);
   }
+});
+
+test('after the first world you can turn off to the fair, and then it goes on as ever', () => {
+  const past = (run, world) => { Object.assign(run.st, { cards: null, picks: 0, world, row: run.rows - 1, queue: [run.ahead], now: { k: 'spoils' } }); run.st.world = world; run.st.queue = [run.ahead]; run.next(); return run; };
+  const after = (...o) => past(new Run(begin(opts(...o))), 0);
+  for (const [o, k] of [[['free', 3], 'fork'], [['code', 3], 'fork'], [['daily', 3, { day: '2027-01-03' }], 'map'], [['daily', 3, { day: EDITION }], 'fork']]) assert.equal(after(...o).now.k, k, o[0]);
+  const run = after('free', 3), { st } = run;
+  assert.deepEqual(st.now.ways, [1, 3]);
+  run.turn(2);
+  assert.equal(st.now.k, 'fork', 'that is not one of the ways');
+  run.turn(3);
+  assert.deepEqual([st.now.k, st.world, run.place, st.via], ['map', 1, 3, { 1: 3 }]);
+  assert.ok(WORLDS[3].bosses.includes(st.map.at(-1)[1].boss));
+  st.been.push([1, 0, 1]);
+  assert.match(wayOf(st), /3\d$/);
+  assert.equal(past(run, 1).place, 2, 'there is no way round Mount Misery');
+  assert.equal(past(run, 2).place, 0);
+  assert.equal(past(run, 3).now.k, 'fork', 'and the next time round, you can choose again');
+  const stay = after('free', 3);
+  stay.turn(1);
+  assert.deepEqual([stay.st.now.k, stay.place, stay.st.via], ['map', 1, undefined]);
+  // What belongs to the fair is there, and nowhere else.
+  const met = { 1: new Set(), 3: new Set() };
+  for (let seed = 0; seed < 150; seed++) for (const place of [1, 3]) {
+    for (const n of chart(seed, 1, ROWS, 0, '', place).flat()) if (n?.scene) met[place].add(n.scene);
+    const r = after('free', seed);
+    r.turn(place);
+    Object.assign(r.b, { cash: 999, perks: { dmg: 1 }, sp: ['chef', 'nurse', 'gamer'].map((id) => ({ id, lv: 1, evo: 0 })) });
+    met[place].add(r.eventFor({ event: seed / 150 }));
+  }
+  for (const t of [SCENES, EVENTS]) for (const id in t) { const now = (t[id].from ?? 0) < 2; assert.deepEqual([met[1].has(id), met[3].has(id)], [now && t[id].in !== 3, now], id); }
 });
 
 /** Clicks through whatever comes up, until there is a map, a road or the end. */
@@ -383,7 +414,7 @@ test('there is something on every billboard, however deep you are', () => {
 
 test('whole runs in every mode: they end, they add up, and the clubhouse believes them', () => {
   const m = S.fresh('test');
-  for (const [mode, seed, o, how, roads = 9] of [['free', 11, {}, 0.2], ['free', 12, { rank: 10, up: FULL }, 0.9, 15], ['daily', 13, {}, 0.6], ['daily', 14, {}, 1], ['code', 15, { threat: 5 }, 0.8], ['free', 16, { rank: 10, up: FULL, threat: 15 }, 0.9]]) {
+  for (const [mode, seed, o, how, roads = 9] of [['free', 11, {}, 0.2], ['free', 12, { rank: 10, up: FULL }, 0.9, 21], ['daily', 13, {}, 0.6], ['daily', 14, {}, 1], ['code', 15, { threat: 5 }, 0.8], ['free', 16, { rank: 10, up: FULL, threat: 15 }, 0.9]]) {
     const { run, trail } = playRun(opts(mode, seed, o), { skill: how, sense: 0.8, worlds: 4, roads });
     if (!run.st.over) run.giveUp();
     const { st } = run, r = resultOf(run), s = st.stats;
@@ -392,7 +423,7 @@ test('whole runs in every mode: they end, they add up, and the clubhouse believe
     assert.equal(s.roads, trail.filter((t) => t.over === 'won').length);
     assert.ok(Number.isInteger(st.score) && st.score > 0 && s.kills > 0 && s.most >= st.b.crew);
     if (mode === 'daily') assert.equal(r.won, 0, 'the road of the day has no end');
-    if (roads === 15) assert.equal(r.won, 1, 'with everything there is, this is a walk');
+    if (roads === 21) assert.equal(r.won, 1, 'with everything there is, this is a walk');
     assert.ok(JSON.stringify(st).length < 40000, 'small enough to keep');
     const back = JSON.parse(JSON.stringify(st));
     assert.deepEqual(back, st, 'nothing in it that a phone can\u2019t write down');
@@ -566,9 +597,11 @@ test('today\u2019s road is the same for everybody, whatever they have at home', 
 });
 
 test('a flag on the map stands where a run was over, whichever way it went', () => {
-  for (const [mode, seed] of [['daily', 3], ['code', 4], ['free', 5]]) {
-    const { run } = playRun(opts(mode, seed), { skill: 0.9, sense: 0.9, roads: 14 }), { st } = run, way = wayOf(st), legs = legsOf(way);
-    assert.deepEqual(legs.flatMap((l, w) => l.lanes.map((lane, row) => [w, row, lane])), st.been, way);
+  for (const [mode, seed, turn] of [['daily', 3], ['code', 4, 3], ['free', 5, 1]]) {
+    const { run } = playRun(opts(mode, seed), { skill: 0.9, sense: 0.9, roads: 14, each: (r) => { if (r.now.k === 'fork') r.turn(turn); } }), { st } = run, way = wayOf(st), legs = legsOf(way), back = walked(way);
+    assert.deepEqual(back.been, st.been, way);
+    for (const [w] of st.been) assert.equal(placeOf(back, w), placeOf(st, w), 'and back again');
+    assert.equal(legs[1]?.place, turn || 1, `${mode} ${way}`);
     legs.forEach((l, w) => {
       assert.equal(l.place, placeOf(st, w));
       const map = chart(st.seed, w, run.rows, run.s.hand, run.id, l.place);
@@ -594,6 +627,7 @@ test('deeds: nothing is locked for good, and nothing is given away twice', () =>
   for (const k of ['runs', 'wins', 'kills', 'roads', 'elites', 'bosses', 'lost', 'spent', 'perfect', 'evo', 'duo', 'rolls', 'daily', 'week']) n[k] = 1e6;
   n.runs = 2e6;
   for (const l in LEADERS) { m.by.a.lead[l] = 1e6; m.seen['w.' + l] = 1; }
+  WORLDS.forEach((_, w) => { m.seen['g.' + w] = 1; });
   for (const [c, o] of [['z', ZOMBIES], ['r', RELICS], ['p', PARTS], ['l', SPECIALISTS], ['d', DUOS], ['b', BOSSES], ['e', EVENTS]]) for (const id in o) m.seen[`${c}.${id}`] = 1;
   for (const k of ['most', 'level', 'held', 'elites', 'evo', 'duo', 'alone', 'pets', 'roads', 'stops', 'threat', 'pistols', 'parts']) m.best[k] = 1e6;
   m.up = { ...FULL };

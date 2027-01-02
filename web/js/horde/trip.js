@@ -2,7 +2,7 @@
 // shows what `now` says, and passes on what you tap.
 import { h } from '../ui.js';
 import { THEMES, icon, num, count, option, aim, coin, pips, bar, face, bossPic, pic, reading, under, gain, table, purse, tally, crewSheet, toRank, steady, land, headsOf } from './base.js';
-import { SPECIALISTS, PERKS, RELICS, GUNS, PARTS, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, THREATS, TOP } from './data.js';
+import { SPECIALISTS, PERKS, RELICS, GUNS, PARTS, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, THREATS, TOP, mid } from './data.js';
 import { Run } from './run.js';
 import { DEEDS } from './save.js';
 import { dice } from './rules.js';
@@ -30,7 +30,10 @@ const STAND = {
   petrol: (c) => [[['e_pump'], ['barrel', 1.35, 0.1], ...folk(c, [4, -1.15, -0.2, 0.3])], { tall: 2.1, yaw: 0.3 }],
   actor: () => [[['folk0', -0.45, 0, 0.1, 1.25, '#FF5C8A'], ['r_vip', 0.6, -0.3], ['folk4', -1.5, 0.5, 0.4, 1, '#8A90AD'], ['folk5', 1.6, 0.5, -0.4, 1, '#8A90AD']], { tall: 1.8 }],
   storm: () => [[['cabin', -1], ['pine', 2.4, 0.3], ['pine', -3.6, 0.8]], { tall: 4.6, yaw: 0.25 }],
+  ducks: (c) => [[['e_ducks', -0.3], ...folk(c, [3, 1.25, -0.2, 0.6])], { tall: 2.1, yaw: 0.2 }], striker: (c) => [[['e_striker', -0.35], ...folk(c, [4, 0.75, -0.3, 0.5], [1, 1.35, 0.1, 0.5])], { tall: 2.95, yaw: 0.2 }],
 };
+/** What you see of a world from the turning. */
+const VIEW = { 1: [[['stack', -4.4, 3.2, 0.3], ['crane', 4.5, 6, 2.6, 0.5], ['pile', 3.4, 1.2, 0.5, 0.8], ['leaper', -0.7, -1.6, 0.2, 1.7], ['doll', 1.3, -1.4, -0.1, 1.7]], { tall: 6.2, yaw: 0.1 }], 3: [[['tent0', -4.2, 3.4, 0.2], ['helter', 4.3, 3.8, 0.4, 0.8], ['stall1', 1.1, 2.2, 3.1, 0.9], ['clown', -0.9, -1.6, 0.2, 1.7, '#3E8BFF'], ['mascot', 1.3, -1.4, -0.15, 1.5]], { tall: 6.2, yaw: 0.1 }] };
 const scenery = (id, color) => { const [cast, o] = (STAND[id] || STAND.busstop)(color); return h('div.stand', {}, pic(cast, { size: 176, wide: 1.8, ...o })); };
 
 // ---- The trip
@@ -149,6 +152,10 @@ export function trip(app, slot) {
         return option({ ...r, cls: `${dull ? '.flat' : ''}${i.sold ? '.sold' : ''}${i.card?.rare || RELICS[i.id]?.tier === 1 ? '.rare' : RELICS[i.id]?.tier === 2 ? '.epic' : ''}`, text: no && !i.sold && no !== 'Not enough cash' ? `${r.text} ${no}.`.trim() : r.text, foot: !i.sold && under(foot), side: h('span.price', {}, i.sold ? 'Sold' : `$${run.price(i)}`), disabled: Boolean(no), onclick: () => { if (!run.buy(n)) return; app.play('buy'); if (!save()) return; if (st.now.k === 'shop') { const y = scrollY; draw(); scrollTo(0, y); } else draw(); } });
       });
       page(head(small ? 'The kiosk' : 'Shop', pickBy(st, ['Everything must go. Preferably with you.', 'No refunds. No questions either.', 'The till still works, so he still works.'])), h('div.offers.shelf', {}, shelf), h('button.btn.hot', { type: 'button', onclick: then(() => run.leave()) }, 'That\u2019s all, thanks'));
+    },
+    fork() {
+      page(head('Which way?', `The road splits. Both ways end up at ${mid(WORLDS[2].name)}.`), h('div.ways', {}, st.now.ways.map((w) => h(`button.fork.w${w}`, { type: 'button', onclick: then(() => run.turn(w), 'go') },
+        h('span.view', {}, pic(VIEW[w][0], { size: 150, wide: 2.2, ...VIEW[w][1] })), h('span.what', {}, h('b', {}, WORLDS[w].name), h('span', {}, WORLDS[w].line), h('small', {}, st.world < 2 ? `At the end: ${WORLDS[w].bosses.map((id) => mid(BOSSES[id].name)).join(' or ')}.` : 'At the end: it could be anybody by now.'))))));
     },
     won() {
       app.play('won');

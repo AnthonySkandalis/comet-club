@@ -7,6 +7,8 @@ import { boss, fallen } from './bosses.js';
 
 const HOLD = { hold: 1 }; // keeps its distance: walks back as fast as the crew walks on
 const MOST = 320; // a phone can only draw so many
+/** How close you have to be to a mascot to feel better. */
+export const HUG = 3.2;
 const ELITE = { hp: 0, v: 3.4, r: 1.05, cost: 14, heavy: 1, bite: 4 };
 
 export function spawn(f, k, x, y, o = {}) {
@@ -110,6 +112,28 @@ const MIND = {
     return q.t > 1500 ? null : HOLD;
   },
   phantom(f, q) { q.ghost = (q.t + q.ph * 20) % 130 > 74 && q.y > 1.5 ? 1 : 0; return null; },
+  clown(f, q) {
+    if (q.hop > 0) { q.hop--; return { vx: q.to, vy: -q.v }; }
+    if (q.hit > 0 && q.y > 2 && !(q.still > q.t)) { q.hop = 15; q.still = q.t + 75; q.to = (q.x > 2 ? -1 : q.x < -2 ? 1 : f.dice.pick([-1, 1])) * f.dice.range(7, 11); f.say('honk', { x: q.x, y: q.y }); }
+    return null;
+  },
+  /** Stays behind his wall for as long as there is one, and then he thinks of another. */
+  mime(f, q) {
+    if (q.y > 33 || q.y < 6) return null;
+    if (f.things.some((o) => o.by === q.i && !o.gone)) return { vx: 0, vy: 0 };
+    if ((q.cd = (q.cd ?? 0.1) - DT) <= 0 && !(q.n >= 3)) {
+      q.cd = 2.6;
+      q.n = (q.n || 0) + 1;
+      const hp = Math.round(230 * f.tough);
+      f.things.push({ k: 'glass', by: q.i, x: clamp(q.x, -3.2, 3.2), y: q.y - 1.4, w: 1.7, hp, max: hp });
+      f.say('mime', { x: q.x, y: q.y - 1.4 });
+    }
+    return null;
+  },
+  dodgem(f, q) {
+    if (Math.abs(q.x) > 4.1) q.to = -Math.sign(q.x);
+    return { vx: (q.to ||= q.ph > 3.14 ? 1 : -1) * 4.2, vy: -q.v };
+  },
   nest(f, q) {
     if (q.y < 46 && (q.cd = (q.cd ?? 0.6) - DT) <= 0) { q.cd = 1; spawn(f, 'crawler', q.x + f.dice.range(-1, 1), q.y - 0.8, { c: 0.2 }); }
     return { vx: 0, vy: 0 };
@@ -162,6 +186,15 @@ function touch(f, q) {
     return;
   }
   if (q.ice > 0) { q.ghost = 0; f.hurt(q, 1e9, q.iced || 'crowd', 1); return; } // frozen solid: they break when somebody walks into them
+  if (q.k === 'dodgem') {
+    if (q.py > 5) return; // already on his way back
+    f.lose(q.b, q.x, q.y, q.k);
+    q.n = (q.n || 0) + 1;
+    if (q.n > 2) { gone(f, q); return; }
+    Object.assign(q, { py: 25, to: q.x < f.x ? -1 : 1 });
+    f.say('bump', { x: q.x, y: q.y });
+    return;
+  }
   f.lose(q.b, q.x, q.y, q.k);
   gone(f, q);
 }
@@ -169,7 +202,8 @@ function touch(f, q) {
 export function walk(f) {
   const { s } = f;
   const stop = f.on('stop');
-  const loud = f.z.filter((q) => q.k === 'screamer' && !q.dead && !(q.ice > 0) && !(q.stun > 0) && q.y < 48);
+  const at = (k) => f.z.filter((q) => q.k === k && !q.dead && !(q.ice > 0) && !(q.stun > 0) && q.y < 48);
+  const loud = at('screamer'), safe = at('mascot');
   const pools = f.pools.filter((o) => o.k === 'tar' || o.k === 'fire');
   for (let i = 0; i < f.z.length; i++) {
     const q = f.z[i];
@@ -181,7 +215,7 @@ export function walk(f) {
     else if (q.chill > 0) { go *= 1 - 0.6 * q.chill; q.chill = Math.max(0, q.chill - DT * 0.2); }
     if (q.stun > 0) { q.stun -= DT; go = 0; }
     for (const o of pools) {
-      if (q.up > 0 || (o.x - q.x) ** 2 + (o.y - q.y) ** 2 > (o.r + q.r * 0.5) ** 2) continue;
+      if (q.up > 0 || q.k === 'stilts' || (o.x - q.x) ** 2 + (o.y - q.y) ** 2 > (o.r + q.r * 0.5) ** 2) continue;
       if (o.k === 'tar') { if (!q.boss) go *= 1 - o.slow * (q.h ? 0.5 : 1); if (f.duo.has('hottar') && f.kits.chef) f.burn(q, f.kits.chef.burn * f.skillD * 3, 'chef', 2); }
       if (o.k === 'fire') f.burn(q, o.d, o.who, 1.2);
       else if (f.hurt(q, o.d * DT, o.who, 1)) break;
@@ -190,6 +224,7 @@ export function walk(f) {
     if (q.boss) { if (!stop) { q.t++; boss(f, q); } continue; }
     if (q.slip && q.y < q.slip) { q.slip = 0; f.stun(q, 1.1); f.say('slip', { x: q.x, y: q.y }); }
     for (const l of loud) if (l !== q && (l.x - q.x) ** 2 + (l.y - q.y) ** 2 < 42) { go *= 1.75; break; }
+    for (const m of safe) if (m !== q && (m.x - q.x) ** 2 + (m.y - q.y) ** 2 < HUG * HUG) { q.safe = f.t; break; }
     let vx = 0, vy = -q.v, still = go === 0;
     if (!still) {
       q.t++;
@@ -251,6 +286,11 @@ function apart(f) {
 /** What happens when somebody goes down. */
 export function fell(f, q, who) {
   if (q.boss) { fallen(f, q); return; }
+  if (q.poof) return; // a rabbit doesn't burst, or fall over
+  if (q.k === 'stilts' && q.y > 0 && q.y < 13 && Math.abs(q.x - f.x) < f.rad + 2 && f.zones.filter((o) => o.look === 'stilts').length < 2) {
+    const z = f.warn({ shape: 'disc', x: f.beside(q.x, 1.1), y: 0, r: 1.1, T: 1.15, bite: 2, look: 'stilts' });
+    f.say('throw', { look: 'stilts', x: q.x, y: q.y, x2: z.x, y2: 0, T: z.T });
+  }
   if (q.k === 'bloater') {
     f.boom(q.x, q.y, 2.1, 75 * f.tough, 'other', 1);
     if (inCrew(f, q.x, q.y, 1.9)) f.lose(f.harm(3), q.x, q.y, 'bloater');

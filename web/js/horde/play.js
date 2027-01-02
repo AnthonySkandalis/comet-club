@@ -28,7 +28,7 @@ const BY = {
   gun: 'A soldier shot you. Step out of the line.', rush: 'You were run over. Step aside when he looks at you.', mine: 'You stepped on a mine.', barrel: 'You walked into a barrel. Shoot them while they\u2019re still far away.', wreck: 'You walked into a parked car.',
 };
 /** What it says next to somebody who can't defend themselves for a moment. */
-const NOW = { tank: 'Hatch open. Now!', zero: 'Coughing. Now!' };
+const NOW = { tank: 'Hatch open. Now!', zero: 'Coughing. Now!', ringmaster: 'Taking a bow. Now!', bigwheel: 'Stuck. Now!' };
 /** Whoever took the most of you on this road, and not just whoever came last. */
 export function byWhom({ spec, count: { by = {} } }) {
   const most = Object.entries(by).sort((a, b) => b[1] - a[1]), sum = (list) => list.reduce((n, [, k]) => n + k, 0);
@@ -349,12 +349,12 @@ export function road(app, run, { over, leave, save }) {
 const FAILS = ['So close', 'Can you do better?', 'He chose wrong', '99% fail here', 'Why?', 'Not like that', 'Left. LEFT.'];
 /** The game plays itself, the way it does in the ads: badly. Returns { destroy }. */
 export function advert(canvas, says, hand, { color, calm }) {
-  let view, f, raf = 0, last = 0, acc = 0, n = Math.floor(Math.random() * 3), wait = 0, seen = true, shut = 0, wrong = 0;
+  let view, f, raf = 0, last = 0, acc = 0, n = Math.floor(Math.random() * 4), wait = 0, seen = true, shut = 0, wrong = 0;
   const say = (text) => { says.textContent = text; says.classList.toggle('on', Boolean(text)); };
   const begin = () => {
-    const world = n++ % 3, sp = Object.keys(SPECIALISTS).sort(() => Math.random() - 0.5).slice(0, 2);
+    const place = n++ % 4, world = place > 2 ? 1 : place, sp = Object.keys(SPECIALISTS).sort(() => Math.random() - 0.5).slice(0, 2);
     const b = { leader: pick(Object.keys(LEADERS)), rank: 1, threat: 0, gun: pick(Object.keys(GUNS).filter((g) => GUNS[g].tier === 1)), crew: 15 + world * 5, sp: sp.map((id) => ({ id, lv: 3, evo: 0 })), perks: {}, relics: [], duos: [], up: { range: 2 + world * 3, workshop: 2 + world * 3 }, level: 1, xp: 0, cash: 0, lives: 0, grown: 0 };
-    f = new Fight({ seed: Math.floor(Math.random() * 1e9), depth: 1 + world * 6, world, kind: 'fight', scene: 'toll', boss: '', first: 1 }, b);
+    f = new Fight({ seed: Math.floor(Math.random() * 1e9), depth: 1 + world * 6, world, place, kind: 'fight', scene: 'toll', boss: '', first: 1 }, b);
     view.begin(f);
     wrong = 0;
     say('');
@@ -374,7 +374,7 @@ export function advert(canvas, says, hand, { color, calm }) {
     for (const e of f.out) { view.hear(e); if (e.k === 'gate' && e.g === 'people' && e.v < 0) { say(FAILS[(wrong++ + n * 3) % FAILS.length]); clearTimeout(shut); shut = setTimeout(() => say(''), 1700); } }
     f.out.length = 0;
   };
-  const place = () => { const [x, y] = view.at(f.x, -1.7); hand.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
+  const point = () => { const [x, y] = view.at(f.x, -1.7); hand.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`; };
   const frame = (now) => {
     raf = requestAnimationFrame(frame);
     const dt = clamp((now - last) / 1000, 0, 0.1);
@@ -386,7 +386,7 @@ export function advert(canvas, says, hand, { color, calm }) {
       if (now - wait > 2600) { wait = 0; begin(); }
     } else for (acc += dt; acc >= DT; acc -= DT) step();
     view.draw(f.over ? 0 : acc / DT, dt);
-    place();
+    point();
   };
   view = new View(canvas, { color, calm, close: true });
   begin();
@@ -396,7 +396,7 @@ export function advert(canvas, says, hand, { color, calm }) {
     view.begin(f);
     view.sight = 0;
     view.draw(0, 0.02);
-    place();
+    point();
     return { destroy: () => view.destroy(), fit: () => { view.fit(); view.draw(0, 0.02); } };
   }
   const eye = new IntersectionObserver(([e]) => { seen = e.isIntersecting; });

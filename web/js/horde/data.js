@@ -47,7 +47,7 @@ export const PARTS = {
 /** A name in the middle of a sentence. */
 export const mid = (name) => name.replace(/^The /, 'the ');
 /** Two of them, or more. */
-export const both = (names) => names.map((n, i) => (i ? mid(n) : n)).join(' and ');
+export const both = (names) => names.map((n, i) => (i ? mid(n) : n)).join(', ').replace(/, ([^,]*)$/, ' and $1');
 
 export const SPECIALISTS = {
   bouncer: {
@@ -158,6 +158,24 @@ export const SPECIALISTS = {
     says: ['Tar on the road: slow, sticky and hot.', 'Bigger puddles.', 'Stickier.', '60% more damage.', 'Two puddles at a time.'],
     evo: { name: 'The Steamroller', says: 'Every six seconds, a steamroller goes up the road.', up: { roller: '+6', dmg: '*1.2' } },
   },
+  cannonball: {
+    since: SECOND, name: 'The Human Cannonball', gun: 'Cannon', with: 'range', kit: { dmg: 150, r: 2, cd: 1.5, low: 0, hops: 0 },
+    up: [{ r: '*1.2' }, { dmg: '*1.4' }, { cd: '*.5' }, { low: '+1' }],
+    says: ['Gets fired to where it is busiest, lands on it, and runs back.', 'Bigger landings.', '40% more damage.', 'Back in the cannon twice as fast.', 'Flies lower: everybody on the way gets hit as well.'],
+    evo: { name: 'The Encore', says: 'Bounces on twice, each time to where it is busiest by then.', up: { hops: '+2', dmg: '*1.2' } },
+  },
+  fortune: {
+    since: SECOND, name: 'The Fortune Teller', gun: 'Tarot cards', with: 'hivis', kit: { dmg: 120, cd: 1.5, n: 2, wait: 1.6, r: 0, pass: 0 },
+    up: [{ n: '+1' }, { dmg: '*1.4' }, { r: '+1.3' }, { n: '+2' }],
+    says: ['Tells two of them how it ends. A moment later, it does.', 'Three at a time.', '40% more damage.', 'It happens to whoever stands next to them as well.', 'Five at a time.'],
+    evo: { name: 'I Saw That Coming', says: 'Whoever it is the end of passes it on to two others.', up: { pass: '+3', dmg: '*1.3' } },
+  },
+  magician: {
+    since: SECOND, name: 'The Magician', gun: 'Playing cards', with: 'ult', kit: { dmg: 58, cd: 0.7, n: 1, every: 3.2, more: 0 },
+    up: [{ every: '*.75' }, { n: '+1' }, { dmg: '*1.5' }, { every: '*.7' }],
+    says: ['Throws sharp cards, and turns somebody into a rabbit every three seconds. Rabbits don\u2019t bite.', 'A rabbit 25% sooner.', 'Two cards at a time.', 'The cards do 50% more damage.', 'A rabbit 30% sooner.'],
+    evo: { name: 'The Disappearing Act', says: 'Whoever stands next to the rabbit is gone, too. The cards do 50% more damage.', up: { more: '+1', dmg: '*1.5' } },
+  },
 };
 
 // ---- What two specialists of level three or more can learn from each other.
@@ -181,6 +199,12 @@ export const DUOS = {
   clubnight: { of: ['bouncer', 'dj'], name: 'Club Night', says: 'After every beat, the whole crowd shoots 50% faster for a second.' },
   vet: { of: ['nurse', 'dogwalker'], name: 'The Vet', says: 'Every fifteenth zombie the dogs catch turns out to be fine, and joins you.' },
   silver: { of: ['farmer', 'birdwatcher'], name: 'Countryside Code', says: 'Critical hits push them back and count half as much again.' },
+  opening: { since: SECOND, of: ['cannonball', 'fireworks'], name: 'Grand Opening', says: 'Every landing sets off three rockets.' },
+  net: { since: SECOND, of: ['cannonball', 'nurse'], name: 'Safety Net', says: 'Every landing gets two people back on their feet.' },
+  omen: { since: SECOND, of: ['fortune', 'birdwatcher'], name: 'Bad Omen', says: 'Whoever the long rifle goes through is told how it ends, too.' },
+  cat: { since: SECOND, of: ['fortune', 'magician'], name: 'Black Cat', says: 'It is the end of whoever stood next to the rabbit, too.' },
+  vanishing: { since: SECOND, of: ['magician', 'icecream'], name: 'Vanishing Cream', says: 'With every rabbit, two of the frozen ones are gone as well.' },
+  half: { since: SECOND, of: ['magician', 'carpenter'], name: 'Sawn in Half', says: 'Saws go three times as deep into the big ones.' },
 };
 
 // ---- Perks: everybody gets better at something. Five ranks. `per` is what one rank adds. The numbers on a card come from
@@ -326,12 +350,18 @@ export const ZOMBIES = {
   doctor: { name: 'Night Doctor', says: 'Gets the others back up. Deal with him first.', hp: 170, v: 1.2, r: 0.46, cost: 6 },
   phantom: { name: 'Phantom', says: 'Half the time, there is nobody there to hit.', hp: 74, v: 2, r: 0.42, cost: 3 },
   nest: { name: 'The Nest', says: 'Doesn\u2019t move. A Crawler comes out every second until it\u2019s gone.', hp: 620, v: 0, r: 1.15, cost: 10, heavy: 1, bite: 4 },
+  clown: { since: SECOND, name: 'Clown', says: 'Hit him, and he\u2019s somewhere else.', hp: 42, v: 1.6, r: 0.42, cost: 1.4 },
+  mime: { since: SECOND, name: 'Mime', says: 'There is a wall in front of him. You can\u2019t see it, but your bullets can.', hp: 90, v: 1.3, r: 0.43, cost: 3.5 },
+  dodgem: { since: SECOND, name: 'Dodgem', says: 'Bumps into you, backs off, and does it again. From kerb to kerb.', hp: 125, v: 2.6, r: 0.66, cost: 3.5 },
+  mascot: { since: SECOND, name: 'Mascot', says: 'Whoever is close to him only feels half of it. Get him first.', hp: 200, v: 1.1, r: 0.6, cost: 6 },
+  stilts: { since: SECOND, name: 'Stilt Walker', says: 'Steps over fire and tar. If he falls close by, he falls on you.', hp: 88, v: 2, r: 0.45, cost: 2.6 },
 };
 /** What can come out of the ground in each world, with how often. */
 export const FAUNA = [
   { shambler: 10, runner: 4, bucket: 2.5, big: 0.9, spitter: 1.2, dog: 1.6 },
   { shambler: 8, runner: 3, bucket: 2, big: 1, spitter: 1, dog: 1, crawler: 3, bloater: 1.6, riot: 1.3, screamer: 0.7, leaper: 2, doll: 1 },
   { shambler: 7, runner: 3, bucket: 2, big: 1, spitter: 0.8, crawler: 2, bloater: 1.2, riot: 1.2, screamer: 0.7, leaper: 1.5, doll: 0.8, soldier: 1.8, charger: 0.8, doctor: 0.6, phantom: 2, nest: 0.45 },
+  { shambler: 6, runner: 2.5, bucket: 1.6, big: 0.9, spitter: 0.6, dog: 0.8, crawler: 1.6, bloater: 0.8, leaper: 0.8, doll: 1, clown: 5, mime: 2.4, dodgem: 2, mascot: 1.6, stilts: 2.2 },
 ];
 /** What makes an elite one. */
 export const TRAITS = {
@@ -353,17 +383,21 @@ export const BOSSES = {
   tank: { name: 'The Tank', line: 'Somebody left the keys in.', world: 2, hp: 1, says: 'Thick all round, until the hatch opens to reload. That\u2019s when to give it everything.' },
   zero: { name: 'Patient Zero', line: 'He only had a cough.', world: 2, hp: 0.8, says: 'When there are beams, stand in the two dark lanes. When he has to cough, give him everything.' },
   hand: { name: 'The Hand', line: 'Can you do better than this?', world: 2, hp: 1.1, says: 'Taps where you stand, swipes with one gap, pinches from the sides. An ad goes away if you shoot the \u2715.' },
+  ringmaster: { since: SECOND, name: 'The Ringmaster', line: 'Ladies and gentlemen.', world: 3, hp: 0.95, says: 'The hoop moves. Stay under it until it comes down. And when he takes a bow, give him everything.' },
+  bigwheel: { since: SECOND, name: 'The Big Wheel', line: 'It came off.', world: 3, hp: 1, says: 'Rolls down one lane and back up another. When the lights flash, hop from side to side. When it gets stuck, give it everything.' },
 };
 
 export const WORLDS = [
   { name: 'Sunny Acres', line: 'A lovely place to raise a family.', bosses: ['bus', 'butcher'] },
   { name: 'The Docks', line: 'Everything comes in through here.', bosses: ['harbour', 'commuter'] },
   { name: 'Mount Misery', line: 'It started up here.', bosses: ['tank', 'zero'] },
+  // You only get here if you turn off after the first one: see ahead in run.js.
+  { since: SECOND, name: 'The Funfair', line: 'You must be this tall to leave.', bosses: ['ringmaster', 'bigwheel'] },
 ];
 export const ROWS = 7; // stops in a world, the boss included
 
 // ---- Roads. What makes one different from the next. gates, crates, foes: more or less than usual. only: who leads the
-// ---- waves there, and rest: who walks behind them.
+// ---- waves there, and rest: who walks behind them. in: the one world that has them.
 
 export const SCENES = {
   plain: { name: 'Open road', says: 'Nothing special. Zombies.', from: 0, odds: 5 },
@@ -378,6 +412,10 @@ export const SCENES = {
   nursery: { name: 'Nesting ground', says: 'Hundreds of small ones.', from: 1, odds: 1.5, only: { crawler: 12, doll: 1.5, shambler: 3 }, foes: 1.15 },
   ghosts: { name: 'Old cemetery', says: 'Now you see them.', from: 2, odds: 1.5, only: { phantom: 8, shambler: 2, doctor: 1 }, rest: { phantom: 3, shambler: 2, crawler: 1 } },
   barracks: { name: 'Barracks', says: 'They kept their helmets on.', from: 2, odds: 1.5, only: { soldier: 5, riot: 2.5, bucket: 3 }, rest: { bucket: 5, soldier: 1, riot: 0.5 } },
+  stalls: { since: SECOND, in: 3, name: 'Prize every time', says: 'Crates wherever you look. They only want you to have a go.', from: 1, odds: 3.4, crates: 2.6, foes: 1.1 },
+  dodgems: { since: SECOND, in: 3, name: 'The dodgems', says: 'Everybody is driving, and nobody is looking.', from: 1, odds: 3.4, only: { dodgem: 6, clown: 3, stilts: 1 }, rest: { clown: 2, shambler: 3, runner: 1 } },
+  parade: { since: SECOND, in: 3, name: 'The parade', says: 'Clowns, stilts and somebody in a very large head.', from: 1, odds: 3.4, only: { clown: 5, stilts: 3, mascot: 1.6, mime: 1.5 }, rest: { clown: 4, shambler: 2 }, foes: 1.05 },
+  ghosttrain: { since: SECOND, in: 3, name: 'Ghost train', says: 'You see them late, and then you don\u2019t.', from: 1, odds: 3, fog: 1, only: { phantom: 4, clown: 3, shambler: 2, mime: 1 }, rest: { phantom: 1, shambler: 3, crawler: 2 }, foes: 0.9 },
 };
 
 // ---- The hideout: what tins buy, for good. Costs go up by `more` with every level.
@@ -443,7 +481,7 @@ export const RULES = {
   gates: { since: SECOND, name: 'Just like the ad', says: 'Three times as many gates, and more zombies to go with them.', s: { more: 0.35 }, road: { gates: 3.4 } },
 };
 
-// ---- Events. What the choices do is in run.js, by the same names. folk: somebody might want to come along.
+// ---- Events. What the choices do is in run.js, by the same names. folk: somebody might want to come along. in: as above.
 
 export const EVENTS = {
   pins: { name: 'Pull the pin', says: 'A man in a dressing gown is stuck behind two golden pins. Above one of them is a heap of coins. Above the other is a lot of lava. He won\u2019t say which.', choices: [['left', 'Pull the left one'], ['right', 'Pull the right one'], ['leave', 'Leave him to it']] },
@@ -464,4 +502,6 @@ export const EVENTS = {
   petrol: { name: 'Petrol station', says: 'The pumps are full, the shop is open, and nobody is smoking for once.', choices: [['fill', 'Fill every bottle you have'], ['shop', 'Look around the shop']] },
   actor: { name: 'The actor from the ad', folk: 1, says: '\u201cI don\u2019t really play it,\u201d he says. \u201cThey just told me to look surprised.\u201d He\u2019d like to come along and see what it\u2019s about.', choices: [['join', 'Let him join, with his crew'], ['sign', 'Ask for an autograph']] },
   storm: { name: 'Shortcut', folk: 1, says: 'The short way goes past the old hospital. The long way goes past a very nice view.', choices: [['short', 'The short way'], ['long', 'The long way']] },
+  ducks: { since: SECOND, in: 3, name: 'Hook a duck', says: 'Plastic ducks go round and round in a paddling pool. Every one of them wins a prize, says the sign. The man with the hooks hasn\u2019t blinked since you got here.', choices: [['hook', 'Hook one'], ['tip', 'Tip the pool over']] },
+  striker: { since: SECOND, in: 3, name: 'Test your strength', folk: 1, says: 'A hammer, a bell, and a board that goes from \u201cfeeble\u201d to \u201chero\u201d. Nobody has rung the bell since 1974.', choices: [['swing', 'Send your strongest'], ['lean', 'Lean on the hammer']] },
 };

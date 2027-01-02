@@ -182,6 +182,8 @@ const headStart = (rank) => (rank >= 9 ? 2 : rank >= 3 ? 1 : 0);
 const LEG = `[0-${WORLDS.length - 1}][0-2]{1,${ROWS}}`, WAY = new RegExp(`^${LEG}(-${LEG}){0,140}$`);
 export const wayOf = (st) => { const legs = []; for (const [world, , lane] of st.been) (legs[world] ||= [placeOf(st, world)]).push(lane); return legs.map((l) => l.join('')).join('-'); };
 export const legsOf = (way) => (WAY.test(way || '') ? way.split('-').map((l) => ({ place: Number(l[0]), lanes: [...l.slice(1)].map(Number) })) : []);
+/** The same, the way a run remembers it. */
+export const walked = (way) => { const legs = legsOf(way); return { via: Object.fromEntries(legs.map((l, w) => [w, l.place])), been: legs.flatMap(({ lanes }, w) => lanes.map((lane, row) => [w, row, lane])) }; };
 export const everything = (id, rule) => ({ sp: asOf(SPECIALISTS, id), relics: asOf(RELICS, id).filter((r) => !RULES[rule]?.no?.includes(r)) });
 
 export class Run {
@@ -246,7 +248,7 @@ export class Run {
   eventFor(n) {
     const { b, st } = this, told = st.told || [];
     const bare = !this.souvenirs(1, 'event').offers.length; // you have every souvenir there is
-    const fine = asOf(EVENTS, this.id).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < this.dear(20)) && !(e === 'skip' && this.rule.all) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
+    const fine = asOf(EVENTS, this.id).filter((e) => (EVENTS[e].in ?? this.place) === this.place && !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < this.dear(20)) && !(e === 'skip' && this.rule.all) && !(bare && ['vending', 'trial', 'shelter', 'ducks'].includes(e)));
     // Nobody tells the same story twice, unless you've been on the road for so long that you have heard them all.
     let open = fine.filter((e) => !told.includes(e));
     if (!open.length) open = fine.filter((e) => !told.slice(-8).includes(e));
@@ -747,6 +749,23 @@ const STORIES = {
   storm: {
     short: (r) => { r.st.queue.unshift({ k: 'ambush' }); return 'It really is shorter. There is also somebody waiting for you.'; },
     long: (r) => 'It is a very nice view. ' + r.some(8, (n) => few(n, 'Somebody who came for it comes along.', '# people who came for it come along.'), 'Other people came for it too, but you have no room for them.'),
+  },
+  ducks: {
+    hook: (r, d) => {
+      if (d.chance(0.5)) { r.st.queue.unshift(r.souvenirs(2, 'ducks')); return 'There is a small cross on the bottom of it. That is good, apparently. Two prizes, and you may keep one.'; }
+      if (d.chance(0.6)) return 'It wears sunglasses. That is worth $' + r.cash(42) + ', and you get to keep the duck.';
+      r.b.rerolls++;
+      return 'Nothing on it at all. You point at the sign. He points at the duck. In the end he lets you have another go at something: one more chance to swap your cards.';
+    },
+    tip: (r) => { r.st.queue.unshift(r.souvenirs(3, 'ducks'), { k: 'ambush' }); return 'Forty ducks, forty prizes, and you may pick the best one. Then the man blinks.'; },
+  },
+  striker: {
+    swing: (r, d) => {
+      const [m] = [...r.b.sp].sort((a, b) => b.lv - a.lv), who = m ? SPECIALISTS[m.id].name : LEADERS[r.b.leader].name;
+      if (d.chance(0.6)) { r.st.queue.unshift(r.teachable ? { k: 'teach', n: 1, from: 'striker' } : { k: 'deal', n: 1, rare: 1 }); return who + ' rings the bell. It rings for quite some time, and everybody has seen how it is done.'; }
+      return who + ' gets as far as \u201cquite good\u201d. That is worth $' + r.cash(24) + ' and a small bear.';
+    },
+    lean: (r) => 'It was what kept the door of the booth shut. ' + r.some(9, (n) => few(n, 'Somebody has been waiting behind it, and comes along.', '# people have been waiting behind it, and come along.'), 'Nine people have been waiting behind it. They would like to come along, but there is no room.'),
   },
 };
 function pull(r, good) {

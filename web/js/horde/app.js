@@ -7,7 +7,7 @@ import { parseCode } from '../generate.js';
 import { isDateKey, addDays } from '../engine.js';
 import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, owedOf, tale, build, DEEDS } from './save.js';
-import { begin, spar, swing, chart, wayOf, legsOf, FAIR, VERSION, Run } from './run.js';
+import { begin, spar, swing, chart, wayOf, walked, FAIR, VERSION, Run } from './run.js';
 import { Fight } from './fight.js';
 import { mondayOf, clubKey, ruleOf, leadsIn, weekId, weekIn, WEEKS } from './week.js';
 import { LEADERS, HIDEOUT, RULES } from './data.js';
@@ -323,7 +323,7 @@ export function createApp(kit) {
       await pass(text, url);
     }),
     /** The same for your best go of the week, which may have been any of them. */
-    shareTop: (w) => app.share({ st: { ...setOff(w), been: legsOf(w.top.way).flatMap(({ lanes }, world) => lanes.map((lane, row) => [world, row, lane])) }, result: w.top }),
+    shareTop: (w) => app.share({ st: { ...setOff(w), ...walked(w.top.way) }, result: w.top }),
     /** Your turn, everybody. */
     callOut: act((text) => pass(text, `${kit.inviteUrl()}#horde/boss`)),
     dare: (code) => kit.dare(code)(),

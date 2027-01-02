@@ -10,14 +10,14 @@ The newest ones were invented for this club, and only work because friends play 
 
 And the ones you can also play on your own:
 
-- **As Advertised** (a roguelite, and the game from the fake ads, only this one exists): lead a crowd of survivors up a road full of zombies, pick the right gates, and build a crew of specialists out of the cards you get. Three worlds with a boss at the end of each, then fifteen threat levels. A run takes about half an hour and can be put away at any moment. What you build in the hideout stays. There's a road of the day too, the same for everybody.
+- **As Advertised** (a roguelite, and the game from the fake ads, only this one exists): lead a crowd of survivors up a road full of zombies, pick the right gates, and build a crew of specialists out of the cards you get. Three worlds with a boss at the end of each, and after the first one you choose: the Docks or the funfair. Then fifteen threat levels. A run takes about half an hour and can be put away at any moment. What you build in the hideout stays, and you can practise there on any boss you've met. With friends there's more: a road of the day, the same for everybody, with a flag wherever one of you fell; a road of the week with odd rules, as often as you like; and a boss for the whole club, which takes all of you a few days.
 - **Nine Lives** (a roguelike sudoku): every number is a cat, and robot vacuums take one step for every number you write. Get to an empty square before they do, or the cat that lives there runs away. One grid a day, a new trick for one of your cats after each, and everybody starts over on Monday with nine. In a club, a cat that runs away can turn up at a friend's door.
 - **Comet Golf**: three holes a day. Slingshot your comet round the planets and into the black hole in as few strokes as you can.
 - **Elbow Room**: a logic puzzle a day, against the clock. One comet in every row, column and colour, and no two may touch. Never needs a guess.
 - **Star Words**: a word hunt a day. Trace neighbouring letters to find the words that fit the clue, until every letter is used.
 - **Free play**: endless holes, puzzles and cats in three difficulties. Each has a code such as `HARD-MANGO`; the same code gives everyone the same one. In golf, a few words are secrets.
 - **Leaderboards** for every code and every day, for your club or everyone.
-- **Clubs**: send a link, compare results, and see the weekly table. Results stay hidden until you have played.
+- **Clubs**: send a link, compare results, and see the weekly table. Results stay hidden until you have played. Write down your recovery code, and you can always get back in, also when your phone has forgotten you.
 - **The race**: when you finish your golf, watch everyone's run at the same time.
 - **Hole builder**: make a hole, sink it to prove it can be done, then dare the club.
 - **Notifications** for runaway cats, guesses at your drawings, moved stones, beaten scores, stolen records, nudges and streaks about to end.
@@ -48,7 +48,7 @@ The workflow creates the tables, claims a `workers.dev` address if the account h
 | The Sunday Machine's bench, also shared | `web/js/machine-engine.js` |
 | All At Once: tables, stones and points, also shared | `web/js/once-engine.js` |
 | Nine Lives: cats, vacuums, tricks and the week, also shared | `web/js/nine-engine.js`, grids for free play made by `nine-make.js` |
-| As Advertised: what everything does, the fight, the run and what you keep | `web/js/horde/`: `data.js`, `fight.js` and its neighbours, `run.js`, `save.js` (shared with the Worker) |
+| As Advertised: what everything does, the fight, the run, what you keep and what there is this week | `web/js/horde/`: `data.js`, `fight.js` and its neighbours, `run.js`, `save.js`, `week.js` (shared with the Worker) |
 | As Advertised: what it looks and sounds like, made in code | `web/js/horde/`: `scene.js` on top of `gl.js`, models in `models.js` and `trinkets.js`, `audio.js` |
 | As Advertised: somebody to play it when you're balancing | `scripts/horde-bot.mjs` |
 | A year of grids for Nine Lives | `web/nines.json`, made by `scripts/generate-nines.mjs` |
@@ -70,7 +70,7 @@ A game against the clock only needs to draw its board and check its answer. `web
 
 Everything there is to find in it is a table in `web/js/horde/data.js`. Before you add to one:
 
-- Give it `since: '2027-05-01'`, or whichever day it should start. Until then it stays off the road of the day, so nobody gets a different road from the friend who went first. Codes never get it, because people have shared them. On your own it counts at once.
+- Give it `since: '2027-05-01'`, or whichever day it should start. Until then it stays off the road of the day, so nobody gets a different road from the friend who went first. The road and the boss of a week go by their Monday. A code has what there was on `EDITION` in `rules.js`: move that day on, and every code people have shared becomes a different road. On your own it counts at once.
 - An id is letters and digits, 22 at most, and it stays: saves and the Worker know things by it. Names and texts can change whenever you like.
 - Somebody will be in the middle of a run when it goes live. So a new field in a run or a fight needs something to fall back on, and `VERSION` in `run.js` stays what it is, because raising it throws away every run in progress.
 - Right after a release, a phone can have the old `ui.js`, `store.js` and `main.js` in memory and the new `horde/` beside them. Don't use anything in `horde/` that you've only just added to those.

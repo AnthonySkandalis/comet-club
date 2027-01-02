@@ -226,7 +226,7 @@ export function book(app, which = 'people') {
       if (!saw('s.' + id)) return stamp(face('sp', id, 72, SHADE), open.sp.includes(id) ? '?' : 'Not here yet', shut('sp', id, pic(id, { size: 150, tall: 1.6, ...SHADE }, true)), '.dim');
       return stamp(face('sp', id, 72, gold ? { gold: 1 } : {}), d.name, () => note(d.name, h('div.stand', {}, pic(gold ? [[id, -0.6], [id, 0.7, 0.2, -0.2, 1.05, '', 1]] : id, { size: 160, wide: 1.8, tall: 1.6 }, true)), h('p', {}, d.gun),
         h('ol.ladder', {}, d.says.map((t, i) => h('li.on', { value: i + 1 }, h('b', {}, String(i + 1)), h('span', {}, t))), h(gold ? 'li.on' : 'li', {}, icon('star'), h('span', {}, h('b', {}, `${d.evo.name}: `), gold ? d.evo.says : `at level five, with ${PERKS[d.with].name}.`))),
-        h('p.small', {}, `Goes well with ${Object.values(DUOS).filter((x) => x.of.includes(id)).map((x) => mid(SPECIALISTS[x.of.find((y) => y !== id)].name)).join(' and ')}.`)));
+        h('p.small', {}, `Goes well with ${mid(both(Object.values(DUOS).filter((x) => x.of.includes(id)).map((x) => SPECIALISTS[x.of.find((y) => y !== id)].name)))}.`)));
     }))],
     duos: () => [h('p', {}, 'Two specialists at level three can learn something together. It turns up as a card.'), h('div.offers', {}, Object.keys(DUOS).map((id) => {
       const d = DUOS[id], known = saw('d.' + id), pals = d.of.map((x) => face('sp', x, 52, saw('s.' + x) || known ? {} : SHADE));

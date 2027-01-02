@@ -3,10 +3,20 @@
 const INK = '#1D1430', WHITE = '#F7F2DF', RED = '#F0312B', GOLD = '#FFD33D', STEEL = '#A9B0C9', DARK = '#3B3550', PINK = '#FF6FAE', BLUE = '#3E8BFF', GREEN = '#3DDC84', WOOD = '#A8623A', ORANGE = '#FF8A2A';
 const round = (n, r, fn) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; fn(Math.cos(a) * r, Math.sin(a) * r, a, i); } };
 /** A number of corners on a circle, for a plate. */
-const star = (x, y, r) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, d = i % 2 ? r * 0.45 : r; return [x + Math.cos(a) * d, y + Math.sin(a) * d]; });
+export const star = (x, y, r) => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, d = i % 2 ? r * 0.45 : r; return [x + Math.cos(a) * d, y + Math.sin(a) * d]; });
 const disc = (r, n = 14, x = 0, y = 0) => Array.from({ length: n }, (_, i) => [x + Math.cos((i / n) * Math.PI * 2) * r, y + Math.sin((i / n) * Math.PI * 2) * r]);
 /** A ring lying across from left to right, seen from the front. */
-const hoop = (k, x, y, z, r, fat, from = 0, to = 1, n = 12) => { for (let i = 0; i < n; i++) { const a = (from + (i / n) * (to - from)) * Math.PI * 2, b = (from + ((i + 1) / n) * (to - from)) * Math.PI * 2; k.tube(x + Math.cos(a) * r, y + Math.sin(a) * r, z, x + Math.cos(b) * r, y + Math.sin(b) * r, z, fat, fat, 6, 1, false); } };
+export const hoop = (k, x, y, z, r, fat, from = 0, to = 1, n = 12) => { for (let i = 0; i < n; i++) { const a = (from + (i / n) * (to - from)) * Math.PI * 2, b = (from + ((i + 1) / n) * (to - from)) * Math.PI * 2; k.tube(x + Math.cos(a) * r, y + Math.sin(a) * r, z, x + Math.cos(b) * r, y + Math.sin(b) * r, z, fat, fat, 6, 1, false); } };
+
+/** Round like something from the potter's wheel, with a colour for every strip: tents, roofs and the rest of a fair. */
+export const strips = (k, x, y, z, line, n, colours) => {
+  for (let i = 0; i < n; i++) {
+    k.paint(colours[i % colours.length]).net(line.length - 1, 1, (v, u) => {
+      const j = Math.round(v * (line.length - 1)), a = ((i + u) / n) * Math.PI * 2, p = line[Math.max(0, j - 1)], q = line[Math.min(line.length - 1, j + 1)], l = Math.hypot(q[1] - p[1], p[0] - q[0]) || 1, r = (q[1] - p[1]) / l;
+      k.dot(x + Math.cos(a) * line[j][0], y + line[j][1], z + Math.sin(a) * line[j][0], Math.cos(a) * r, (p[0] - q[0]) / l, Math.sin(a) * r);
+    });
+  }
+};
 
 export const TRINKETS = {
   socks(k) {
@@ -119,6 +129,19 @@ export const STANDS = {
     k.paint('#8A90AD').ball(-1.5, 1.5, 0.6, 0.62, 0.3, 0.3).ball(-1, 1.62, 0.6, 0.5, 0.36, 0.3).ball(-0.62, 1.48, 0.6, 0.4, 0.24, 0.26).ball(1.15, 0.86, 0.6, 0.5, 0.24, 0.26).ball(1.55, 0.98, 0.6, 0.46, 0.32, 0.3);
     k.paint(WHITE, 128).at(0.86, 1.78, 0).plate(disc(0.3, 20), 0, 0.06).home().paint(INK);
     for (const s of [-1, 1]) k.at(0.86, 1.78, -0.05, 0, 0, s * 0.785).box(0, -0.18, 0, 0.07, 0.36, 0.03).home();
+  },
+  ducks(k) { // round and round
+    strips(k, 0, 0, 0, [[1.3, 0], [1.42, 0.2], [1.3, 0.42], [1.14, 0.42]], 16, [RED, WHITE]); k.paint('#5FC8F5').tube(0, 0.3, 0, 0, 0.34, 0, 1.2, 1.2, 18);
+    for (let i = 0; i < 7; i++) { const a = i * 0.898, r = i % 2 ? 0.55 : 0.92; k.at(Math.cos(a) * r, 0.34, Math.sin(a) * r, 0, -a).paint(i === 3 ? PINK : GOLD).ball(0, 0.1, 0.02, 0.15, 0.12, 0.2, 8, 5).ball(0, 0.28, -0.12, 0.11, 0.11, 0.11, 7, 5).paint(ORANGE).ball(0, 0.26, -0.24, 0.07, 0.03, 0.06, 6, 4).paint(INK).fine(); for (const s of [-1, 1]) k.ball(s * 0.06, 0.31, -0.21, 0.02, 0.025, 0.02, 5, 4); k.fine(false); }
+    k.home().paint(WOOD).tube(1.0, 0.1, -1.05, -0.1, 1.5, -0.5, 0.035, 0.028, 5).paint(WHITE).tube(-0.1, 1.5, -0.5, -0.16, 0.95, -0.42, 0.012, 0.012, 3).paint(STEEL); hoop(k, -0.12, 0.88, -0.42, 0.07, 0.018, 0.5, 1, 6);
+    k.paint(WOOD).box(0, 0, 1.35, 0.14, 2.1, 0.14).paint(WHITE).box(0, 1.5, 1.24, 1.5, 0.62, 0.08).paint(RED).fine().box(0, 1.86, 1.19, 1.1, 0.11, 0.02).box(0, 1.62, 1.19, 0.8, 0.11, 0.02).fine(false);
+  },
+  striker(k) {
+    k.paint(WOOD).box(0, 0, 0.3, 1.5, 0.16, 0.9).paint(RED).box(0, 0.16, 0.3, 0.74, 2.5, 0.12).paint(WHITE).box(0, 0.3, 0.22, 0.5, 2.2, 0.06);
+    for (let i = 0; i < 6; i++) k.paint(['#7FC8F5', '#7FC8F5', GREEN, GOLD, ORANGE, RED][i]).box(0, 0.36 + i * 0.35, 0.18, 0.5, 0.3, 0.03); k.paint(DARK).box(0, 0.3, 0.14, 0.06, 2.2, 0.04).paint(WHITE).box(0, 0.94, 0.12, 0.3, 0.09, 0.08);
+    k.paint(GOLD).spin(0, 2.72, 0.26, [[0.34, 0], [0.28, 0.12], [0.24, 0.3], [0.1, 0.4], [0, 0.41]], 12).ball(0, 2.72, 0.26, 0.07).paint(GOLD, 128); for (let i = 0; i < 6; i++) for (const s of [-1, 1]) k.ball(s * 0.37, 0.42 + i * 0.42, 0.22, 0.05, 0.05, 0.05, 6, 4);
+    k.paint(DARK).tube(0, 0.16, -0.3, 0, 0.26, -0.3, 0.24, 0.22, 11); // and the hammer
+    k.paint(WOOD).tube(0.95, 0.12, -0.35, 0.72, 1.2, 0.1, 0.04, 0.035, 6).paint('#8A90AD').at(0.97, 0.16, -0.38, 0.35, 0.6, 0.2).tube(-0.24, 0, 0, 0.24, 0, 0, 0.15, 0.15, 10).home();
   },
   stop(k) { k.paint(STEEL).tube(0.95, 0, 0.1, 0.95, 2.2, 0.1, 0.045, 0.045, 6).paint(RED).at(0.95, 2.05, 0.04).plate(disc(0.3, 16), 0, 0.07).home().paint(WHITE).box(0.95, 2, -0.02, 0.4, 0.1, 0.04).box(0.95, 1.2, 0.04, 0.34, 0.44, 0.04).paint(WOOD).box(-0.4, 0.4, 0.3, 1.5, 0.08, 0.4).paint(DARK).box(-0.95, 0, 0.3, 0.08, 0.42, 0.34).box(0.15, 0, 0.3, 0.08, 0.42, 0.34); },
 };

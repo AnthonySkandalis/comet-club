@@ -12,7 +12,7 @@ const SECONDS = [56, 64, 72]; // of walking, by world
 /** The first stop somebody can turn up at, so that there is never more than one new thing to learn on a road. */
 const SINCE = { shambler: 0, runner: 0, bucket: 1, dog: 2, big: 3, spitter: 4, leaper: 5 };
 /** How many of them there can be in one wave. */
-const MOST = { big: 3, spitter: 3, screamer: 1, doctor: 1, nest: 1, charger: 2, riot: 5, bloater: 4, soldier: 5, doll: 4 };
+const MOST = { big: 3, spitter: 3, screamer: 1, doctor: 1, nest: 1, charger: 2, riot: 5, bloater: 4, soldier: 5, doll: 4, mime: 2, dodgem: 4, mascot: 1, stilts: 5 };
 const EXTRAS = { shambler: 10, runner: 4, crawler: 3 };
 
 /** Where the members of a wave stand, as [across, up]. */

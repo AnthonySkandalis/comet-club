@@ -1,4 +1,4 @@
-// The seven at the end of the road. Each has a few things it does, in turn, with a moment to breathe in between, and gets
+// The nine at the end of the road. Each has a few things it does, in turn, with a moment to breathe in between, and gets
 // ruder as it goes on. Every one of them can be dodged, however many of you there are.
 import { BOSSES } from './data.js';
 import { clamp, TUNE } from './rules.js';
@@ -12,6 +12,7 @@ const AWAY = 17; // how far off they stay
 
 const BODY = {
   bus: { r: 1.75 }, butcher: { r: 1.5 }, harbour: { r: 1.7 }, commuter: { r: 1.45 }, tank: { r: 1.8, guard: 0.35 }, zero: { r: 1.35 }, hand: { r: 1.8 },
+  ringmaster: { r: 1.35 }, bigwheel: { r: 1.9 },
 };
 /** What each of them does next, by how far gone it is. */
 const HABITS = {
@@ -22,6 +23,8 @@ const HABITS = {
   tank: [['mortar', 'reload', 'gun', 'mines'], ['mortar', 'reload', 'gun', 'troops', 'gun', 'mines']],
   zero: [['lobs', 'cough', 'rise'], ['beams', 'cough', 'lobs', 'rise'], ['clones', 'beams', 'lobs', 'cough', 'beams', 'rise']],
   hand: [['tap', 'swipe', 'pinch'], ['ad', 'tap', 'swipe', 'pinch', 'swipe']],
+  ringmaster: [['hoops', 'clowncar', 'bow', 'knives'], ['hoops', 'cannon', 'bow', 'clowncar', 'knives', 'parade']],
+  bigwheel: [['roll', 'riders', 'stuck', 'cabins'], ['waltz', 'roll', 'stuck', 'cabins', 'riders', 'roll']],
 };
 
 /** The health of an ordinary one. */
@@ -218,6 +221,91 @@ const ACTS = {
     if (a === 100) { const x = f.beside(f.x * 0.01, 1.7); f.warn({ shape: 'line', x, y: 40, x2: x, y2: -4, r: 1.7, T: 1.5, bite: 4, look: 'pinch' }); }
     return a > 215;
   },
+  // The hoop comes across the road, and everything outside of it burns when it comes down.
+  hoops(f, q, a) {
+    go(q, Math.sin(q.t * 0.01) * 1.8, AWAY);
+    const n = 1 + q.stage, step = 165;
+    if (a % step === 0 && a / step < n) {
+      const from = f.dice.pick([-3, 3]), to = -Math.sign(from) * f.dice.range(-0.5, 3);
+      const z = f.warn({ shape: 'gap', x: from, y: 0, r: 1.35 + f.rad * 0.36, T: 2.4, bite: 7, look: 'hoop' });
+      z.vx = (to - from) / z.T;
+      f.say('swing', { T: z.T, hoop: 1 });
+    }
+    return a > n * step;
+  },
+  clowncar(f, q, a) {
+    go(q, q.x * 0.98, AWAY);
+    const n = 8 + q.stage * 3 + f.world * 2;
+    if (a === 0) { const x = f.dice.pick([-2.8, 0, 2.8]), hp = Math.round(300 * f.tough); f.things.push({ k: 'wreck', car: 1, x, y: 32, w: 1, look: 5, t: f.t, hp, max: hp }); f.say('clowncar', { x, y: 32 }); }
+    // They keep getting out of it for as long as there is a car to get out of.
+    const car = f.things.find((o) => o.car && !o.gone && o.y > 4);
+    if (car && a > 12 && a % 8 === 0) spawn(f, 'clown', car.x + f.dice.range(-1.2, 1.2), car.y + 1.4, { c: 0.5 });
+    return !car || a > 12 + n * 8;
+  },
+  knives(f, q, a) {
+    go(q, Math.sin(q.t * 0.02) * 2.4, AWAY - 1);
+    const n = 5 + q.stage * 2;
+    if (a % 26 === 0 && a / 26 < n) aimAt(f, q, { r: 0.6, T: 1, bite: 2, look: 'knife' });
+    return a > n * 26 + 10;
+  },
+  cannon(f, q, a) {
+    go(q, 0, AWAY + 1);
+    if (a === 0) f.say('drums', {});
+    if (a === 40 || (a === 120 && q.stage)) drop(f, q, f.x, { r: 2.2, T: 1.6, bite: 6, look: 'daredevil' });
+    return a > (q.stage ? 190 : 110);
+  },
+  parade(f, q, a) {
+    go(q, 0, AWAY + 1);
+    if (a === 0) { f.say('whistle', {}); for (let i = 0; i < 4; i++) spawn(f, 'stilts', (i - 1.5) * 2, 30 + (i % 2) * 1.5, { c: 1 }); spawn(f, 'mascot', f.dice.range(-2, 2), 33, { c: 2 }); }
+    return a > 50;
+  },
+  bow: helpless('bow'),
+  // Down one lane, round the back, and up another one.
+  roll(f, q, a) {
+    const run = 34;
+    if (a === 0) { q.lane = laneAt(f, 1.7); q.leg = 0; f.say('rev', { wheel: 1 }); }
+    if (a < 34) { go(q, q.lane, AWAY + 2, 0.14); return false; }
+    if (a === 34) { q.from = a; q.T = f.warn({ shape: 'line', x: q.lane, y: 46, x2: q.lane, y2: -5, r: 1.7, T: 1.65, bite: 6, look: 'wheel' }).T; }
+    const b = a - q.from;
+    if (!q.leg) {
+      if (b < q.T - run) { go(q, q.lane, AWAY + 3, 0.1); return false; }
+      q.dy = -(AWAY + 3) / run;
+      q.y += q.dy;
+      if (q.y > -16) return false;
+      Object.assign(q, { leg: 1, from: a + 1, lane: laneAt(f, 1.7) });
+      q.T = f.warn({ shape: 'line', x: q.lane, y: 46, x2: q.lane, y2: -5, r: 1.7, T: 1.7, bite: 6, look: 'wheel' }).T;
+      return false;
+    }
+    if (b < q.T - run) { q.x = q.lane; q.y = -16; q.dy = 0; return false; }
+    if (q.y < AWAY) { q.dy = 16 / run; q.y += q.dy; return false; }
+    q.leg = 0;
+    return true;
+  },
+  riders(f, q, a) {
+    go(q, Math.sin(q.t * 0.015) * 2, AWAY);
+    if (a === 0) f.say('doors', {});
+    const n = 8 + q.stage * 3 + f.world * 2;
+    if (a % 7 === 0 && a / 7 < n) spawn(f, f.dice.pick(['clown', 'clown', 'shambler', 'runner']), q.x + f.dice.range(-2.4, 2.4), q.y - 1 + f.dice.range(-1.5, 1.5), { c: 0.5 });
+    return a > n * 7;
+  },
+  cabins(f, q, a) {
+    go(q, Math.sin(q.t * 0.02) * 2.4, AWAY);
+    const n = 4 + q.stage * 2;
+    if (a % 30 === 0 && a / 30 < n) drop(f, q, f.x + ((a / 30) % 2 ? f.dice.range(-2, 2) : 0), { r: 1.4, T: 1.3, bite: 3, look: 'cabin' });
+    return a > n * 30;
+  },
+  // Left, right, left, right: one half of the road at a time.
+  waltz(f, q, a) {
+    go(q, 0, AWAY + 1);
+    const n = 3 + q.stage * 2, step = 64;
+    if (a === 0) { q.side = f.x < 0 ? -1 : 1; f.say('tune', {}); }
+    if (a % step === 0 && a / step < n) {
+      const r = clamp(4.3 - f.rad * 0.85, 1.2, 2.35), x = ((a / step) % 2 ? -1 : 1) * q.side * (5 - r);
+      f.warn({ shape: 'line', x, y: 40, x2: x, y2: -4, r, T: 1.4, bite: 4, look: 'lights' });
+    }
+    return a > n * step + 24;
+  },
+  stuck: helpless('stuck'),
   ad(f, q, a) {
     // Nothing gets past an advertisement, except through the tiny cross in the corner.
     go(q, 0, AWAY);

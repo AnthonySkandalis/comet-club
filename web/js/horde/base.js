@@ -41,16 +41,16 @@ export function pic(name, o = {}, now = false) {
   return c;
 }
 /** How to look at each kind of thing. Some people hold something in front of their face. */
-const TURN = { nana: -0.62, kiki: -0.6, lolly: -0.66, bouncer: 0.6, butcher: 0.3 };
+const TURN = { nana: -0.62, kiki: -0.6, lolly: -0.66, bouncer: 0.6, butcher: 0.3, cannonball: -0.42 };
 const POSE = {
   sp: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], leader: (id, size, o) => [id, { size, face: 1, yaw: TURN[id] ?? 0.42, ...o }], relic: (id, size, o) => ['r_' + id, { size, tall: 1.2, yaw: 0.1, scale: 1.02, ...o }],
   part: (id, size, o) => ['p_' + id, { size, tall: 2.6, yaw: id === 'satnav' ? 3.6 : 0.9, fit: 1, ...o }], // that one looks at whoever holds the gun
   gun: (id, size, { parts, ...o } = {}) => [gunName({ parts }, id), { size, tall: 2.1, yaw: 1.05, fit: 1, ...(id === 'crossbow' && { above: 0.78, yaw: 0.8 }), ...o }], // from the side a crossbow is a rifle
 };
-const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, doll: 1.4 };
+const BULKY = { big: 1.9, charger: 1.9, bloater: 1.5, doll: 1.4, clown: 1.5, dodgem: 1.5, mascot: 1.6, stilts: 2.15 };
 export const face = (kind, id, size, o = {}) => pic(...POSE[kind](id, size, o));
 export const beast = (id, size, o = {}) => pic(id === 'shambler' ? 'shambler0' : id, { size, ...(o.face ? { tall: BULKY[id] || 1.36 } : { tall: 5, fit: 1 }), ...o });
-export const bossPic = (id, size, o = {}) => pic(id === 'commuter' ? 'b_engine' : 'b_' + id, { size, tall: 10, yaw: 0.5, fit: 1, ...o });
+export const bossPic = (id, size, o = {}) => pic(id === 'commuter' ? 'b_engine' : 'b_' + id, { size, tall: 10, yaw: id === 'bigwheel' ? 1.1 : 0.5, fit: 1, ...o });
 
 // ---- Colours
 
@@ -59,6 +59,7 @@ export const THEMES = [
   { bg: '#2A1A4A', ink: '#F7F2DF', hot: '#B6F02C', a: '#FF5C8A', b: '#4CC9FF', c: '#3B2766', onHot: '#221338' },
   { bg: '#0F3347', ink: '#F7F2DF', hot: '#FFC23D', a: '#FF5C8A', b: '#5FD6C4', c: '#1B4C66', onHot: '#0A2233' },
   { bg: '#232B66', ink: '#F4F7FF', hot: '#8DF0FF', a: '#FF7D9E', b: '#B79BFF', c: '#36418C', onHot: '#141A42' },
+  { bg: '#4A1530', ink: '#FFF3DC', hot: '#FFD84A', a: '#FF5C8A', b: '#6FE0C8', c: '#6A2345', onHot: '#3A0E24' },
 ];
 
 // ---- Small things

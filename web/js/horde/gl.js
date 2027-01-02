@@ -137,6 +137,11 @@ void main() {
   if (uWorld == 0) side = mix(uG[5], uG[6], edge(mod(s + floor(ax * 0.0), 6.0), 3.0));
   if (uWorld == 1) { side = mix(uG[5], uG[6], edge(mod(s, 1.7), 1.58)); if (x > 11.0) { float wv = sin(s * 0.8 + sin(x * 0.7 + uTime) * 1.5 + uTime * 0.7) + sin(x * 1.3 - uTime * 0.9); side = mix(uG[7], uG[7] * 1.35, edge(wv, 1.35)); } side = mix(side, uG[3] * 0.6, band(x, 10.6, 11.0)); }
   if (uWorld == 2) side = mix(uG[5], uG[6], edge(noise(vec2(x * 0.35, s * 0.3)) + 0.35 * noise(vec2(x * 1.3, s * 1.1)), 0.78));
+  if (uWorld == 3) { // trodden grass, and what people dropped on it
+    side = mix(uG[5], uG[6], edge(noise(vec2(x * 0.5, s * 0.34)) + 0.3 * noise(vec2(x * 1.6, s * 1.4)), 0.7));
+    vec2 g = floor(vec2(x, s) * 1.7), q = fract(vec2(x, s) * 1.7) - 0.5; float e = hash(g);
+    if (e > 0.9) side = mix(side, e > 0.967 ? vec3(1.0, 0.83, 0.3) : e > 0.933 ? vec3(0.98, 0.44, 0.66) : vec3(0.5, 0.88, 0.95), 1.0 - step(0.13, max(abs(q.x), abs(q.y))));
+  }
   if (uWorld != 1) side = mix(side, uG[7], edge(ax + 2.0 * noise(vec2(s * 0.12, 3.0)), 17.0) * 0.75);
   if (uWorld == 0) side = mix(side, uG[3] * 0.94, band(ax, 5.5, 6.9) * (1.0 - 0.12 * edge(mod(s, 1.4), 1.32)));
   c = mix(c, side, edge(ax, 5.5));
