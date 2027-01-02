@@ -27,6 +27,8 @@ const BY = {
   spit: 'Something spat at you. Get out of the circle.', acid: 'You stood in a puddle. Walk round those.', blaze: 'You stood in a fire.', fire: 'You stood where the burning one came down.', rock: 'You stood where the rock came down.',
   gun: 'A soldier shot you. Step out of the line.', rush: 'You were run over. Step aside when he looks at you.', mine: 'You stepped on a mine.', barrel: 'You walked into a barrel. Shoot them while they\u2019re still far away.', wreck: 'You walked into a parked car.',
 };
+/** What it says next to somebody who can't defend themselves for a moment. */
+const NOW = { tank: 'Hatch open. Now!', zero: 'Coughing. Now!' };
 /** Whoever took the most of you on this road, and not just whoever came last. */
 export function byWhom({ spec, count: { by = {} } }) {
   const most = Object.entries(by).sort((a, b) => b[1] - a[1]), sum = (list) => list.reduce((n, [, k]) => n + k, 0);
@@ -119,7 +121,8 @@ export function road(app, run, { over, leave, save }) {
     foe.hidden = !q || Boolean(f.over);
     if (q) {
       put(foeName, 'text', q.boss ? BOSSES[q.boss].name : q.name);
-      put(foeNote, 'text', q.boss ? '' : q.traits.map((t) => TRAITS[t].name).join(', '));
+      foe.classList.toggle('now', q.guard < 0);
+      put(foeNote, 'text', q.boss ? (q.guard < 0 ? NOW[q.boss] : '') : q.traits.map((t) => TRAITS[t].name).join(', '));
       put(foeBar.firstChild, '--k', Math.max(0, q.boss ? healthOf(f, q) : q.hp / q.max).toFixed(3));
     }
     teach();

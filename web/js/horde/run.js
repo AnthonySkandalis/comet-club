@@ -139,7 +139,7 @@ export class Run {
   /** What a gift at the next stop comes to. */
   promise(kind) {
     const { step = 1 } = MODES[this.st.mode], depth = this.depth + (this.st.row < 0 ? 0 : step);
-    return kind === 'people' ? 8 + Math.floor(depth * 0.3) : kind === 'cash' ? Math.round(28 * (1 + depth * TUNE.dear) * (1 + this.s.cash)) : 1;
+    return kind === 'people' ? 8 + Math.floor(depth * 0.3) : kind === 'cash' ? Math.round(28 * (1 + this.s.cash) * (1 + depth * TUNE.dear)) : 1;
   }
 
   // ---- Walking the map
@@ -567,7 +567,7 @@ const STORIES = {
     leave: (r) => 'You leave him to it. He throws his slippers after you. There was $' + r.cash(12) + ' in one of them.',
   },
   skip: {
-    tap: (r, d) => { if (d.chance(0.55)) { r.st.mods.skip = 1; return 'Got it. Exactly in the middle. The next ordinary road is skipped, and you get what was at the end of it.'; } const n = r.cash(-20); return 'You hit just next to it. A shop opens. By the time you have found the way out, you have bought something for $' + n + '.'; },
+    tap: (r, d) => { if (d.chance(0.55)) { r.st.mods.skip = 1; return 'Got it. Exactly in the middle. The next ordinary road is skipped, and you get what was at the end of it.'; } const n = r.cash(-20); return 'You hit just next to it. A shop opens. ' + (n ? 'By the time you have found the way out, you have bought something for $' + n + '.' : 'You have no money, so for once they help you find the way out.'); },
     wait: (r) => 'The thirty seconds take a minute and a half. ' + r.some(7, (n) => few(n, 'Somebody else was waiting too, and comes along.', '# other people were waiting too, and come along.'), 'Other people were waiting too, but you have no room for them.'),
   },
   busstop: {

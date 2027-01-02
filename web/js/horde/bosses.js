@@ -20,7 +20,7 @@ const HABITS = {
   harbour: [['sweep', 'drop', 'cargo', 'crew'], ['sweep', 'sweep', 'drop', 'cargo', 'crew']],
   commuter: [['doors', 'express', 'tickets'], ['express', 'tickets', 'doors', 'express']],
   tank: [['mortar', 'reload', 'gun', 'mines'], ['mortar', 'reload', 'gun', 'troops', 'gun', 'mines']],
-  zero: [['lobs', 'rise', 'lobs'], ['beams', 'lobs', 'rise'], ['clones', 'beams', 'lobs', 'beams', 'rise']],
+  zero: [['lobs', 'cough', 'rise'], ['beams', 'cough', 'lobs', 'rise'], ['clones', 'beams', 'lobs', 'cough', 'beams', 'rise']],
   hand: [['tap', 'swipe', 'pinch'], ['ad', 'tap', 'swipe', 'pinch', 'swipe']],
 };
 
@@ -49,6 +49,13 @@ export function healthOf(f, q) {
 const go = (q, x, y, k = 0.06) => { q.dx = (x - q.x) * k; q.dy = (y - q.y) * k; q.x += q.dx; q.y += q.dy; };
 const lob = (f, q, look, z) => { f.say('throw', { look, x: q.x, y: q.y, x2: z.x, y2: z.y, T: z.T }); return z; };
 const drop = (f, q, x, o) => lob(f, q, o.look, f.warn({ shape: 'disc', x: f.beside(x, o.r), y: 0, ...o }));
+
+/** A moment in which it can't do a thing, and every shot counts for more. Without one, whoever is a little behind never gets round to shooting at it. */
+const helpless = (sign, guard = 0) => (f, q, a) => {
+  if (a === 0) f.say(sign, { x: q.x, y: q.y });
+  q.guard = a > 170 ? guard : -0.6;
+  return a > 170;
+};
 
 /** Each gets the number of ticks since it began, and says when it is done. */
 const ACTS = {
@@ -144,12 +151,7 @@ const ACTS = {
     if (a % 13 === 0 && a / 13 < n) drop(f, q, (a / 13) % 3 === 0 ? f.x : f.dice.range(-4.3, 4.3), { r: 1.2, T: 1.3, bite: 3, look: 'shell' });
     return a > n * 13;
   },
-  reload(f, q, a) {
-    if (a === 0) f.say('open hatch', { x: q.x, y: q.y });
-    q.guard = -0.6; // the lid is open
-    if (a > 170) { q.guard = 0.35; return true; }
-    return false;
-  },
+  reload: helpless('open hatch', 0.35),
   gun(f, q, a) {
     go(q, f.x * 0.7, AWAY, 0.03);
     const n = 3 + q.stage * 2;
@@ -169,13 +171,14 @@ const ACTS = {
   lobs(f, q, a) {
     go(q, Math.sin(q.t * 0.017) * 2.8, AWAY - 1);
     const n = 3 + q.stage;
-    if (a % 34 === 0 && a / 34 < n) drop(f, q, a % 68 ? f.x + f.dice.range(-2.4, 2.4) : f.x, { r: 1.3, T: 1.3, bite: 3, look: 'spit', pool: 'acid', stay: 1.2 });
+    if (a % 34 === 0 && a / 34 < n) drop(f, q, a % 68 ? f.x + f.dice.range(-2.4, 2.4) : f.x, { r: 1.3, T: 1.3, bite: 3, look: 'spit', pool: 'acid', stay: 0.8 });
     return a > n * 34;
   },
+  cough: helpless('cough'),
   rise(f, q, a) {
     go(q, 0, AWAY + 1);
     if (a === 0) f.say('rise up', {});
-    const n = 12 + q.stage * 4;
+    const n = 9 + q.stage * 3;
     if (a % 4 === 0 && a / 4 < n) { const t = (a / 4 / n) * 6.283; spawn(f, f.dice.pick(['shambler', 'shambler', 'runner', 'crawler', 'phantom']), Math.cos(t) * 4, 20 + Math.sin(t) * 6, { c: 0.4 }); }
     return a > n * 4 + 20;
   },

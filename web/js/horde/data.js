@@ -7,14 +7,14 @@
 
 export const GUNS = {
   pistol: { name: 'Pistols', tier: 0, says: 'Better than nothing. One bullet, one zombie.', bosses: 1, hordes: 1, dmg: 10, rate: 2.2, range: 23 },
-  smg: { name: 'Submachine guns', tier: 1, says: 'More than twice as many bullets. Not all of them are careful.', bosses: 4, hordes: 4, dmg: 14.3, rate: 5, range: 20, wild: 0.06 },
+  smg: { name: 'Submachine guns', tier: 1, says: 'More than twice as many bullets. Not all of them are careful.', bosses: 4, hordes: 4, dmg: 15, rate: 5, range: 20, wild: 0.06 },
   rifle: { name: 'Hunting rifles', tier: 1, says: 'Slow and far. Every bullet goes through one zombie and into the next.', bosses: 4, hordes: 6, dmg: 28, rate: 1.55, range: 32, pierce: 1 },
-  sawnoff: { name: 'Sawn-offs', tier: 1, says: 'Three pellets a shot, and each of them pushes somebody back. Up close only.', bosses: 5, hordes: 5, dmg: 19, rate: 1.5, range: 17, n: 3, wild: 0.13, push: 0.6 },
+  sawnoff: { name: 'Sawn-offs', tier: 1, says: 'Three pellets a shot, and each of them pushes somebody back. Up close only.', bosses: 5, hordes: 5, dmg: 18, rate: 1.5, range: 17, n: 3, wild: 0.13, push: 0.6 },
   nailgun: { name: 'Nail guns', tier: 1, says: 'Every nail slows them down. Ten, and they freeze. The frozen ones break when you walk into them.', bosses: 3, hordes: 4, dmg: 12.8, rate: 4, range: 19, wild: 0.03, chill: 0.1 },
-  assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight. Every bullet goes through one zombie and into the next.', bosses: 10, hordes: 8, dmg: 26, rate: 4.4, range: 26, wild: 0.03, pierce: 1 },
+  assault: { name: 'Assault rifles', tier: 2, says: 'Fast, far and straight. Every bullet goes through one zombie and into the next.', bosses: 10, hordes: 8, dmg: 28, rate: 4.4, range: 26, wild: 0.03, pierce: 1 },
   crossbow: { name: 'Crossbows', tier: 2, says: 'One bolt, up to five zombies. The last one is hit as hard as the first.', no: ['pierce', 'bounce'], bosses: 9, hordes: 10, dmg: 66, rate: 1.1, range: 33, pierce: 4 },
   flare: { name: 'Flare guns', tier: 2, says: 'Sets fire to whoever it hits, and whoever is standing next to them. The bigger your crowd, the hotter.', with: 'fire', bosses: 8, hordes: 8, dmg: 52, rate: 1.5, range: 24, burn: 0.32, lick: 1.3 },
-  potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why. Helmets, buckets and shields don\u2019t help.', with: 'blast', bosses: 5, hordes: 10, dmg: 34, rate: 1.05, range: 23, blast: 1.05 },
+  potato: { name: 'Potato cannons', tier: 2, says: 'Every potato explodes. Nobody knows why. Helmets, buckets and shields don\u2019t help.', with: 'blast', bosses: 5, hordes: 10, dmg: 31.5, rate: 1.05, range: 23, blast: 1.05 },
 };
 
 // ---- Specialists: ordinary people who are very good at one thing. Five levels, and one last step (evo) for whoever
@@ -327,7 +327,7 @@ export const BOSSES = {
   harbour: { name: 'The Harbour Master', line: 'You can\u2019t park there.', world: 1, hp: 1, says: 'Swings an anchor across the whole road, but for one gap. Stand in the gap.' },
   commuter: { name: 'The Commuters', line: 'All change, please.', world: 1, hp: 1, says: 'Carriages first. Until they\u2019re gone, the engine hardly feels a thing.' },
   tank: { name: 'The Tank', line: 'Somebody left the keys in.', world: 2, hp: 1, says: 'Thick all round, until the hatch opens to reload. That\u2019s when to give it everything.' },
-  zero: { name: 'Patient Zero', line: 'He only had a cough.', world: 2, hp: 0.9, says: 'Spits puddles and wakes the others up. When there are beams, stand in the two lanes that stay dark.' },
+  zero: { name: 'Patient Zero', line: 'He only had a cough.', world: 2, hp: 0.8, says: 'When there are beams, stand in the two dark lanes. When he has to cough, give him everything.' },
   hand: { name: 'The Hand', line: 'Can you do better than this?', world: 2, hp: 1.1, says: 'Taps where you stand, swipes with one gap, pinches from the sides. An ad goes away if you shoot the \u2715.' },
 };
 

@@ -150,6 +150,7 @@ export function createAudio() {
     whistle: () => { for (const n of [78, 81, 85]) tone(hz(n), hz(n) * 1.01, 0.7, 0.07, 'square', 0, bus, 0.05); },
     jump: () => tone(110, 420, 0.4, 0.2, 'triangle'), swing: () => hiss(180, 620, 0.7, 0.26, 'bandpass', 0, 1.5, bus, 0.3), cargo: () => { hiss(300, 180, 0.5, 0.2, 'bandpass', 0, 6); tone(210, 150, 0.5, 0.09, 'sawtooth'); },
     'open hatch': () => { tone(520, 500, 0.3, 0.13, 'square'); tone(830, 810, 0.24, 0.09, 'square', 0.04); }, 'charge up': () => tone(80, 900, 0.9, 0.16, 'sawtooth', 0, bus, 0.3), 'rise up': () => tone(70, 120, 1, 0.24, 'sawtooth', 0, bus, 0.4),
+    cough: () => { for (const t of [0, 0.3, 0.95, 1.2, 1.45, 2.2]) { hiss(1100, 420, 0.15, 0.34, 'bandpass', t, 1.6); tone(210, 110, 0.13, 0.16, 'sawtooth', t); } },
     split: () => { hiss(500, 1700, 0.3, 0.18); tone(140, 420, 0.3, 0.16, 'square'); },
     ad: () => { chord([72, 76, 79, 84, 79, 84], 0.1, 0.18, 0.12, 'square'); }, 'ad over': (e) => { if (e.skipped) chord([79, 84, 91], 0.05, 0.25, 0.13, 'square'); else tone(300, 90, 0.6, 0.2, 'square'); },
     angry: () => { tone(95, 210, 0.7, 0.28, 'sawtooth', 0, bus, 0.15); tone(99, 190, 0.7, 0.2, 'square', 0, bus, 0.15); }, car: () => boom(4, 1.1),

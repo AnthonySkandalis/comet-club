@@ -305,6 +305,8 @@
 .stage.horde .foe small { font-size: clamp(13px, 3.5vw, 14px); font-weight: 700; white-space: nowrap; -webkit-text-stroke: 4px var(--deep); paint-order: stroke fill; text-align: right; }
 .stage.horde .bar.red { height: 17px; border: 3px solid var(--deep); background: rgb(28 16 51 / .7); }
 .stage.horde .bar.red i { background: #FF4B5C; transition: transform .1s; }
+.stage.horde .foe.now .bar i { background: var(--gold); }
+.stage.horde .foe.now small { color: var(--gold); }
 .stage.horde .shouts { position: absolute; inset: max(25%, calc(var(--sat) + 192px)) 10px auto; text-align: center; }
 .stage.horde .shout { display: grid; gap: 7px; justify-items: center; animation: hshout .26s cubic-bezier(.2, 1.7, .4, 1); }
 .stage.horde .shout b { font: 400 clamp(30px, 9.6vw, 44px)/1 Dela, sans-serif; -webkit-text-stroke: 9px var(--deep); paint-order: stroke fill; text-wrap: balance; }

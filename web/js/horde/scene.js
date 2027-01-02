@@ -398,9 +398,14 @@ export class View {
     if (id === 'commuter') { name = q.of ? 'b_car' : 'b_engine'; if (!(q.of ? this.f.ids.get(q.of)?.run : q.run) && moving > 0.005) yaw = Math.atan2(-q.dx, q.dy); h += Math.abs(Math.sin(t * 11 + (q.n || 0))) * 0.05; }
     if (id === 'butcher' || id === 'zero' || id === 'harbour') { swing = 0.4 + moving * 3; if (q.up > 0) { lean = -0.3; squash = 0.1; } }
     if (id === 'harbour' && q.act === 'sweep') yaw += Math.sin(clamp(q.a / (q.T || 100), 0, 1) * TAU) * 1.4;
-    if (id === 'zero') h += Math.sin(t * 2.2) * 0.12 + 0.12;
+    if (q.act === 'cough') { // doubled up, on his own two feet for once
+      const k = Math.max(0, Math.sin(t * 8.5)) ** 3;
+      lean = -0.15 - k * 0.5; squash = k * 0.07; swing = 0.1;
+      if (k > 0.6 && rnd() < 0.5) this.puff(4, x + rnd(-0.2, 0.2), y - 1, 2.3, rnd(-0.7, 0.7), -2.4, 0.2, 0.34, 0.6, TOXIC, { grow: 0.9, e: rnd(9), stay: 1 });
+    } else if (id === 'zero') h += Math.sin(t * 2.2) * 0.12 + 0.12;
     if (id === 'hand') { h += 1 + Math.sin(t * 2) * 0.25; swing = 0; if (q.act === 'tap') { const k = (q.a % 34) / 34; lean = k > 0.55 ? -1.1 : -0.2; h -= k > 0.7 ? 0.7 : 0; } if (q.act === 'swipe') lean = -0.7; }
     if (id === 'tank' && q.guard < 0) { this.stage.dots.add(x, 2.7, -y + 0.5, 0, 0.9 + 0.1 * Math.sin(t * 10), 0.9 + 0.1 * Math.sin(t * 10), 1, 0.8, ...YELLOW, 1, 0, 0, 0, 0); }
+    if (q.guard < 0) this.stage.marks.add(x, -y, 2.1 + 0.15 * Math.sin(t * 10), 2.1 + 0.15 * Math.sin(t * 10), 0, 5, 0.84, 0, ...YELLOW, 0.95); // now!
     if (q.guard > 0.5) this.stage.marks.add(x, -y, 1.9, 1.9, 0, 5, 0.88, 0, ...ICE, 0.8);
     this.put(name, x, y, h, yaw, s, WHITE, ph, swing, lean, hit, squash + (q.hit > 0 ? 0.015 : 0), cold);
     if (q.stage > 0 && rnd() < 0.1 * q.stage) this.puff(4, x + rnd(-1, 1), y, 1.8, rnd(-0.3, 0.3), 0, 2, 0.45, 0.9, [0.4, 0.36, 0.48], { grow: 0.8, e: rnd(9), stay: 1 });

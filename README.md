@@ -66,6 +66,17 @@ The free Workers plan allows about 10 ms of computing per request, and a Worker 
 
 A game against the clock only needs to draw its board and check its answer. `web/js/timed.js` provides the pages, clock, hints, saving, sharing and leaderboards; `web/js/words.js` is a complete example. Then add it to `timed`, `GAMES` and `FREE` in `web/js/main.js`, `TIMED` in `web/js/store.js`, `web/js/make.js` for its codes, and `TIMED` and the suite query in `worker/src/app.js`. Times go in the `plays` table under the game's name, which already feeds streaks, reminders and the weekly table. Add new files to the list in `web/sw.js`, or they won't work offline.
 
+## Adding to As Advertised
+
+Everything there is to find in it is a table in `web/js/horde/data.js`. Before you add to one:
+
+- Give it `since: '2027-05-01'`, or whichever day it should start. Until then it stays off the road of the day, so nobody gets a different road from the friend who went first. Codes never get it, because people have shared them. On your own it counts at once.
+- An id is letters and digits, 22 at most, and it stays: saves and the Worker know things by it. Names and texts can change whenever you like.
+- Somebody will be in the middle of a run when it goes live. So a new field in a run or a fight needs something to fall back on, and `VERSION` in `run.js` stays what it is, because raising it throws away every run in progress.
+- Right after a release, a phone can have the old `ui.js`, `store.js` and `main.js` in memory and the new `horde/` beside them. Don't use anything in `horde/` that you've only just added to those.
+- Changing a number changes today's road for whoever hasn't taken it yet. Around midnight is the best time to go live.
+- Let the bots in `scripts/horde-bot.mjs` play a few hundred runs, and see what the change did to how many of them they win.
+
 ## Working on it
 
 ```sh

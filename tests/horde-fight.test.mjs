@@ -34,7 +34,7 @@ test('the same road goes the same way twice, whether or not anybody is watching'
 
 test('a fight can be put away at any moment, and goes on where it was', () => {
   for (const [i, o] of [{}, { kind: 'elite', depth: 5 }, { kind: 'boss', boss: 'commuter', depth: 13, world: 1 }, { kind: 'boss', boss: 'hand', depth: 20, world: 2 }].entries()) {
-    const f = playRoad(spec(o), crew({ gun: 'assault', crew: 75, relics: ['gnome', 'goldwatch'], sp: ids(SPECIALISTS).slice(i * 4, i * 4 + 5).map((id) => ({ id, lv: 5, evo: 1 })) }), { most: 60 * 16 + i * 7 });
+    const f = playRoad(spec(o), crew({ gun: 'assault', crew: 75, relics: ['gnome', 'goldwatch'], sp: ids(SPECIALISTS).slice(i * 4, i * 4 + 5).map((id) => ({ id, lv: 5, evo: 1 })) }), { most: 60 * 16 + i * 7, setup(f) { const { lose } = f; f.lose = (...a) => f.b.crew > 30 && lose.apply(f, a); } }); // somebody has to be left, however hard it is
     assert.equal(f.over, '');
     const kept = f.freeze(), again = () => new Fight(spec(o), structuredClone(f.b), kept);
     assert.ok(kept.length < 200000, 'small enough to keep');
@@ -56,6 +56,19 @@ function lab(o = {}, s = {}) {
 }
 const tick = (f, secs, fn) => { for (let t = 0; t < secs * 60; t++) { f.ups = 0; f.tail = 0; fn?.(t); f.step(); } };
 const HOW = { walking() {}, frozen(f, q) { q.ice = 1; }, stunned(f, q) { q.stun = 1; }, 'in front of a red light': (f) => f.last('stop', 1) };
+
+test('the two at the end of the last world leave you a moment in which every shot counts for more', () => {
+  for (const boss of ['tank', 'zero']) {
+    let all = 0, open = 0, more = 0;
+    playRoad(spec({ kind: 'boss', boss, depth: 20, world: 2 }), crew({ crew: 90 }), { most: 60 * 50, setup(f) {
+      const step = f.step.bind(f), shot = (q, guard) => { const { hp, guard: was } = q; q.guard = guard; f.hurt(q, 10); const d = hp - q.hp; Object.assign(q, { hp, guard: was }); return d; };
+      f.lose = () => {};
+      f.step = () => { step(); const q = f.z.find((z) => z.boss); if (!q || q.y > 25) return; all++; if (q.guard < 0) { open++; more = shot(q, q.guard) / shot(q, 0); } };
+    } });
+    assert.ok(open > 300 && open < all / 2, `${boss}: ${open} of ${all}`);
+    assert.ok(more > 1.5, `${boss}: ${more}`);
+  }
+});
 
 test('a fight from before a release finds its place again, also if the road was laid differently since', () => {
   const o = spec({ kind: 'boss', boss: 'tank', depth: 6 }), f = playRoad(o, crew(), { most: 60 * 12 }), kept = JSON.parse(f.freeze());
