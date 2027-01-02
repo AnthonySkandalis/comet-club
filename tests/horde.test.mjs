@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as D from '../web/js/horde/data.js';
-import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
+import { Dice, statsOf, kitOf, costOf, leaderOf, canEvolve, seedOf, asOf, EDITION, GAINS, gainOf, PERK_SLOTS } from '../web/js/horde/rules.js';
 import { chart, begin, everything, Run, MODES, FAIR, REWARDS, CHIP, CHIPS } from '../web/js/horde/run.js';
 import * as S from '../web/js/horde/save.js';
 import { POWER } from '../web/js/horde/fight.js';
-import { POWERS } from '../web/js/horde/road.js';
+import { POWERS, plan } from '../web/js/horde/road.js';
 import { has } from '../web/js/horde/icons.js';
 import { model, MODELS } from '../web/js/horde/models.js';
 import { boardAt } from '../web/js/horde/scene.js';
@@ -163,6 +163,36 @@ test('cards are always something you can use', () => {
     assert.equal(st.picks, 0);
     assert.equal(st.now.k, 'map');
     assert.ok(b.sp.length <= run.slots && ids(b.perks).length <= PERK_SLOTS);
+  }
+});
+
+/** A road that is the same for everybody, in short: who leads, the first cards, the maps, and who you meet where. */
+const fixed = (id) => {
+  const day = /^\d/.test(id) ? id : '', st = begin({ seed: seedOf('horde', id), mode: day ? 'daily' : 'code', day, code: day ? '' : id, leader: leaderOf(id), rank: FAIR.rank, up: FAIR.up }), run = new Run(st);
+  const maps = [0, 1, 2, 3].map((w) => chart(st.seed, w, run.rows, 0, id).map((row) => row.map((n) => (n ? `${n.k}${n.scene || n.boss || ''}${n.gift || ''}${n.to}` : '-')).join()).join());
+  const roads = [0, 1, 2, 3].map((world) => plan({ seed: st.seed, id, depth: world * 6, world, kind: 'elite', scene: 'plain' }).items.map((i) => (i.who || i.traits || [i.k]).map((x) => (Array.isArray(x) ? x[0] : x)).join()).join());
+  st.b.sp = ids(SPECIALISTS).slice(0, 4).map((s) => ({ id: s, lv: 3, evo: 0 }));
+  const told = Array.from({ length: 12 }, (_, i) => run.eventFor({ event: i / 12 })), deck = run.deck().map(([, o]) => o.id);
+  run.loot();
+  return { leader: st.b.leader, cards: st.cards.map((c) => c.id).join(), rest: seedOf(JSON.stringify([maps, st.open, deck, told, st.queue])), roads: seedOf(JSON.stringify(roads)) };
+};
+
+test('what is new doesn\u2019t change a road that somebody has already taken', () => {
+  const some = ['2027-01-03', '2027-02-14', '2027-05-31', 'HARD-KEITH', 'EASY-NANA'], was = some.map(fixed), later = fixed('2027-06-02');
+  const tables = { SPECIALISTS, DUOS, PERKS, LEADERS, RELICS, ZOMBIES, BOSSES, SCENES, EVENTS, GUNS, TRAITS: D.TRAITS };
+  assert.ok(ids(tables).every((t) => asOf(tables[t], 'HARD-KEITH').length === ids(tables[t]).length), 'a road with a name has all there was on ' + EDITION);
+  for (const t in tables) { const old = ids(tables[t]).at(-1); tables[t].zz = { ...tables[t][old], odds: 50, since: '2027-06-01' }; }
+  for (const f of FAUNA) f.zz = 20;
+  for (const w of WORLDS) w.bosses.push('zz');
+  try {
+    assert.deepEqual(some.map(fixed), was);
+    assert.notDeepEqual(fixed('2027-06-02').rest, later.rest, 'from its first day on, it counts');
+    assert.notDeepEqual(fixed('2027-06-02').roads, later.roads);
+    assert.ok(everything().sp.includes('zz') && everything().relics.includes('zz'), 'and on your own it counts at once');
+  } finally {
+    for (const t in tables) delete tables[t].zz;
+    for (const f of FAUNA) delete f.zz;
+    for (const w of WORLDS) w.bosses.pop();
   }
 });
 

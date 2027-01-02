@@ -1,7 +1,7 @@
 // What is waiting on a road, decided before the first step: waves, gates, crates and whatever else lies about. The same
 // seed always gives the same road, whoever walks it.
 import { ZOMBIES, FAUNA, SCENES, ELITES, TRAITS } from './data.js';
-import { dice, crowdOf } from './rules.js';
+import { dice, crowdOf, asOf } from './rules.js';
 
 export const DT = 1 / 60; // a tick, in seconds
 export const R = 5; // half the width of the road
@@ -93,7 +93,7 @@ export function plan(spec, s = { more: 0 }) {
   const stream = (what) => dice(seed, what, depth);
   const secs = (SECONDS[world] || 72) * (kind === 'elite' ? 1.08 : 1);
   const length = secs * PACE;
-  const fauna = scene.only || FAUNA[Math.min(world, 2)];
+  const herd = scene.only || FAUNA[Math.min(world, 2)], fauna = Object.fromEntries(asOf(ZOMBIES, spec.id, Object.keys(herd)).map((k) => [k, herd[k]]));
 
   // Zombies: a wave every few seconds, each a little bigger than the one before, and one last big one.
   const w = stream('waves');
@@ -111,7 +111,7 @@ export function plan(spec, s = { more: 0 }) {
     for (let i = 0; i < n; i++) add(6 + (i / n) * length + w.range(-2, 2), 'wave', { who: wave(w, fauna, (budget * share[i]) / sum, depth, scene.rest), last: i === n - 1 ? 1 : 0 });
     if (kind === 'elite') {
       const e = stream('elite');
-      add(length * 0.5, 'elite', { name: e.pick(ELITES), traits: e.some(Object.keys(TRAITS), 1 + (s.traits || 0) + (world > 2 ? 1 : 0)), look: e.pick(['big', 'riot', 'bucket', 'spitter', 'soldier', 'charger', 'doctor']) });
+      add(length * 0.5, 'elite', { name: e.pick(ELITES), traits: e.some(asOf(TRAITS, spec.id), 1 + (s.traits || 0) + (world > 2 ? 1 : 0)), look: e.pick(['big', 'riot', 'bucket', 'spitter', 'soldier', 'charger', 'doctor']) });
     }
   }
 

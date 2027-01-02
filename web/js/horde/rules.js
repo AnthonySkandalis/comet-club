@@ -42,8 +42,16 @@ export const dice = (...parts) => new Dice(seedOf(...parts));
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 /** The first road of the day there ever was. */
 export const HORDE_EPOCH = '2026-12-30';
-/** Who leads on a road that is the same for everybody: `id` is its date or its code. */
-export const leaderOf = (id) => dice('horde', id, 'leader').pick(Object.keys(LEADERS));
+/**
+ * Something new in data.js says from when on: `since: '2027-05-01'`. Until that day it isn't on the road of the day, so a
+ * road that somebody has already taken never changes, and a friend who comes later gets the same one. A road with a name
+ * keeps what there was on EDITION. On your own there is everything at once.
+ */
+export const EDITION = '2027-01-02';
+/** What there is of a table for the road `id`, its date or its code. `ids` is for when only some of it counts. */
+export const asOf = (table, id, ids = Object.keys(table)) => { const day = !id ? '9' : /^\d{4}-/.test(id) ? id : EDITION; return ids.filter((k) => !(table[k].since > day)); };
+/** Who leads on a road that is the same for everybody. */
+export const leaderOf = (id) => dice('horde', id, 'leader').pick(asOf(LEADERS, id));
 
 // ---- How hard it is, by how many stops you are into the run (depth). It never stops growing.
 
@@ -138,6 +146,6 @@ export const headsOf = (b) => b.crew + 1 + b.sp.length;
 export const PERK_SLOTS = 6;
 /** A specialist who has nothing left to learn but the last step. */
 export const canEvolve = (b, x) => x.lv >= TOP && !x.evo && (b.perks[SPECIALISTS[x.id].with] || 0) > 0;
-export const openDuos = (b) => Object.keys(DUOS).filter((d) => !b.duos.includes(d) && DUOS[d].of.every((id) => b.sp.some((x) => x.id === id && x.lv >= 3)));
+export const openDuos = (b, id) => asOf(DUOS, id).filter((d) => !b.duos.includes(d) && DUOS[d].of.every((id) => b.sp.some((x) => x.id === id && x.lv >= 3)));
 /** What the next level of something in the hideout costs. */
 export const costOf = (id, level) => Math.round((HIDEOUT[id].cost * HIDEOUT[id].more ** level) / 5) * 5;

@@ -7,7 +7,7 @@ import { parseCode } from '../generate.js';
 import { isDateKey, addDays } from '../engine.js';
 import { createAudio } from './audio.js';
 import { fresh, merge, tidy, settle, reward, openTo, rankFor, pointsOf, threatOpen, tinsOf, owedOf, tale, build, DEEDS } from './save.js';
-import { begin, chart, FAIR, MODES, VERSION, everything, Run } from './run.js';
+import { begin, chart, FAIR, MODES, VERSION, Run } from './run.js';
 import { LEADERS, HIDEOUT, ROWS } from './data.js';
 import { HORDE_EPOCH, leaderOf, seedOf, statsOf, costOf, headsOf } from './rules.js';
 import { closeStudio } from './scene.js';
@@ -142,7 +142,7 @@ export function createApp(kit) {
     coded(code) { const { tier } = parseCode(code, 1, false); return { code, key: codeKeyOf(code), threat: tier * 4, leader: leaderOf(code), slot: slotAt(codeKeyOf(code)) }; },
     start(what) {
       const { key, day = '', code = '', leader, threat = 0 } = what;
-      const st = begin({ seed: seedOf('horde', day || code), mode: day ? 'daily' : 'code', day, code, threat, leader, rank: FAIR.rank, up: FAIR.up, open: everything() });
+      const st = begin({ seed: seedOf('horde', day || code), mode: day ? 'daily' : 'code', day, code, threat, leader, rank: FAIR.rank, up: FAIR.up });
       keep({ key, st });
     },
     /** What the clubhouse knows about a road. If you took it on another device, that was your go. Says whether that's news. */
@@ -210,7 +210,7 @@ export function createApp(kit) {
     share: act(async (s) => {
       const { st, result: r } = s;
       const hand = statsOf(st.b).hand, maps = {}, SIGN = { fight: '\u{1F9DF}', elite: '\u{1F47F}', shop: '\u{1F6D2}', event: '\u2753', supply: '\u{1F381}', camp: '\u26FA', boss: '\u{1F479}' };
-      const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, MODES[st.mode].rows || ROWS, hand))[row][lane]?.k] || '').join('');
+      const signs = st.been.slice(-24).map(([w, row, lane]) => SIGN[(maps[w] ||= chart(st.seed, w, MODES[st.mode].rows || ROWS, hand, st.day || st.code))[row][lane]?.k] || '').join('');
       const what = st.day ? `As Advertised, ${kit.nice(st.day, { day: 'numeric', month: 'long' })}` : st.code ? `As Advertised, ${st.code}` : 'As Advertised';
       const text = `${what}: ${num(r.score)} points with ${LEADERS[r.leader].name}. ${r.won ? 'Won it' : `Got to stop ${r.stops}`}.\n${signs}${r.won ? '\u{1F3C6}' : '\u{1FAA6}'}`;
       const url = st.code ? `${kit.BASE}#horde/${encodeURIComponent(st.code)}` : `${kit.inviteUrl()}#horde${st.day ? '/' + st.day : ''}`;

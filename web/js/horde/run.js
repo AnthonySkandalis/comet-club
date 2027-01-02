@@ -2,7 +2,7 @@
 // with. Everything it knows is in `st`, which is plain data, so a run can be put away at any moment. `now` says what is
 // in front of you, and there is one method for each thing you can do about it. The page and the bots use the same ones.
 import { SPECIALISTS, DUOS, PERKS, RELICS, LEADERS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, ROWS, TOP, mid } from './data.js';
-import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, PERK_SLOTS } from './rules.js';
+import { dice, statsOf, clamp, canEvolve, openDuos, headsOf, asOf, PERK_SLOTS } from './rules.js';
 
 // The road of the day has shorter worlds and is steeper, and you get something to swim with.
 export const MODES = { free: {}, daily: { rows: 5, from: 1.5, step: 1.45, crew: 18, picks: 8, cash: 25 }, code: { crew: 8, picks: 3 } };
@@ -18,7 +18,7 @@ export const CHIP = 3, CHIPS = 40; // what somebody leaves you if there is no ro
 const ODDS = { fight: 5, event: 2.3, elite: 1.4, shop: 1.3, supply: 0.6 };
 export const REWARDS = { people: 3, cash: 2, card: 2, training: 1.2 };
 
-export function chart(seed, world, rows = ROWS, hand = 0) {
+export function chart(seed, world, rows = ROWS, hand = 0, id = '') {
   const d = dice(seed, 'map', world);
   const last = rows - 1, camp = rows - 2;
   let nodes, tries = 0;
@@ -26,12 +26,12 @@ export function chart(seed, world, rows = ROWS, hand = 0) {
     const n = { k, to: [] };
     if (k === 'fight' || k === 'elite') {
       const open = {};
-      for (const s in SCENES) if (SCENES[s].from <= world) open[s] = SCENES[s].odds;
+      for (const s of asOf(SCENES, id)) if (SCENES[s].from <= world) open[s] = SCENES[s].odds;
       n.scene = k === 'elite' ? d.pick(['plain', 'plain', 'jam', 'petrol']) : d.weigh(open);
       if (k === 'fight') n.gift = d.weigh(REWARDS);
     }
     if (k === 'event') n.event = d.next();
-    if (k === 'boss') n.boss = bossFor(d, world, hand);
+    if (k === 'boss') n.boss = bossFor(d, world, hand, id);
     return n;
   };
   do {
@@ -81,9 +81,9 @@ function fair(nodes, camp) {
   for (const l of LANES) if (nodes[0][l]) walk(0, l, 0);
   return least >= Math.ceil(camp / 2) && (camp <= 3 || most >= 4);
 }
-function bossFor(d, world, hand) {
-  if (world < 3) { const id = d.pick(WORLDS[world].bosses); return world === 2 && hand ? 'hand' : id; }
-  return d.pick(Object.keys(BOSSES));
+function bossFor(d, world, hand, id) {
+  const who = d.pick(asOf(BOSSES, id, world < 3 ? WORLDS[world].bosses : undefined));
+  return world === 2 && hand ? 'hand' : who;
 }
 
 // ---- Beginning
@@ -98,7 +98,7 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   b.rerolls = 1 + s.rerolls;
   b.bans = 1 + s.bans;
   const st = {
-    v: VERSION, seed, mode, code, day, threat, b, open: open || everything(), world: 0, row: -1, lane: 1, map: null, been: [], now: { k: 'map' }, queue: [], picks: 0, cards: null, dealt: 0, rolls: 0, road: null, mods: {},
+    v: VERSION, seed, mode, code, day, threat, b, open: open || everything(day || code), world: 0, row: -1, lane: 1, map: null, been: [], now: { k: 'map' }, queue: [], picks: 0, cards: null, dealt: 0, rolls: 0, road: null, mods: {},
     stats: { kills: 0, worth: 0, roads: 0, elites: 0, bosses: 0, cash: 0, lost: 0, joined: 0, most: 0, ticks: 0, tally: {}, seen: {}, evo: 0, duo: 0, level: 0, picked: {}, perfect: 0, wins: 0, slain: [], spent: 0, swaps: 0, gone: [] },
     over: '', score: 0,
   };
@@ -111,13 +111,13 @@ export function begin({ seed, mode = 'free', threat = 0, leader = 'sarge', rank 
   st.picks += picks;
   b.cash += cash;
   st.stats.most = headsOf(b);
-  st.map = chart(seed, 0, run.rows, s.hand);
+  st.map = chart(seed, 0, run.rows, s.hand, run.id);
   if (st.picks) run.deal();
   return st;
 }
 /** How many levels a leader of this rank has already taught the first one. */
 const headStart = (rank) => (rank >= 9 ? 2 : rank >= 3 ? 1 : 0);
-export const everything = () => ({ sp: Object.keys(SPECIALISTS), relics: Object.keys(RELICS) });
+export const everything = (id) => ({ sp: asOf(SPECIALISTS, id), relics: asOf(RELICS, id) });
 
 export class Run {
   constructor(st) { this.st = st; }
@@ -125,6 +125,8 @@ export class Run {
   get s() { return statsOf(this.st.b); }
   get now() { return this.st.now; }
   get rows() { return MODES[this.st.mode].rows || ROWS; }
+  /** Which road it is, if it's one that everybody gets. */
+  get id() { return this.st.day || this.st.code; }
   /** Dice for one purpose, that don't depend on what else was rolled. */
   d(what, n = '') { return dice(this.st.seed, what, this.st.world, this.st.row, n); }
   get slots() { return this.s.slots; }
@@ -164,7 +166,7 @@ export class Run {
   }
   meet(n) {
     const { st } = this;
-    st.road = { seed: st.seed, depth: this.depth, world: st.world, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1 };
+    st.road = { seed: st.seed, id: this.id, depth: this.depth, world: st.world, kind: n.k, scene: n.scene || 'plain', boss: n.boss || '', first: st.mode === 'free' && !st.world && !st.row ? 1 : 0, foes: st.mods.foes || 1 };
     st.mods.foes = 0;
     st.now = { k: 'road' };
     st.saved = null;
@@ -172,7 +174,7 @@ export class Run {
   eventFor(n) {
     const { b, st } = this, told = st.told || [];
     const bare = !this.souvenirs(1, 'event').offers.length; // you have every souvenir there is
-    const fine = Object.keys(EVENTS).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < 20) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
+    const fine = asOf(EVENTS, this.id).filter((e) => !(e === 'merge' && b.sp.length < 3) && !(e === 'gym' && !Object.keys(b.perks).length) && !(e === 'vending' && b.cash < 20) && !(bare && ['vending', 'trial', 'shelter'].includes(e)));
     // Nobody tells the same story twice, unless you've been on the road for so long that you have heard them all.
     let open = fine.filter((e) => !told.includes(e));
     if (!open.length) open = fine.filter((e) => !told.slice(-8).includes(e));
@@ -188,7 +190,7 @@ export class Run {
     const i = st.queue.shift() || { k: 'map' };
     st.now = i;
     if (i.k === 'teach' && !this.teachable) Object.assign(i, { k: 'deal', n: 1 });
-    if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand); st.now = { k: 'map' }; }
+    if (i.k === 'on') { st.world++; st.row = -1; st.lane = 1; st.map = chart(st.seed, st.world, this.rows, this.s.hand, this.id); st.now = { k: 'map' }; }
     if (i.k === 'kiosk') this.shop(1);
     if (i.k === 'ambush') this.meet({ k: 'elite', scene: 'plain' });
     if (i.k === 'relic' && !i.offers.length) this.next();
@@ -240,7 +242,7 @@ export class Run {
     const { st, b } = this;
     const d = this.d('loot');
     const tier = Math.min(2, st.world + 1);
-    const guns = Object.keys(GUNS).filter((g) => GUNS[g].tier === tier && g !== b.gun);
+    const guns = asOf(GUNS, this.id).filter((g) => GUNS[g].tier === tier && g !== b.gun);
     if (st.world < 2 || (st.mode === 'daily' && GUNS[b.gun].tier < 2)) st.queue.push({ k: 'gun', offers: d.some(guns, 3) });
     st.queue.push(this.souvenirs(3, 'boss'));
     if (st.world === 2 && st.mode !== 'daily') { st.stats.wins = 1; st.score += 10000; st.queue.push({ k: 'won' }); } else st.queue.push({ k: 'on' });
@@ -289,7 +291,7 @@ export class Run {
     const wanted = b.sp.filter((m) => !m.evo).map((m) => SPECIALISTS[m.id].with);
     const useful = (id) => wanted.includes(id) || !GUNS[b.gun].no?.includes(id);
     for (const id of known) if (b.perks[id] < TOP && useful(id)) add(1, { k: 'perk', id, lv: b.perks[id] });
-    if (known.length < PERK_SLOTS) for (const id in PERKS) if (!b.perks[id] && useful(id)) add(wanted.includes(id) ? 1.15 : 0.5, { k: 'perk', id, lv: 0 });
+    if (known.length < PERK_SLOTS) for (const id of asOf(PERKS, this.id)) if (!b.perks[id] && useful(id)) add(wanted.includes(id) ? 1.15 : 0.5, { k: 'perk', id, lv: 0 });
     return all;
   }
   /** Puts cards on the table, if there are any to be picked. */
@@ -301,7 +303,7 @@ export class Run {
     const n = Math.max(2, 3 + this.s.cards);
     const offers = [];
     for (const m of b.sp) if (offers.length < n && canEvolve(b, m) && !b.banned.includes('evo.' + m.id)) offers.push({ k: 'evo', id: m.id, rare: 3 });
-    for (const id of openDuos(b)) if (offers.length < n - 1 && !b.banned.includes(id) && (!offers.some((o) => o.k === 'duo') || d.chance(0.3))) offers.push({ k: 'duo', id, rare: 3 });
+    for (const id of openDuos(b, this.id)) if (offers.length < n - 1 && !b.banned.includes(id) && (!offers.some((o) => o.k === 'duo') || d.chance(0.3))) offers.push({ k: 'duo', id, rare: 3 });
     const { luck } = this.s;
     let deck = this.deck();
     if (!b.sp.length) deck = deck.filter(([, o]) => o.k === 'sp'); // nobody goes alone
@@ -344,7 +346,7 @@ export class Run {
   get others() {
     const { st, b } = this;
     if (!st.cards) return false;
-    const all = this.deck().filter(([, o]) => b.sp.length || o.k === 'sp').length + b.sp.filter((m) => canEvolve(b, m) && !b.banned.includes('evo.' + m.id)).length + openDuos(b).filter((d) => !b.banned.includes(d)).length;
+    const all = this.deck().filter(([, o]) => b.sp.length || o.k === 'sp').length + b.sp.filter((m) => canEvolve(b, m) && !b.banned.includes('evo.' + m.id)).length + openDuos(b, this.id).filter((d) => !b.banned.includes(d)).length;
     return all > st.cards.filter((o) => o.k !== 'people' && o.k !== 'cash').length;
   }
   reroll() {
