@@ -17,6 +17,11 @@ const SAYS = {
 /** Sets something on an element only when it's different: that saves the browser a lot of work. */
 const put = (el, k, v) => { if (el['_' + k] === v) return; el['_' + k] = v; if (k === 'text') el.textContent = v; else el.style.setProperty(k, v); };
 
+/** What a gate does, for whoever is about to walk through that kind for the first time. */
+const GATES = {
+  rate: 'Faster: everybody shoots faster, up to the end of this road', dmg: 'Stronger: every shot hurts more, up to the end of this road', cash: 'Cash is for the shops along the way', xp: 'Experience fills the bar at the top. A full bar is a new card',
+  times: 'The more of you there are, the more people this one brings', mystery: 'A question mark can be anything. Two out of nine are nasty',
+};
 /** Who got you, and what helps against that. */
 const BY = {
   spit: 'Something spat at you. Get out of the circle.', acid: 'You stood in a puddle. Walk round those.', blaze: 'You stood in a fire.', fire: 'You stood where the burning one came down.', rock: 'You stood where the rock came down.',
@@ -74,7 +79,7 @@ export function road(app, run, { over, leave, save }) {
     if (calling || !queue.length) return;
     const [art, name, text] = queue.shift(), c = h('div.call', {}, art(), h('span', {}, h('b', {}, name), text));
     calls.replaceChildren(c);
-    calling = setTimeout(() => { c.classList.add('away'); calling = setTimeout(() => { calling = 0; c.remove(); call(); }, 220); }, 4600);
+    calling = setTimeout(() => { c.classList.add('away'); calling = setTimeout(() => { calling = 0; c.remove(); call(); }, 220); }, Math.max(4600, text.length * 68)); // long enough to read it while you're running
   };
   const introduce = (key, art, name, text) => { if (app.knows(key)) return; app.know(key); queue.push([art, name, text]); call(); };
 
@@ -84,12 +89,13 @@ export function road(app, run, { over, leave, save }) {
   let walked = 0, stood = f.x;
   /** The ropes, one at a time, and only when there's something to do with them. */
   const teach = () => {
-    if (!learning) { tell(f.charge >= 1 && !app.knows('trick') ? tricky() : ''); return; }
+    const gate = f.things.find((o) => o.k === 'gate' && !o.used && o.y > 1 && o.y < 34), kind = gate && (f.x < gate.mid ? gate.a : gate.b).g, odd = GATES[kind] && !app.knows('g.' + kind) ? GATES[kind] : '';
+    if (!learning) { tell(f.charge >= 1 && !app.knows('trick') ? tricky() : odd); return; }
     walked += Math.abs(f.x - stood);
     stood = f.x;
-    const gate = f.things.find((o) => o.k === 'gate' && o.y > 1 && o.y < 34), crate = f.things.find((o) => o.k === 'crate' && o.y > 1 && o.y < 24);
-    if (walked < 4 && f.far < 60) tell(app.mouse ? 'Move the mouse. They shoot by themselves' : 'Drag anywhere to move. They shoot by themselves');
-    else if (gate) tell(f.far < 110 ? 'Blue gates bring people, red ones take them. Shoot through one to raise its number' : 'Shoot through a gate to raise its number');
+    const crate = f.things.find((o) => o.k === 'crate' && o.y > 1 && o.y < 24);
+    if (walked < 4 && f.far < 60) tell(app.mouse ? 'Move the mouse, or use the arrow keys. They shoot by themselves' : 'Drag anywhere to move. They shoot by themselves');
+    else if (gate) tell(f.far < 110 ? 'Blue gates bring people, red ones take them. Shoot through one to raise its number' : odd || 'Shoot through a gate to raise its number');
     else if (f.charge >= 1 && !app.knows('trick')) tell(tricky());
     else if (crate) tell('Shoot the crate open before you get there');
     else tell('');
@@ -137,7 +143,8 @@ export function road(app, run, { over, leave, save }) {
     new: (e) => introduce('z.' + e.z, () => beast(e.z, 52, { face: ['dog', 'crawler', 'nest'].includes(e.z) ? 0 : 1 }), ZOMBIES[e.z].name, ZOMBIES[e.z].says),
     bite: (e) => { const t = performance.now(); if (t - sore < 160) return; sore = t; buzz(Math.min(45, 10 + e.n * 6)); hurt.style.opacity = String(Math.min(0.85, 0.32 + e.n * 0.1)); setTimeout(() => { hurt.style.opacity = '0'; }, 70); },
     leave: () => buzz(50),
-    gate: (e) => { if (!(e.g === 'people' && e.v < 0) && e.g !== 'crowd') buzz(12); },
+    gate: (e) => { if (!(e.g === 'people' && e.v < 0) && e.g !== 'crowd') buzz(12); if (GATES[e.was] && !app.knows('g.' + e.was)) app.know('g.' + e.was); },
+    full: () => introduce('full', () => icon('people'), 'Full house', 'Whoever there\u2019s no room for leaves you cash instead. Your gate says how much.'),
     boom: (e) => { if (e.r > 2.4 && e.y < 12) buzz(8); },
   };
 
@@ -184,8 +191,8 @@ export function road(app, run, { over, leave, save }) {
 
   // ---- Everything that stops it
 
-  const open = (...nodes) => { cover.replaceChildren(...nodes); cover.hidden = false; el.classList.add('covered'); };
-  const close = () => { cover.hidden = true; el.classList.remove('covered'); cover.replaceChildren(); busy = ''; ramp = 0.6; acc = 0; last = performance.now(); };
+  const open = (...nodes) => { cover.replaceChildren(...nodes); cover.hidden = false; top.inert = trick.inert = true; el.classList.add('covered'); };
+  const close = () => { cover.hidden = true; top.inert = trick.inert = false; el.classList.remove('covered'); cover.replaceChildren(); busy = ''; ramp = 0.6; acc = 0; last = performance.now(); };
   /** A level: pick a card, or a few. */
   function level() {
     busy = 'level';

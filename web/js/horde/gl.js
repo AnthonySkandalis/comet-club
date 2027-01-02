@@ -409,7 +409,7 @@ export class Stage {
       g.strokeText(l, x, y + 2);
       g.fillStyle = '#ff0';
       g.fillText(l, x, y + 2);
-      this.glyphs[l] = { u: (x - S / 2) / c.width, v: (y - S / 2) / c.height, w: 1 / cols, h: 1 / rows, go: w / S };
+      this.glyphs[l] = { u: (x - S / 2) / c.width, v: (y - S / 2) / c.height, w: 1 / cols, h: 1 / rows, go: Math.max(0.3, w / S) };
     });
     this.atlas ||= gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
@@ -469,12 +469,12 @@ export class Stage {
     d[at++] = x; d[at++] = y; d[at++] = z; d[at++] = yaw; d[at++] = scale; d[at++] = phase; d[at++] = swing; d[at++] = lean;
     d[at++] = r; d[at++] = g; d[at++] = b; d[at++] = flash; d[at++] = squash; d[at++] = ice; d[at++] = fire; d[at] = fade;
   }
+  /** How long that gets, at size one. */
+  wide(s) { let w = 0; for (const l of String(s).toUpperCase()) w += this.glyphs[l]?.go ?? 0.4; return w; }
   /** Words and numbers in the world. */
   text(s, x, y, z, size, r = 1, g = 1, b = 1, upright = 0) {
     s = String(s).toUpperCase();
-    let w = 0;
-    for (const l of s) w += this.glyphs[l]?.go ?? 0.4;
-    let at = -w / 2;
+    let at = -this.wide(s) / 2;
     const { right } = this;
     for (const l of s) {
       const k = this.glyphs[l];

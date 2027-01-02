@@ -49,7 +49,7 @@ const STAND = {
   vending: (c) => [[['e_vending', -0.4], ...folk(c, [2, 0.85, -0.3, 2.4])], { tall: 2.25, yaw: 0.25 }],
   reviews: () => [[['e_reviews']], { tall: 2.3, yaw: 0.2 }], wheel: (c) => [[['e_wheel', -0.2], ...folk(c, [5, 1.1, -0.2, 0.5])], { tall: 2.35, yaw: 0.15 }],
   pro: () => [[['gamer', -0.5, 0, 0.2, 1.25], ['r_trophy', 0.75, -0.2, 0, 0.8], ['r_crown', 1.4, 0.2, 0, 0.6]], { tall: 1.8 }],
-  gate: () => [[['gate', -1.5], ['gate', 1.5], ['bar:3', 0, 0, 0, 1, '#9B5CFF'], ['pane:3', 0, 0, 0, 1, '#9B5CFF']], { tall: 3.2, yaw: 0.35 }],
+  gate: () => [[['gate', -1.5], ['gate', 1.5], ['bar:3', 0, 0, 0, 1, '#2F7BFF'], ['pane:3', 0, 0, 0, 1, '#2F7BFF']], { tall: 3.2, yaw: 0.35 }],
   gym: () => [[['coach', -0.45, 0, 0, 1.2], ['r_dumbbell', 0.75, -0.3]], { tall: 1.7 }], trial: () => [[['lecturer', -0.5, 0, 0.1, 1.2], ['r_contract', 0.7, -0.4, -0.2]], { tall: 1.7 }],
   shelter: () => [[['e_shelter']], { tall: 2.1, yaw: 0.25 }], dog: () => [[['pup', 0, 0, 0.2, 1.3]], { tall: 1.1 }],
   survey: () => [[['kiki', -0.5, 0, -1.1, 1.2], ['r_contract', 0.7, -0.4, -0.2]], { tall: 1.7 }], tower: () => [[['e_tower']], { tall: 2.8, yaw: 0.3 }],

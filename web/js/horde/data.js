@@ -286,7 +286,7 @@ export const RELICS = {
 
 export const ZOMBIES = {
   shambler: { name: 'Shambler', says: 'Slow, but there are always more.', hp: 38, v: 1.3, r: 0.42, cost: 1 },
-  runner: { name: 'Jogger', says: 'Never missed a morning.', hp: 26, v: 4.4, r: 0.38, cost: 1.1 },
+  runner: { name: 'Jogger', says: 'Never missed a morning. Three times as fast as the rest.', hp: 26, v: 4.4, r: 0.38, cost: 1.1 },
   bucket: { name: 'Buckethead', says: 'Small shots hardly hurt him. Hit hard.', hp: 48, v: 1.2, r: 0.43, cost: 2, armour: 6 },
   big: { name: 'Big Dave', says: 'Takes a lot, and takes three people with every bite.', hp: 330, v: 0.9, r: 0.85, cost: 8, heavy: 1, bite: 3 },
   spitter: { name: 'Spitter', says: 'Keeps his distance. Get out of the circle.', hp: 64, v: 1.6, r: 0.45, cost: 3 },
@@ -297,11 +297,11 @@ export const ZOMBIES = {
   screamer: { name: 'Screamer', says: 'Everybody near her runs. Shoot her first.', hp: 100, v: 1.1, r: 0.45, cost: 4 },
   leaper: { name: 'Leaper', says: 'Lands where you were standing.', hp: 46, v: 2.4, r: 0.42, cost: 2.4 },
   doll: { name: 'Nesting Doll', says: 'There is a smaller one inside. And another.', hp: 110, v: 1.3, r: 0.7, cost: 4 },
-  soldier: { name: 'Soldier', says: 'Remembers how to shoot. Slowly.', hp: 130, v: 1.3, r: 0.48, cost: 4, armour: 4 },
-  charger: { name: 'Prop Forward', says: 'Looks at you, then doesn\u2019t stop.', hp: 380, v: 0.9, r: 0.85, cost: 9, heavy: 1, bite: 4 },
+  soldier: { name: 'Soldier', says: 'Remembers how to shoot. Slowly. Step out of the line.', hp: 130, v: 1.3, r: 0.48, cost: 4, armour: 4 },
+  charger: { name: 'Prop Forward', says: 'Looks at you, then runs, and doesn\u2019t stop. Step aside.', hp: 380, v: 0.9, r: 0.85, cost: 9, heavy: 1, bite: 4 },
   doctor: { name: 'Night Doctor', says: 'Gets the others back up. Deal with him first.', hp: 170, v: 1.2, r: 0.46, cost: 6 },
   phantom: { name: 'Phantom', says: 'Half the time, there is nobody there to hit.', hp: 74, v: 2, r: 0.42, cost: 3 },
-  nest: { name: 'The Nest', says: 'Doesn\u2019t move. Doesn\u2019t need to.', hp: 620, v: 0, r: 1.15, cost: 10, heavy: 1, bite: 4 },
+  nest: { name: 'The Nest', says: 'Doesn\u2019t move. A Crawler comes out every second until it\u2019s gone.', hp: 620, v: 0, r: 1.15, cost: 10, heavy: 1, bite: 4 },
 };
 /** What can come out of the ground in each world, with how often. */
 export const FAUNA = [
@@ -322,13 +322,13 @@ export const TRAITS = {
 export const ELITES = ['Barry from Accounts', 'The Neighbour', 'Uncle Graham', 'The Traffic Warden', 'Coach Pete', 'The Estate Agent', 'Lord Mayor', 'The Night Manager', 'Aunt Hilda', 'The Lifeguard', 'Mister Whiskers', 'The Head Waiter'];
 
 export const BOSSES = {
-  bus: { name: 'The School Bus', line: 'No stops.', world: 0, hp: 1, says: 'Drives straight at you. Watch the lanes.' },
-  butcher: { name: 'The Butcher', line: 'Fresh today.', world: 0, hp: 0.95, says: 'Throws cleavers where you stand.' },
-  harbour: { name: 'The Harbour Master', line: 'You can\u2019t park there.', world: 1, hp: 1, says: 'Swings an anchor across the road. Find the gap.' },
-  commuter: { name: 'The Commuters', line: 'All change, please.', world: 1, hp: 1, says: 'Lose the carriages, then the engine.' },
-  tank: { name: 'The Tank', line: 'Somebody left the keys in.', world: 2, hp: 1, says: 'Shells everywhere, and a thick front.' },
-  zero: { name: 'Patient Zero', line: 'He only had a cough.', world: 2, hp: 1.05, says: 'Everything the others do, and beams.' },
-  hand: { name: 'The Hand', line: 'Can you do better than this?', world: 2, hp: 1.1, says: 'It has been playing your game all along. Badly.' },
+  bus: { name: 'The School Bus', line: 'No stops.', world: 0, hp: 1, says: 'Picks the lane you\u2019re in and drives down it. When it turns red, change lanes.' },
+  butcher: { name: 'The Butcher', line: 'Fresh today.', world: 0, hp: 0.95, says: 'Throws things at where you stand, then jumps there himself. Get right out of the big circle.' },
+  harbour: { name: 'The Harbour Master', line: 'You can\u2019t park there.', world: 1, hp: 1, says: 'Swings an anchor across the whole road, but for one gap. Stand in the gap.' },
+  commuter: { name: 'The Commuters', line: 'All change, please.', world: 1, hp: 1, says: 'Carriages first. Until they\u2019re gone, the engine hardly feels a thing.' },
+  tank: { name: 'The Tank', line: 'Somebody left the keys in.', world: 2, hp: 1, says: 'Thick all round, until the hatch opens to reload. That\u2019s when to give it everything.' },
+  zero: { name: 'Patient Zero', line: 'He only had a cough.', world: 2, hp: 1.05, says: 'Spits puddles and wakes the others up. When there are beams, stand in the two lanes that stay dark.' },
+  hand: { name: 'The Hand', line: 'Can you do better than this?', world: 2, hp: 1.1, says: 'Taps where you stand, swipes with one gap, pinches from the sides. An ad goes away if you shoot the \u2715.' },
 };
 
 export const WORLDS = [

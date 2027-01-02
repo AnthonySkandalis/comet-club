@@ -7,7 +7,7 @@
 //   zombie  { i: id, k: kind, x, y, r: radius, hp, max, v: speed, c: what it is worth, h: 1 if it is a big one, ... }
 //   shot    { x, y, vx, vy, d: damage, w: how many bullets it stands for, p: how many it goes through, t: ticks left, s: whose }
 import { GUNS, SPECIALISTS, TOP } from './data.js';
-import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, headsOf, RECRUIT } from './rules.js';
+import { Dice, TUNE, seedOf, clamp, might, tough, crowdOf, needOf, shooters, statsOf, kitOf, headsOf, RECRUIT, NO_ROOM } from './rules.js';
 import { plan, DT, R, PACE, FAR } from './road.js';
 import { skills, travel, trick } from './skills.js';
 import { spawn, walk, fell } from './foes.js';
@@ -146,14 +146,15 @@ export class Fight {
   join(n, x = this.x, y = 0) {
     n = Math.round(n);
     if (n <= 0) return;
-    const { b } = this, cap = this.s.cap + (this.on('live') ? 20 : 0);
-    const fit = Math.max(0, Math.min(n, cap - b.crew));
+    const { b } = this, fit = Math.min(n, this.space);
     b.crew += fit;
     this.count.joined += fit;
     this.count.most = Math.max(this.count.most, this.heads());
     if (fit) this.say('join', { n: fit, x, y });
-    if (n > fit) this.earn((n - fit) * 0.5, x, y, 1); // no room: they leave you something for the road
+    if (n > fit) { this.earn((n - fit) * NO_ROOM, x, y, 1); this.say('full', { n: n - fit }); } // they leave you something for the road
   }
+  /** How many more there is room for. */
+  get space() { return Math.max(0, this.s.cap + (this.on('live') ? 20 : 0) - this.b.crew); }
   leave(n) {
     n = Math.min(Math.round(n), this.b.crew);
     this.b.crew -= n;

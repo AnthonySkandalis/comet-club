@@ -129,6 +129,8 @@ export const GAINS = {
 };
 /** So many zombies bring one more person, for every rank of Word of Mouth. */
 export const RECRUIT = 46;
+/** What somebody there is no room for leaves behind, in dollars. */
+export const NO_ROOM = 0.5;
 /** The number that goes with a perk, for this crew, if the perk had this rank. */
 export const gainOf = (b, id, rank = b.perks[id] || 0) => GAINS[id][1](statsOf({ ...b, perks: { ...b.perks, [id]: rank } }));
 /** Everybody, the leader and the specialists too: this is the number over your heads. */

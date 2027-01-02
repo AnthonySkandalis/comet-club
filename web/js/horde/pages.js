@@ -58,8 +58,8 @@ export function hub(app) {
 export function ropes(app) {
   const row = (art, title, text) => h('div.legend', {}, art, h('div', {}, h('b', {}, title), h('p', {}, text)));
   const d = note('How to play',
-    h('p', {}, 'You lead a crowd up a road full of zombies. Drag anywhere to move. They shoot by themselves, at whatever is in front of them.'),
-    row(pic([['gate', -1.5], ['gate', 1.5], ['bar:3', 0, 0, 0, 1, '#2F7BFF'], ['pane:3', 0, 0, 0, 1, '#2F7BFF']], { size: 58, tall: 3, yaw: 0.35 }), 'Gates', 'Blue brings people, red takes them away. Shoot through a gate to raise its number.'),
+    h('p', {}, 'You lead a crowd up a road full of zombies. Drag anywhere to move, or use a mouse or the arrow keys. They shoot by themselves, at whatever is in front of them.'),
+    row(pic([['gate', -1.5], ['gate', 1.5], ['bar:3', 0, 0, 0, 1, '#2F7BFF'], ['pane:3', 0, 0, 0, 1, '#2F7BFF']], { size: 58, tall: 3, yaw: 0.35 }), 'Gates', 'Blue brings people, red takes them away. Shoot through a gate to raise its number: even a red one can be won over.'),
     row(pic('crate', { size: 58, tall: 1.5 }), 'Crates', 'Something good, if you can shoot it open before you get there.'),
     row(face('sp', 'chef', 58), 'Specialists', 'Every level is a card. Specialists fight in their own way, perks help everybody. There is room for five specialists and six perks, so be picky.'),
     row(face('sp', 'chef', 58, { gold: 1 }), 'The last step', 'At level five, with the right perk, a specialist turns into something else altogether.'),

@@ -7,7 +7,7 @@ import { model, FOLKS } from './models.js';
 import { ZOMBIES } from './data.js';
 import { slotX, slotY } from './fight.js';
 import { DT, R, FAR } from './road.js';
-import { clamp } from './rules.js';
+import { clamp, NO_ROOM } from './rules.js';
 
 const TAU = Math.PI * 2;
 const paint = (list) => new Float32Array(list.flatMap(rgb));
@@ -27,7 +27,8 @@ const BRIGHT = ['#FF4D6D', '#FFD33D', '#4CC9FF', '#B6F02C', '#FF8FB1', '#9B5CFF'
 const TRACER = { crowd: YELLOW, bouncer: rgb('#FF9F2E'), farmer: rgb('#FFD9A0'), nurse: GREEN, gamer: rgb('#5DF08A'), fireworks: PINK };
 const AURA = { swift: '#FFF27A', tough: '#B9C2DA', healing: '#5DF08A', splitting: '#C48AF0', blazing: '#FF7A2A', popular: '#FF8FB1', shielded: '#6FD8FF' };
 const BOSS = { bus: 1.2, butcher: 2.5, harbour: 2.6, commuter: 1.3, tank: 1.15, zero: 2.5, hand: 2.3 };
-const GATE = { people: BLUE, times: rgb('#9B5CFF'), rate: rgb('#FF9F1C'), dmg: rgb('#FF6A2A'), cash: rgb('#2EB872'), xp: rgb('#19B5D8'), mystery: rgb('#C64DFF') };
+/** Every colour means one thing: blue is people, red is fewer of them, and nothing else looks like either. */
+const GATE = { people: BLUE, times: BLUE, rate: rgb('#FF9F1C'), dmg: rgb('#F2D21B'), cash: rgb('#22A861'), xp: rgb('#FF6FB5'), mystery: rgb('#9B5CFF') };
 const UNDER = { people: 'PEOPLE', times: 'PEOPLE', rate: 'FASTER', dmg: 'STRONGER', cash: 'CASH', xp: 'EXPERIENCE', mystery: 'WHO KNOWS' };
 export const BOARDS = [
   ['99% CAN\u2019T', 'DO THIS'], ['ACTUAL', 'GAMEPLAY'], ['ONLY FOR', 'IQ 140+'], ['WHY CAN\u2019T I', 'GET PAST 12?'], ['MY NANA IS', 'ON LEVEL 99'], ['HE CHOSE', 'WRONG'], ['YOUR AD', 'HERE'], ['DAY 1: 1', 'DAY 2: 100'],
@@ -202,7 +203,7 @@ export class View {
   }
 
   /** Steps on the road for every pixel, where the crew stands. The camera follows a little, so that counts too. */
-  get unit() { return 24.9 / (this.stage.canvas.clientHeight || 844) / 0.64; }
+  get unit() { return 24.9 / Math.max(540, this.stage.canvas.clientHeight || 844) / 0.64; } // a phone on its side is no reason to run twice as fast
   /** Which x on the road is under a place on the screen, at the crew's feet. */
   under(px) { const c = this.stage.canvas.getBoundingClientRect(); return ((px - c.left - c.width / 2) * 24.9) / (c.height || 1) + this.x * 0.36; }
   /** And the other way round: where something is on the screen, in pixels. */
@@ -307,16 +308,20 @@ export class View {
         const had = this.notes.get(o) || [];
         this.notes.set(o, [o.a.acc, o.b.acc]);
         for (const [g, from, to, side] of [[o.a, -R, o.mid, -1], [o.b, o.mid, R, 1]]) {
-          const wide = Math.round((to - from) * 10) / 10, x = (from + to) / 2, c = g.g === 'people' && g.v < 0 ? RED : GATE[g.g], gone = o.used === side;
-          if (gone) continue;
+          const wide = Math.round((to - from) * 10) / 10, x = (from + to) / 2;
+          if (o.used === side) continue;
+          // With a full crowd, a gate says what it's really worth.
+          const more = g.g === 'times' ? Math.round(f.b.crew * (g.v - 1)) : g.g === 'people' ? g.v : 0, tight = !o.used && more > f.space, none = tight && !f.space;
+          const c = none ? GATE.cash : g.g === 'people' && g.v < 0 ? RED : GATE[g.g];
           const lift = o.hit && g.acc !== had[side < 0 ? 0 : 1] ? 0.35 : 0;
           this.put('bar:' + wide, x, y, 0, 0, 1, c, 0, 0, 0, lift);
           this.put('pane:' + wide, x, y, 0, 0, 1, c, 0, 0, 0, lift * 0.5, 0, 0, 0, o.used ? 0.3 : 0.6);
           if (o.used) continue;
-          const says = g.g === 'mystery' ? '?' : g.g === 'times' ? '\u00d7' + g.v.toFixed(1) : g.g === 'cash' ? '$' + g.v : g.g === 'rate' || g.g === 'dmg' ? '+' + g.v + '%' : signed(g.v);
-          const pop = 1 + 0.22 * lift, size = Math.min(1.5, (wide * 1.15) / says.length) * pop;
+          const says = none ? '$' + Math.ceil(more * NO_ROOM) : g.g === 'mystery' ? '?' : g.g === 'times' ? '\u00d7' + g.v.toFixed(1) : g.g === 'cash' ? '$' + g.v : g.g === 'rate' || g.g === 'dmg' ? '+' + g.v + '%' : signed(g.v) + (g.g === 'xp' ? ' XP' : '');
+          const under = none ? 'NO ROOM' : tight ? `ROOM FOR ${f.space}` : g.red && g.v > 0 ? 'WON OVER' : UNDER[g.g];
+          const pop = 1 + 0.22 * lift, size = Math.min(1.5, (wide * 0.8) / stage.wide(says)) * pop;
           stage.text(says, x, 1.35, -y + 0.45, size, 1, 1, 1, 1);
-          stage.text(g.red && g.v > 0 ? 'TALKED ROUND' : UNDER[g.g], x, 3.02, -y + 0.1, 0.46, 1, 1, 1, 1);
+          stage.text(under, x, 3.16, -y + 0.1, Math.min(0.86, (wide * 0.87) / stage.wide(under)), 1, 1, 1, 1);
         }
         for (const x of [-R - 0.08, o.mid, R + 0.08]) this.put('gate', x, y, 0);
       }
@@ -433,7 +438,9 @@ export class View {
     const n = f.heads(), top = 2.1 + Math.min(0.6, f.rad * 0.14);
     if (n !== this.count) { this.bump = 1; this.count = n; }
     this.bump = Math.max(0, (this.bump || 0) - dt * 5);
-    if (f.over !== 'lost') this.stage.text(n, this.x, top + 0.45, 0, 0.8 * (1 + 0.25 * this.bump), 1, 1, 1);
+    const full = !f.space;
+    if (f.over !== 'lost') this.stage.text(n, this.x, top + 0.45, 0, 0.8 * (1 + 0.25 * this.bump), ...(full ? GOLD : WHITE));
+    if (f.over !== 'lost' && full) this.stage.text('FULL', this.x, top + 1, 0, 0.4, ...GOLD);
     // Whoever left
     this.goers = this.goers.filter((o) => { o.x += o.v * dt; o.y -= this.go * dt * 0.4; this.stage.put(this.mesh('folk' + o.k, 1), o.x, 0, -o.y, -Math.sign(o.v) * 1.4, o.s, t * 14 + o.ph, 0.8, 0, ...tint, 0, 0, 0, 0, 1); return Math.abs(o.x) < 12; });
   }
