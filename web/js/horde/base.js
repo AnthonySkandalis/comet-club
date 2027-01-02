@@ -172,7 +172,7 @@ export function crewSheet(run) {
   const L = LEADERS[b.leader], plus = b.rank >= 5 ? L.plus : L;
   const learn = (m) => {
     const d = SPECIALISTS[m.id];
-    return h('details.member', {}, h('summary', {}, face('sp', m.id, 48, m.evo ? { gold: 1 } : {}), h('span', {}, h('b', {}, m.evo ? d.evo.name : d.name), h('small', {}, d.gun)), pips(m.lv)),
+    return h('details.member', {}, h('summary', {}, face('sp', m.id, 48, m.evo ? { gold: 1 } : {}), h('span', {}, h('b', {}, m.evo ? d.evo.name : d.name), h('small', {}, d.gun)), pips(m.lv), icon('next')),
       h('ol', {}, d.says.map((t, i) => h(i < m.lv ? 'li.on' : 'li', {}, icon(i < m.lv ? 'tick' : 'lock'), t)), h(m.evo ? 'li.on' : 'li', {}, icon(m.evo ? 'tick' : 'star'), h('span', {}, h('b', {}, `${d.evo.name}: `), d.evo.says, !m.evo && ` Needs level five and ${PERKS[d.with].name}.`))));
   };
   note('Your crew',

@@ -89,11 +89,11 @@ function facts(L, rank) {
 export function setOut(app) {
   const { kit } = app, { leaders } = app.open, all = Object.keys(LEADERS);
   let who = leaders.includes(app.lead) ? app.lead : leaders[0], threat = Math.min(app.lastThreat, app.threats);
-  const big = h('div.chosen'), row = h('div.cast', { role: 'radiogroup', 'aria-label': 'Who leads?' }), dial = h('section.dial'), start = h('button.btn.hot.pinned', { type: 'button' });
+  const size = innerHeight < 720 ? 128 : 200, big = h('div.chosen'), row = h('div.cast', { role: 'radiogroup', 'aria-label': 'Who leads?' }), dial = h('section.dial'), start = h('button.btn.hot.pinned', { type: 'button' });
   const draw = () => {
     const L = LEADERS[who], open = leaders.includes(who), rank = app.rank(who), S = SPECIALISTS[L.start];
     const d = DEEDS[keyTo('leader', who)];
-    big.replaceChildren(h('div.stand', {}, open ? pic([[who, S ? -0.35 : 0, 0, 0, 1.15, '', rank >= 10 ? 1 : 0], S && [L.start, 0.75, 0.45, -0.1, 0.9]].filter(Boolean), { size: 200, wide: 1.8, tall: 1.42, yaw: 0.25 }, true) : pic(who, { size: 200, wide: 1.8, tall: 1.6, yaw: 0.25, dark: '#1A0F30' }, true)),
+    big.replaceChildren(h('div.stand', {}, open ? pic([[who, S ? -0.35 : 0, 0, 0, 1.15, '', rank >= 10 ? 1 : 0], S && [L.start, 0.75, 0.45, -0.1, 0.9]].filter(Boolean), { size, wide: 1.8, tall: who === 'lolly' ? 1.95 : 1.42, yaw: 0.25 }, true) : pic(who, { size, wide: 1.8, tall: who === 'lolly' ? 1.95 : 1.6, yaw: 0.25, dark: '#1A0F30' }, true)),
       h('h2', {}, open ? L.name : 'Somebody new'),
       ...(open ? [h('p', {}, L.line), facts(L, rank),
         h('div.rank', {}, h('b', {}, `Rank ${rank}`), bar(toRank(app.points(who), rank)), rank < RANKS.length && h('small', {}, `Next: ${lower(RANK_SAYS[rank + 1])}`))]

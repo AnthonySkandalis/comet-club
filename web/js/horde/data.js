@@ -389,7 +389,7 @@ export const THREATS = [
   { says: 'Shops charge 25% more.', s: { shop: 0.25 } },
   { says: 'There are another 10% more zombies.', s: { more: 0.1 } },
   { says: 'Camps and blue gates bring in a third fewer people.', s: { campX: -0.34, gate: -0.34 } },
-  { says: 'Red gates start lower, and are harder to talk round.', s: { red: 0.5 } },
+  { says: 'Red gates start lower, and are harder to win over.', s: { red: 0.5 } },
   { says: 'Bosses have 30% more health.', s: { bossX: 0.3 } },
   { says: 'Attacks give 15% less warning.', s: { warn: -0.15 } },
   { says: 'Attacks take 40% more people.', s: { hazard: 0.4 } },

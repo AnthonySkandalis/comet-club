@@ -2,7 +2,7 @@
 // shows what `now` says, and passes on what you tap.
 import { h } from '../ui.js';
 import { THEMES, icon, num, count, option, aim, coin, pips, bar, face, bossPic, pic, reading, under, gain, table, purse, tally, crewSheet, toRank, steady, land, headsOf } from './base.js';
-import { SPECIALISTS, PERKS, RELICS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, TOP } from './data.js';
+import { SPECIALISTS, PERKS, RELICS, GUNS, SCENES, WORLDS, BOSSES, EVENTS, LEADERS, RANKS, RANK_SAYS, THREATS, TOP } from './data.js';
 import { Run } from './run.js';
 import { DEEDS } from './save.js';
 import { dice } from './rules.js';
@@ -18,7 +18,8 @@ const GIFT = { people: (n) => `${n} people`, cash: (n) => `$${n}`, card: () => '
 
 // ---- The map, lying on its side so that all of it fits on a phone
 
-function chart(run, go) {
+/** go is for a stop you can go to from here, and peek for any other. */
+function chart(run, go, peek) {
   const { st } = run, { map, row, lane, been, world } = st, rows = map.length, W = 458, H = 190;
   const at = (r, l) => [32 + (r * (W - 74)) / (rows - 1) + (r === rows - 1 ? 6 : 0), 32 + l * 63];
   const walked = been.filter((b) => b[0] === world).map((b) => b[2]);
@@ -33,7 +34,7 @@ function chart(run, go) {
     for (const [k, v] of [['x', x - big * 0.62], ['y', y - big * 0.62], ['width', big * 1.24], ['height', big * 1.24]]) ic.setAttribute(k, v);
     g.append(ic);
     if (n.gift && r > row) { const m = icon(n.gift); for (const [k, v] of [['x', x + 9], ['y', y + 5], ['width', 15], ['height', 15]]) m.setAttribute(k, v); g.append(s('circle', { class: 'badge2', cx: x + 16.5, cy: y + 12.5, r: 10.5 }), m); }
-    if (open) g.addEventListener('click', () => go(l));
+    g.addEventListener('click', () => (open ? go(l) : peek(r, l, g)));
     stops.push(g);
   }));
   return s('svg', { class: 'chart2', viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `Map of ${place(world)}. Stop ${row + 1} of ${rows} behind you.` }, roads, stops);
@@ -76,19 +77,29 @@ export function trip(app, slot) {
   const head = (title, ...text) => h('header.say2', {}, h('h1', {}, title), text.filter(Boolean).map((t) => h('p', {}, t)));
   const onward = (label = 'Carry on', fn = () => run.leave()) => h('button.btn.hot', { type: 'button', onclick: then(fn) }, label);
 
+  let order = {}; // how the shop's shelves are laid out
   const PAGES = {
     map() {
       const { world, row, map } = st;
       const go = (l) => then(() => run.go(l), 'go')();
       const ahead = (n) => { const kinds = [...new Set(n.to.map((t) => map[row + 2]?.[t]?.k).filter(Boolean))]; return kinds.length > 0 && h('small.then', {}, 'Then ', kinds.map((k, i) => [i ? ' or ' : '', KIND[k].toLowerCase().replace('the end of the road', 'the boss').replace('something\u2019s up', 'a surprise').replace('supply drop', 'a supply drop').replace('camp', 'a camp').replace('shop', 'a shop')])); };
+      /** What's at a stop: its name, and a sentence. */
+      const about = (n) => (n.k === 'fight' ? [SCENES[n.scene].name, SCENES[n.scene].says] : n.k === 'elite' ? [KIND.elite, `Somebody difficult, halfway up. Leaves a souvenir and a good card.${n.scene === 'plain' ? '' : ` ${SCENES[n.scene].says}`}`]
+        : n.k === 'boss' ? [BOSSES[n.boss].name, app.knows('b.' + n.boss) ? BOSSES[n.boss].says : BOSSES[n.boss].line] : { shop: ['Shop', 'Cards, souvenirs and people, for cash.'], event: [KIND.event, 'Could be anything.'], supply: [KIND.supply, 'A souvenir, for nothing.'], camp: ['Camp', 'Rest, teach somebody something, or go and look for cash.'] }[n.k]);
       const way = (l) => {
-        const n = map[row + 1][l];
-        const [name, text] = n.k === 'fight' ? [SCENES[n.scene].name, SCENES[n.scene].says] : n.k === 'elite' ? [KIND.elite, `Somebody difficult, halfway up. Leaves a souvenir and a good card.${n.scene === 'plain' ? '' : ` ${SCENES[n.scene].says}`}`]
-          : n.k === 'boss' ? [BOSSES[n.boss].name, app.knows('b.' + n.boss) ? BOSSES[n.boss].says : BOSSES[n.boss].line] : { shop: ['Shop', 'Cards, souvenirs and people, for cash.'], event: [KIND.event, 'Could be anything.'], supply: [KIND.supply, 'A souvenir, for nothing.'], camp: ['Camp', 'Rest, teach somebody something, or go and look for cash.'] }[n.k];
+        const n = map[row + 1][l], [name, text] = about(n);
         return option({ cls: `.way2.${n.k}`, art: n.k === 'boss' ? bossPic(n.boss, 64) : h('i.round', {}, icon(n.k)), name, text, foot: ahead(n), side: n.gift && h('span.gift', {}, icon(n.gift), GIFT[n.gift](run.promise(n.gift))), onclick: () => go(l) });
       };
+      const legend = h('p.small.legend2', { 'aria-live': 'polite' }, row < 0 || !app.knows('map') ? 'Tap a stop further on to see what\u2019s there.' : '');
+      const peek = (r, l, g) => {
+        const n = map[r][l], [name, text] = about(n);
+        app.play('tick');
+        for (const o of g.parentNode.querySelectorAll('.looked')) o.classList.remove('looked');
+        g.classList.add('looked');
+        legend.replaceChildren(h('b', {}, name), `: ${text}`, n.gift && r > row ? ` Gets you ${GIFT[n.gift](run.promise(n.gift)).replace(/^A /, 'a ')}.` : '');
+      };
       const left = map.length - 1 - row;
-      page(head(place(world), row < 0 ? WORLDS[world % 3].line : left === 1 ? 'One more, and it\u2019s a big one.' : `${left} more to go.`), chart(run, go), h('div.offers', { 'aria-label': 'Where to?' }, run.ways.map(way)),
+      page(head(place(world), row < 0 ? WORLDS[world % 3].line : left === 1 ? 'One more, and it\u2019s a big one.' : `${left} more to go.`), chart(run, go, peek), legend, h('div.offers', { 'aria-label': 'Where to?' }, run.ways.map(way)),
         !app.knows('map') && h('p.small', {}, 'Every stop gets you something. Fights give what it says on the right.'));
       app.know('map');
     },
@@ -120,9 +131,9 @@ export function trip(app, slot) {
     },
     relic() {
       const n = st.now;
-      page(head({ boss: 'It was guarding these', elite: 'They left something', supply: 'Supply drop', trial: 'Your free trial' }[n.from] || 'Take your pick', n.offers.length > 1 ? 'You can carry one.' : 'Yours, if you want it.'),
+      page(head({ boss: 'It was guarding these', elite: 'They left something', supply: 'Supply drop', trial: 'Your free trial' }[n.from] || 'Take your pick', n.offers.length > 1 ? 'Pick one. It joins what you already have.' : 'Yours, if you want it. It joins what you already have.'),
         h('div.offers', {}, n.offers.map((id, i) => option({ cls: ['', '.rare', '.epic'][RELICS[id].tier], art: face('relic', id, 72), tag: ['Souvenir', 'Rare souvenir', 'Boss\u2019s own'][RELICS[id].tier], name: RELICS[id].name, text: RELICS[id].says, onclick: then(() => run.pick(i), 'relic') }))),
-        h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1), 'cash') }, 'Sell it for $20'));
+        h('button.btn.line', { type: 'button', onclick: then(() => run.pick(-1), 'cash') }, n.offers.length > 1 ? 'None of them, $20 instead' : 'No, $20 instead'));
     },
     gun() {
       const { offers } = st.now, mine = GUNS[b.gun], name = mine.name.toLowerCase();
@@ -152,7 +163,10 @@ export function trip(app, slot) {
       const { items, small } = st.now;
       const room = run.s.cap - b.crew;
       const read = (i) => (i.k === 'card' ? reading(b, i.sold ? i.card : run.card(i)) : i.k === 'relic' ? { art: face('relic', i.id, 60), tag: ['Souvenir', 'Rare souvenir'][RELICS[i.id].tier], name: RELICS[i.id].name, text: RELICS[i.id].says } : i.k === 'people' ? { art: icon('people'), name: `${i.n} people`, text: `Looking for work. Have their own guns.${room > 0 && room < i.n && !i.sold ? ` You have room for ${room}.` : ''}` } : i.k === 'reroll' ? { art: icon('roll'), name: 'Two card swaps', text: 'For when you don\u2019t like what you get.' } : { art: icon('training'), name: 'A lesson', text: 'Somebody of your choice goes up a level.' });
-      const shelf = items.map((i, n) => {
+      const can = (i) => !run.why(i), at = st.been.length;
+      if (order.at !== at || order.list.length !== items.length) order = { at, list: items.map((_, n) => n).sort((p, q) => can(items[q]) - can(items[p])) };
+      const shelf = order.list.map((n) => {
+        const i = items[n];
         const { foot, ...r } = read(i), no = run.why(i), dull = i.k !== 'relic' && !(i.k === 'card' && i.card.k === 'sp');
         return option({ ...r, cls: `${dull ? '.flat' : ''}${i.sold ? '.sold' : ''}${i.card?.rare ? '.rare' : ''}`, text: no && !i.sold && no !== 'Not enough cash' ? `${r.text} ${no}.`.trim() : r.text, foot: !i.sold && under(foot), side: h('span.price', {}, i.sold ? 'Sold' : `$${run.price(i)}`), disabled: Boolean(no), onclick: () => { if (!run.buy(n)) return; app.play('buy'); if (!save()) return; if (st.now.k === 'shop') { const y = scrollY; draw(); scrollTo(0, y); } else draw(); } });
       });
@@ -236,6 +250,7 @@ function ending(app, slot, run) {
   const up = books.after > books.before;
   const points = app.points(b.leader), rank = app.rank(b.leader), T = app.tale;
   const near = nearest(app).filter((id) => !app.meta.deeds[id] && DEEDS[id].of > 1 && DEEDS[id].get(T) / DEEDS[id].of > 0.3).slice(0, 3);
+  const harder = won && !fair && app.threats > st.threat ? st.threat + 1 : 0;
   const spend = !fair && app.cheap, again = (cls) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go('horde/new') }, 'Again'), home = (cls, text) => h(`button.btn${cls}`, { type: 'button', onclick: () => kit.go('horde/home') }, text);
   const page = steady(h(`div.page.horde.ending.w${st.world % 3}`, {}, h('header.top', {}, h('div', {}, h('h1', {}, won ? 'As advertised' : dice('over', st.seed, st.been.length).pick(OVER)), h('p', {}, st.quit && !won ? `You went home. ${where}` : where)), kit.back('horde')),
     h('div.total', {}, score, h('span', {}, 'points', app.isBest(slot) && h('em', {}, 'Your best'))),
@@ -243,6 +258,7 @@ function ending(app, slot, run) {
     h('section', {}, h('div.head', {}, h('h2', {}, 'Tins'), h('span.coin', {}, icon('tins'), tins)), books.pay.lines.length ? h('ul.bill', {}, books.pay.lines.map(([k, n, t]) => h('li', {}, h('span', {}, PAY[k](n)), h('b', {}, `+${num(t)}`)))) : h('p', {}, 'You turned round before the first road was over. Nobody pays for that.'),
       books.pay.n > 0 && !Object.keys(app.meta.up).length && h('p', {}, 'Tins buy things for your hideout. Those stay, and they make every run after this one easier.')),
     h('section.lead', {}, face('leader', b.leader, 72, rank >= 10 ? { gold: 1 } : {}), h('div', {}, h('h2', {}, up ? `${L.name} is now rank ${books.after}` : `${L.name}, rank ${rank}`), bar(toRank(points, rank)), h('p', {}, `+${num(books.points)} points. `, up ? RANK_SAYS[books.after] : rank < RANKS.length ? `${num(RANKS[rank] - points)} to go for the next one.` : 'There is no rank eleven.'))),
+    harder > 0 && h('section.harder', {}, h('div.head', {}, h('h2', {}, `Threat level ${harder} is open`), h('span', {}, `+${harder * 10}% tins`)), h('p', {}, `${THREATS[harder - 1].says} ${harder > 1 ? 'And everything from the levels before it.' : 'There are fifteen levels, and every one adds something.'}`), h('button.btn.line', { type: 'button', onclick: () => { app.lastThreat = harder; kit.go('horde/new'); } }, `Play at threat level ${harder}`)),
     books.deeds.length > 0 && h('section', {}, h('h2', {}, 'New'), h('ul.news', {}, books.deeds.map((id) => { const [art, text] = prize(id); return h('li', {}, art, h('span', {}, h('b', {}, text), h('small', {}, `${DEEDS[id].name}: ${DEEDS[id].says}`))); }))),
     h('div.stack', {}, fair ? h('button.btn.hot', { type: 'button', onclick: () => kit.go(app.pageOf(slot)) }, 'Leaderboard') : spend ? home('.hot', 'Spend your tins') : again('.hot'),
       h('div.pair', {}, spend ? again('.line') : home('.line', 'Hideout'), h('button.btn.line', { type: 'button', onclick: () => app.share(slot) }, 'Share'))),

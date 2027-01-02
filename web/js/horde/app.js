@@ -97,6 +97,7 @@ export function createApp(kit) {
     set steering(i) { store.set('horde.reach', i); },
     get lead() { return store.get('horde.leader'); },
     get lastThreat() { return store.get('horde.threat', 0); },
+    set lastThreat(n) { store.set('horde.threat', n); },
 
     // What you have
     get tins() { return tinsOf(meta); },

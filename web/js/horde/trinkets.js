@@ -65,10 +65,12 @@ export const TRINKETS = {
 /** What stands by the side of the road when something happens: a bit larger than life, and about two high. */
 export const STANDS = {
   pins(k) {
-    // A box with two pins across it: coins above one, lava above the other
+    // A box with two pins across it, and a curtain in front of whatever lies on top of them
     k.paint(WOOD).box(0, 0, 0.1, 2.2, 0.14, 0.7).box(-1.06, 0, 0.1, 0.14, 2.3, 0.7).box(1.06, 0, 0.1, 0.14, 2.3, 0.7).box(0, 0.9, 0.1, 0.12, 1.4, 0.7).paint('#5A4A78').box(0, 0, 0.5, 2.2, 2.3, 0.08);
-    k.paint(GOLD); for (let i = 0; i < 9; i++) k.ball(-0.86 + (i % 4) * 0.22, 1.36 + Math.floor(i / 4) * 0.2, 0.05, 0.13, 0.11, 0.13, 7, 5);
-    k.paint(ORANGE, 128).box(0.53, 1.26, 0.1, 0.92, 0.56, 0.5).paint('#FFF27A', 128); for (let i = 0; i < 4; i++) k.ball(0.2 + i * 0.22, 1.82, -0.05 + (i % 2) * 0.2, 0.12, 0.07, 0.12, 7, 4);
+    for (const s of [-0.53, 0.53]) {
+      k.paint(RED).box(s, 1.28, -0.2, 0.94, 0.96, 0.06); for (let i = 0; i < 5; i++) k.paint(i % 2 ? RED : '#C8243A').tube(s - 0.38 + i * 0.19, 1.28, -0.22, s - 0.38 + i * 0.19, 2.24, -0.22, 0.1, 0.1, 7);
+      k.paint(WHITE).fine(); hoop(k, s, 1.9, -0.36, 0.15, 0.045, -0.2, 0.5, 9); k.tube(s + 0.05, 1.76, -0.36, s, 1.62, -0.36, 0.045, 0.045, 6).ball(s, 1.47, -0.36, 0.055, 0.055, 0.055, 7, 5).fine(false);
+    }
     for (const s of [-1, 1]) { k.paint(GOLD).tube(s * 0.04, 1.2, -0.1, s * 1.5, 1.2, -0.1, 0.05, 0.05, 7); hoop(k, s * 1.62, 1.2, -0.1, 0.13, 0.045); }
     k.paint('#F6C49A').ball(0, 0.62, -0.05, 0.16, 0.17, 0.16).paint(BLUE).tube(0, 0.14, -0.05, 0, 0.5, -0.05, 0.22, 0.16, 9).paint(INK).fine().ball(-0.06, 0.66, -0.2, 0.025, 0.035, 0.02).ball(0.06, 0.66, -0.2, 0.025, 0.035, 0.02).fine(false);
   },
