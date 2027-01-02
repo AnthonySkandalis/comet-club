@@ -365,6 +365,9 @@
   .stage.horde .deal .offer .art { width: 100%; height: 56px; display: flex; justify-content: center; align-items: center; }
   .stage.horde .deal .offer .art canvas { width: 56px !important; height: 56px !important; }
   .stage.horde .deal-foot button { min-height: 44px; }
+  .stage.horde .cover > .fail { max-width: 760px; }
+  .stage.horde .fail > p { max-width: 36em; }
+  .stage.horde .fail > .btn { width: min(100%, 400px); }
 }
 @media (max-width: 300px) { .horde .offer .what { grid-column: 2 / -1; } .horde .offer .art { align-self: start; } .horde .offer .what ~ * { grid-column: 2 / -1; justify-self: start; margin-top: 7px; } }
 @media (max-width: 359px) { .horde .shelf .long { display: none; } .horde .deal-foot { gap: 6px; } .horde .deal-foot button { gap: 0 5px; } .horde .deal-foot .ic { width: 17px; height: 17px; } .horde .offer { grid-template-columns: 62px minmax(0, 1fr) auto; gap: 0 10px; } .horde .offer .art { width: 62px; height: 62px; } .horde .offer .art canvas { width: 62px !important; height: 62px !important; } .horde .album { grid-template-columns: repeat(3, minmax(0, 1fr)); } .horde .purse .coins { padding: 9px 10px; gap: 5px; } }
